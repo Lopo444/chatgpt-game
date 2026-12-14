@@ -1,0 +1,37 @@
+# Godot generated files
+.godot/
+.import/
+
+# Godot export and build output
+build/
+dist/
+*.pck
+*.zip
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs and crash dumps
+*.log
+/core
+/core.*
+
+# Blender backups
+*.blend1
+*.blend2
+*.blend@
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks

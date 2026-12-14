@@ -1,0 +1,137 @@
+# Architecture
+
+## Principles
+
+- Maintain one authoritative game state.
+- Separate simulation from rendering.
+- Keep modules independent and communicate through documented interfaces.
+- Prefer data-driven definitions and reusable resources.
+- Implement the smallest complete slice before expanding a system.
+- Avoid premature optimization and unnecessary dependencies.
+
+## Project modules
+
+| Module | Responsibility |
+| --- | --- |
+| `src/core` | Authoritative state, simulation clock, shared interfaces |
+| `src/world` | Earth/world state, borders, territory, and strategic locations |
+| `src/economy` | Production, markets, employment, trade, and government finance |
+| `src/military` | Formations, equipment, manpower, logistics, and orders |
+| `src/tactical` | Tactical battlefield and individual unit combat |
+| `src/multiplayer` | Host-authoritative networking and synchronization |
+| `src/ui` | UI controllers and presentation-only state |
+| `src/data` | Data loading, validation, and lookup |
+| `src/assets` | Asset registry and runtime asset access |
+
+The `scenes/`, `assets/`, and `data/` directories contain Godot scenes,
+import-ready assets, and data definitions respectively.
+
+## Authoritative state
+
+The authoritative state is owned by the core simulation and contains only
+simulation data. UI, rendering, and networking must not become alternate
+sources of truth.
+
+Modules may expose read-only queries and explicit commands. A module must not
+directly mutate another module's internal collections or resources.
+
+The current implementation uses `GameState` as the sole authoritative state.
+`GameManager` coordinates lifecycle and invokes `SimulationClock`.
+`SaveSystem` serializes only `GameState` data.
+
+Future subsystems must register through explicit interfaces rather than
+creating another state owner. Deterministic command processing remains a
+future requirement for multiplayer and replay.
+
+## System communication
+
+Preferred communication order:
+
+1. A caller invokes a documented command or query on a subsystem.
+2. The subsystem validates the command and updates its own state.
+3. The subsystem emits a typed signal or event for interested consumers.
+4. UI and rendering react to events or queries without mutating simulation data.
+
+Do not use global singletons for unrelated module access. Shared services should
+be explicit dependencies passed through a root coordinator.
+
+## Update flow
+
+Simulation update frequencies must be configurable. Strategic systems should
+not run every render frame. Tactical systems may require a higher frequency,
+but their update loop must remain independent of rendering.
+
+The current strategic flow is:
+
+```text
+Render-frame delta
+  -> SimulationClock fixed-step accumulation
+  -> GameState time advance
+  -> simulation_advanced event
+  -> UI refresh
+```
+
+The strategic clock uses fixed 60-second steps and is independent of render
+FPS. Tactical combat must use a separate real-time clock and must not consume
+strategic speed settings.
+
+The future command queue and subsystem update pipeline remain deferred.
+
+## Save and load
+
+Saving serializes authoritative `GameState` data, not scene nodes or UI state.
+The current format is versioned and validated. Save migration is intentionally
+not implemented until a second format exists.
+
+## Multiplayer
+
+The host owns the authoritative simulation. Clients submit commands, and the
+host validates, applies, and synchronizes state or compact state deltas.
+
+The transport and synchronization protocol remain unresolved. The design
+must avoid trusting client-side state.
+
+## Performance
+
+- Use lightweight strategic representations.
+- Keep per-frame work minimal.
+- Configure update frequencies by subsystem.
+- Reuse objects and resources where it reduces allocations.
+- Serialize only authoritative state.
+- Measure before adding complexity.
+
+## Architectural invariants
+
+Future changes must preserve these rules:
+
+- `GameState` is the only authoritative game-state owner.
+- `GameManager` coordinates lifecycle and services; it does not own gameplay
+  logic.
+- UI, rendering, networking, and future subsystems never mutate unrelated
+  internal state directly.
+- New systems use explicit commands, queries, and typed events.
+- Dependencies flow through documented interfaces; circular dependencies are
+  prohibited.
+- Do not add global singletons for unrelated module access.
+- Do not add dependencies or abstractions without a concrete current need.
+- Equipment statistics and gameplay definitions belong in data, not scripts.
+- Strategic and tactical simulation clocks remain separate.
+- Simulation logic must not run uncontrolled per-frame calculations.
+- Existing interfaces change only with a documented reason and focused tests.
+- Refactors are excluded unless they are required to complete the objective.
+
+## Implemented core boundary
+
+The current core contains:
+
+- `GameState`, the single authoritative simulation state.
+- `SimulationClock`, a fixed-step strategic clock.
+- `GameManager`, the lifecycle and subsystem coordinator.
+- `SaveSystem`, explicit versioned serialization and validation.
+
+The game manager invokes the clock from `_process`, but the clock accumulates
+real elapsed time and emits fixed strategic steps. Tactical battles should
+use a separate real-time clock and must not consume strategic speed settings.
+
+The current state uses explicit dictionaries and typed reference arrays.
+Nested gameplay data is serialized only through `GameState.to_dictionary`.
