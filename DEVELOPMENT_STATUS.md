@@ -2,8 +2,8 @@
 
 ## Current state
 
-The repository contains a core framework and a geographic world-simulation
-foundation.
+The repository contains a core framework, geographic world-simulation
+foundation, and economic simulation foundation.
 
 Completed:
 
@@ -52,11 +52,22 @@ Completed:
 - Regional save/load preservation and format-1 compatibility tests.
 - Subdivision map mode with cached geometry and fit-to-country camera.
 - Regional benchmark for load, preparation, lookup, and selection.
+- Data-driven 12-good and 12-industry economic definitions.
+- Fixed-point hourly production, proportional input allocation, and workforce
+  allocation.
+- Daily market price updates and government finance updates.
+- Transactional industry construction with duplicate-request protection.
+- Economic management UI with inventories, markets, production, shortages,
+  employment, and construction.
+- Save format 3 with explicit format-1/2 economic migration.
+- Economic tests for production, labor, markets, finance, construction,
+  timing, save compatibility, malformed state, and benchmarks.
 
 Not implemented:
 
 - Detailed world simulation.
-- Economy gameplay.
+- Advanced economy gameplay beyond the current production/market/finance
+  foundation.
 - Military simulation gameplay.
 - Tactical combat.
 - Multiplayer.
@@ -82,6 +93,7 @@ Validation performed:
 - World simulation test script: passed.
 - Geographic foundation test script: passed.
 - Regional geography test script: passed.
+- Economic simulation test script: passed.
 - Git whitespace check: passed.
 
 The test script is run with:
@@ -91,6 +103,7 @@ godot --headless --path . --script res://tests/core_framework_test.gd
 godot --headless --path . --script res://tests/world_simulation_test.gd
 godot --headless --path . --script res://tests/geographic_foundation_test.gd
 godot --headless --path . --script res://tests/regional_geography_test.gd
+godot --headless --path . --script res://tests/economic_simulation_test.gd
 ```
 
 One local regional diagnostic run measured:
@@ -102,6 +115,15 @@ One local regional diagnostic run measured:
 
 These are one-machine measurements for the six-region fixture, not projections
 for a full Earth dataset.
+
+One local economic diagnostic run measured:
+
+- 100 industries: 3899 µs per 3600-second production tick
+- 500 industries: 22136 µs per 3600-second production tick
+- 1000 industries: 36302 µs per 3600-second production tick
+
+The static-memory monitor reported no measurable delta in this environment.
+These are synthetic fixture measurements, not full-world performance claims.
 
 ## Known problems
 
@@ -133,15 +155,22 @@ for a full Earth dataset.
 - The regional dataset contains only six selected subdivisions and does not
   provide complete Earth coverage.
 - The subdivision map has only been headlessly validated.
+- The economic interface has only been headlessly validated.
+- The economy is a national aggregate model; regional inventories,
+  transportation, trade, and private investment are not implemented.
+- Government debt, inflation, exchange rates, and advanced banking are future
+  integration points.
+- Government finance records unmet mandatory and discretionary obligations;
+  discretionary spending is rejected when unavailable funds are insufficient.
 
 ## Recommended next task
 
-Implement the next focused world-map slice:
+Implement the next focused military-production integration:
 
-1. Add a verified regional dataset for one additional coherent area.
-2. Add a lightweight spatial index only if benchmark evidence requires it.
-3. Add visual inspection and camera regression tests.
-4. Preserve save format compatibility.
+1. Define military equipment recipes from existing economic goods.
+2. Add a minimal military-production command.
+3. Consume military components through explicit military interfaces.
+4. Preserve economy and save format compatibility.
 
 Do not add the full economy, military simulation, tactical combat, or
 multiplayer.

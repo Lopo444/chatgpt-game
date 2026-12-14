@@ -7,6 +7,7 @@ const SPEED_MULTIPLIERS: Array[int] = [1, 2, 4, 8]
 
 var main_menu_panel: PanelContainer
 var strategic_panel: PanelContainer
+var economic_panel: PanelContainer
 var settings_panel: PanelContainer
 var slot_panel: PanelContainer
 var date_label: Label
@@ -17,10 +18,13 @@ var pause_button: Button
 var selected_country_label: Label
 var controlled_country_label: Label
 var territory_info_label: Label
+var economy_summary_label: Label
+var economic_industry_layout: VBoxContainer
 var map_view: StrategicMapView
 var speed_buttons: Dictionary[int, Button] = {}
 var country_buttons: Dictionary[String, Button] = {}
 var map_mode_buttons: Dictionary[int, Button] = {}
+var economic_industry_buttons: Dictionary[String, Button] = {}
 var slot_buttons: Dictionary[int, Button] = {}
 var slot_action: String = "load"
 
@@ -57,6 +61,13 @@ func _build_ui() -> void:
 	_build_strategic_screen(strategic_panel)
 	add_child(strategic_panel)
 
+	economic_panel = _create_centered_panel(
+		"Economic Management",
+		Vector2(920, 620)
+	)
+	_build_economic_screen(economic_panel)
+	add_child(economic_panel)
+
 	settings_panel = _create_centered_panel("Settings")
 	_build_settings(settings_panel)
 	add_child(settings_panel)
@@ -83,6 +94,8 @@ func _connect_signals() -> void:
 	game_manager.pause_changed.connect(_on_pause_changed)
 	game_manager.country_selected.connect(_on_country_selected)
 	game_manager.territorial_change.connect(_on_territorial_change)
+	game_manager.economy_updated.connect(_on_economy_updated)
+	game_manager.industry_constructed.connect(_on_industry_constructed)
 
 
 func _build_main_menu(panel: PanelContainer) -> void:
@@ -194,6 +207,42 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	main_menu_button.pressed.connect(_on_main_menu_pressed)
 	action_layout.add_child(main_menu_button)
 
+	var economy_button: Button = _create_button("Economy")
+	economy_button.pressed.connect(_on_economy_pressed)
+	action_layout.add_child(economy_button)
+
+
+func _build_economic_screen(panel: PanelContainer) -> void:
+	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
+	economy_summary_label = Label.new()
+	economy_summary_label.text = "No economic data"
+	economy_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	economy_summary_label.custom_minimum_size = Vector2(760, 180)
+	layout.add_child(economy_summary_label)
+
+	var industry_scroll: ScrollContainer = ScrollContainer.new()
+	industry_scroll.custom_minimum_size = Vector2(760, 280)
+	layout.add_child(industry_scroll)
+
+	economic_industry_layout = VBoxContainer.new()
+	economic_industry_layout.add_theme_constant_override("separation", 8)
+	industry_scroll.add_child(economic_industry_layout)
+
+	for industry_type in game_manager.get_available_industry_types():
+		var industry_type_id: String = industry_type["id"]
+		var industry_button: Button = _create_button(
+			"Construct " + industry_type["name"]
+		)
+		industry_button.pressed.connect(
+			_on_construct_industry_pressed.bind(industry_type_id)
+		)
+		economic_industry_buttons[industry_type_id] = industry_button
+		economic_industry_layout.add_child(industry_button)
+
+	var back_button: Button = _create_button("Return to Strategic Map")
+	back_button.pressed.connect(_on_economic_back_pressed)
+	layout.add_child(back_button)
+
 
 func _build_settings(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
@@ -269,6 +318,7 @@ func _create_button(text: String) -> Button:
 func _show_panel(panel: PanelContainer) -> void:
 	main_menu_panel.visible = panel == main_menu_panel
 	strategic_panel.visible = panel == strategic_panel
+	economic_panel.visible = panel == economic_panel
 	settings_panel.visible = panel == settings_panel
 	slot_panel.visible = panel == slot_panel
 
@@ -374,6 +424,68 @@ func _update_status(message: String) -> void:
 	status_label.text = message
 
 
+func _update_economy_summary() -> void:
+	var summary: Dictionary = game_manager.get_economy_summary()
+	if summary.is_empty():
+		economy_summary_label.text = "No economic data"
+		return
+
+	var goods_text: Array[String] = []
+	var markets_text: Array[String] = []
+	var rates_text: Array[String] = []
+	var shortage_text: Array[String] = []
+	var inventories: Dictionary = summary["inventories"]
+	var markets: Dictionary = summary["markets"]
+	var production_rates: Dictionary = summary["production_rates"]
+	var consumption_rates: Dictionary = summary["consumption_rates"]
+	var shortages: Dictionary = summary["shortages"]
+
+	for good_id in inventories.keys():
+		var good: Dictionary = game_manager.get_economic_good_definition(
+			String(good_id)
+		)
+		var good_name: String = good.get("name", String(good_id))
+		goods_text.append("%s: %d" % [good_name, inventories[good_id]])
+		var market: Dictionary = markets[good_id]
+		markets_text.append(
+			"%s: %d (%s)" % [
+				good_name,
+				market["current_price_milli"],
+				market["status"],
+			]
+		)
+		rates_text.append(
+			"%s: %d/%d" % [
+				good_name,
+				production_rates[good_id],
+				consumption_rates[good_id],
+			]
+		)
+		if shortages[good_id] > 0:
+			shortage_text.append("%s: %d" % [good_id, shortages[good_id]])
+
+	var industry_count: int = summary["industries"].size()
+	economy_summary_label.text = (
+		"Treasury: %d\n"
+		+ "Population: %d | Workforce: %d employed / %d unemployed\n"
+		+ "Industries: %d\n"
+		+ "Inventories: %s\n"
+		+ "Market prices: %s\n"
+		+ "Production/consumption: %s\n"
+		+ "Shortages: %s"
+	) % [
+		summary["treasury"],
+		summary["population"],
+		summary["employed_workforce"],
+		summary["unemployment"],
+		industry_count,
+		", ".join(goods_text),
+		", ".join(markets_text),
+		", ".join(rates_text),
+		", ".join(shortage_text) if not shortage_text.is_empty() else "None",
+	]
+
+
 func _update_speed_controls() -> void:
 	var active_speed: int = game_manager.get_speed_multiplier()
 	for multiplier in speed_buttons.keys():
@@ -383,6 +495,11 @@ func _update_speed_controls() -> void:
 
 func _on_new_game_pressed() -> void:
 	game_manager.start_new_game()
+
+
+func _on_economy_pressed() -> void:
+	_show_panel(economic_panel)
+	_update_economy_summary()
 
 
 func _on_country_button_pressed(country_id: String) -> void:
@@ -421,6 +538,17 @@ func _on_speed_pressed(multiplier: int) -> void:
 
 func _on_settings_back_pressed() -> void:
 	_show_panel(main_menu_panel)
+
+
+func _on_economic_back_pressed() -> void:
+	_show_panel(strategic_panel)
+
+
+func _on_construct_industry_pressed(industry_type_id: String) -> void:
+	if game_manager.construct_industry(industry_type_id):
+		_update_status("Industry construction completed")
+	else:
+		_update_status("Industry construction failed")
 
 
 func _on_global_map_pressed() -> void:
@@ -495,6 +623,16 @@ func _on_country_selected(_country_id: String) -> void:
 
 func _on_territorial_change(_change: Dictionary) -> void:
 	map_view.refresh()
+
+
+func _on_economy_updated(_country_id: String) -> void:
+	if economic_panel.visible:
+		_update_economy_summary()
+
+
+func _on_industry_constructed(_country_id: String, _industry_id: String) -> void:
+	_update_economy_summary()
+	_update_status("Industry construction completed")
 
 
 func _on_territory_selected(territory_id: String) -> void:

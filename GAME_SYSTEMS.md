@@ -42,7 +42,11 @@ and government finances.
 **Interfaces:** Economic commands, market queries, and economic-event
 publication.
 
-**Current status:** Not implemented.
+**Current status:** Foundation implemented with data-driven goods and
+industry types, deterministic hourly production, daily market and government
+updates, workforce allocation, construction commands, economic UI queries,
+and save-format-3 integration. International trade and private investment
+remain future work.
 
 ## Military simulation
 
@@ -81,8 +85,8 @@ and state synchronization.
 **Interfaces:** Read-only state queries and user commands.
 
 **Current status:** Functional initial main menu, settings panel, save/load
-slot selection, and placeholder strategic screen. The interface queries the
-game manager and does not own authoritative state.
+slot selection, strategic screen, and economic management screen. The
+interface queries the game manager and does not own authoritative state.
 
 ## Data and configuration
 
@@ -92,8 +96,9 @@ and other systems.
 **Interfaces:** Typed definition lookup and validation reports.
 
 **Current status:** World JSON definitions are loaded and validated by
-`WorldData`. A general-purpose schema and loader framework remains future
-work.
+`WorldData`; economic goods, industry types, and starting economies are loaded
+and validated by `EconomyData`. A general-purpose schema and loader framework
+remains future work.
 
 ## Asset management
 

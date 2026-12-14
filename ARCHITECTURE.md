@@ -80,8 +80,9 @@ The future command queue and subsystem update pipeline remain deferred.
 ## Save and load
 
 Saving serializes authoritative `GameState` data, not scene nodes or UI state.
-The current format is versioned and validated. Save migration is intentionally
-not implemented until a second format exists.
+The current format is versioned and validated. Format 3 stores the full
+economic state. Formats 1 and 2 remain loadable with explicit legacy economic
+migration when static economic definitions are supplied.
 
 ## Multiplayer
 
@@ -129,6 +130,59 @@ The current core contains:
 - `GameManager`, the lifecycle and subsystem coordinator.
 - `SaveSystem`, explicit versioned serialization and validation.
 
+The economic foundation contains:
+
+- `EconomyData`, immutable JSON goods, industry types, and starting economies.
+- `EconomySimulation`, coordinated scheduled economic updates and commands.
+- `ProductionSystem`, deterministic resource allocation and hourly production.
+- `MarketSystem`, deterministic daily market-price updates.
+- `GovernmentFinance`, deterministic daily tax, spending, subsidy, and
+  operating-cost updates.
+
+Government finance pays mandatory obligations before discretionary spending.
+If mandatory obligations exceed available treasury plus tax revenue, unpaid
+mandatory obligations are recorded. If discretionary spending is unaffordable,
+it is rejected and recorded as unmet rather than silently deleting it.
+
+Economic state remains inside `GameState.economic_state`. No separate
+authoritative treasury or inventory is created.
+
+Economic quantities and money use fixed-point integers with a scale of 1000.
+The production rule is:
+
+```text
+final_scale = min(
+  capacity * efficiency,
+  workforce_ratio,
+  proportional_input_allocation,
+  storage_limit_ratio
+)
+```
+
+Input allocation is proportional across industries for scarce goods. This
+keeps processing order from determining which industry receives scarce inputs.
+Consumption and output are rounded down to whole fixed-point units.
+
+Market adjustment uses:
+
+```text
+balance = (demand - supply) * 1000 / (demand + supply + 1)
+adjustment = current_price * balance * sensitivity / 1000000
+```
+
+The result is clamped to each good's configured price bounds.
+
+Economy updates are scheduled from the existing strategic clock:
+
+- Production: every 3600 simulated seconds.
+- Market: every 86400 simulated seconds.
+- Government finance: every 86400 simulated seconds.
+
+Production runs before market and finance updates at a shared timestamp.
+Save format 3 stores the full economic state. Formats 1 and 2 remain loadable;
+legacy basic economic records are migrated to a full economy when static
+economic definitions are supplied.
+
 The world foundation contains:
 
 - `WorldData`, immutable country, coarse territory, country geometry, and
@@ -174,11 +228,14 @@ The current state uses explicit dictionaries and typed reference arrays.
 Nested gameplay data is serialized only through `GameState.to_dictionary`.
 
 World definitions remain outside `GameState`. Runtime ownership and control
-remain in `GameState`, and save format 2 preserves the selected country and
-territorial runtime state.
+remain in `GameState`. Save format 3 preserves the selected country,
+territorial runtime state, and economic state.
 
 Regional IDs are added to the same `territorial_control` dictionary as
 coarse territory IDs. No second authoritative state or save system is created.
+
+Economic UI and rendering query `GameManager`. They never mutate economic
+state directly.
 
 `StrategicMapView` caches parsed geographic geometry during configuration.
 It redraws only after input or a territorial-change event. It supports global

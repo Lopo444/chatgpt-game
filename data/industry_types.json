@@ -1,0 +1,224 @@
+{
+	"schema_version": 1,
+	"industry_types": {
+		"iron_mine": {
+			"id": "iron_mine",
+			"name": "Iron Mine",
+			"inputs": [],
+			"outputs": [
+				{"good_id": "iron_ore", "quantity_milli": 1000}
+			],
+			"capacity_milli": 1000,
+			"workforce_required": 100,
+			"construction_cost_milli": 500000,
+			"operating_cost_milli": 1000,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1000}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"coal_mine": {
+			"id": "coal_mine",
+			"name": "Coal Mine",
+			"inputs": [],
+			"outputs": [
+				{"good_id": "coal", "quantity_milli": 1000}
+			],
+			"capacity_milli": 1000,
+			"workforce_required": 100,
+			"construction_cost_milli": 500000,
+			"operating_cost_milli": 1000,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1000}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"oil_extraction": {
+			"id": "oil_extraction",
+			"name": "Oil Extraction Facility",
+			"inputs": [],
+			"outputs": [
+				{"good_id": "crude_oil", "quantity_milli": 1000}
+			],
+			"capacity_milli": 800,
+			"workforce_required": 120,
+			"construction_cost_milli": 700000,
+			"operating_cost_milli": 1200,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1400}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"farm": {
+			"id": "farm",
+			"name": "Farm",
+			"inputs": [],
+			"outputs": [
+				{"good_id": "food", "quantity_milli": 1000}
+			],
+			"capacity_milli": 1000,
+			"workforce_required": 150,
+			"construction_cost_milli": 300000,
+			"operating_cost_milli": 800,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 600}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"power_plant": {
+			"id": "power_plant",
+			"name": "Power Plant",
+			"inputs": [
+				{"good_id": "coal", "quantity_milli": 500}
+			],
+			"outputs": [
+				{"good_id": "electricity", "quantity_milli": 1000}
+			],
+			"capacity_milli": 1000,
+			"workforce_required": 120,
+			"construction_cost_milli": 800000,
+			"operating_cost_milli": 1500,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1600}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"steel_mill": {
+			"id": "steel_mill",
+			"name": "Steel Mill",
+			"inputs": [
+				{"good_id": "iron_ore", "quantity_milli": 1000},
+				{"good_id": "coal", "quantity_milli": 500},
+				{"good_id": "electricity", "quantity_milli": 500}
+			],
+			"outputs": [
+				{"good_id": "steel", "quantity_milli": 1000}
+			],
+			"capacity_milli": 1000,
+			"workforce_required": 180,
+			"construction_cost_milli": 900000,
+			"operating_cost_milli": 1800,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1800}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"oil_refinery": {
+			"id": "oil_refinery",
+			"name": "Oil Refinery",
+			"inputs": [
+				{"good_id": "crude_oil", "quantity_milli": 1000},
+				{"good_id": "electricity", "quantity_milli": 250}
+			],
+			"outputs": [
+				{"good_id": "refined_fuel", "quantity_milli": 800}
+			],
+			"capacity_milli": 900,
+			"workforce_required": 150,
+			"construction_cost_milli": 850000,
+			"operating_cost_milli": 1700,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1700}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"machinery_factory": {
+			"id": "machinery_factory",
+			"name": "Machinery Factory",
+			"inputs": [
+				{"good_id": "steel", "quantity_milli": 1000},
+				{"good_id": "electricity", "quantity_milli": 500}
+			],
+			"outputs": [
+				{"good_id": "machinery", "quantity_milli": 800}
+			],
+			"capacity_milli": 800,
+			"workforce_required": 180,
+			"construction_cost_milli": 950000,
+			"operating_cost_milli": 1900,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1900}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"electronics_factory": {
+			"id": "electronics_factory",
+			"name": "Electronics Factory",
+			"inputs": [
+				{"good_id": "machinery", "quantity_milli": 200},
+				{"good_id": "electricity", "quantity_milli": 500}
+			],
+			"outputs": [
+				{"good_id": "electronics", "quantity_milli": 800}
+		],
+			"capacity_milli": 700,
+			"workforce_required": 180,
+			"construction_cost_milli": 1100000,
+			"operating_cost_milli": 2200,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 2200}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"construction_materials_factory": {
+			"id": "construction_materials_factory",
+			"name": "Construction Materials Factory",
+			"inputs": [
+				{"good_id": "steel", "quantity_milli": 500},
+				{"good_id": "electricity", "quantity_milli": 500}
+			],
+			"outputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1000}
+			],
+			"capacity_milli": 900,
+			"workforce_required": 150,
+			"construction_cost_milli": 800000,
+			"operating_cost_milli": 1600,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1600}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"consumer_goods_factory": {
+			"id": "consumer_goods_factory",
+			"name": "Consumer Goods Factory",
+			"inputs": [
+				{"good_id": "food", "quantity_milli": 500},
+				{"good_id": "machinery", "quantity_milli": 100},
+				{"good_id": "electricity", "quantity_milli": 300}
+			],
+			"outputs": [
+				{"good_id": "consumer_goods", "quantity_milli": 1000}
+			],
+			"capacity_milli": 900,
+			"workforce_required": 180,
+			"construction_cost_milli": 900000,
+			"operating_cost_milli": 1800,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 1800}
+			],
+			"ownership_categories": ["private", "government"]
+		},
+		"military_components_factory": {
+			"id": "military_components_factory",
+			"name": "Military Components Factory",
+			"inputs": [
+				{"good_id": "steel", "quantity_milli": 500},
+				{"good_id": "machinery", "quantity_milli": 300},
+				{"good_id": "electronics", "quantity_milli": 200},
+				{"good_id": "electricity", "quantity_milli": 500}
+			],
+			"outputs": [
+				{"good_id": "military_components", "quantity_milli": 1000}
+			],
+			"capacity_milli": 600,
+			"workforce_required": 220,
+			"construction_cost_milli": 1300000,
+			"operating_cost_milli": 2500,
+			"construction_inputs": [
+				{"good_id": "construction_materials", "quantity_milli": 2600}
+			],
+			"ownership_categories": ["private", "government"]
+		}
+	}
+}

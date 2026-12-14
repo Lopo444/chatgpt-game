@@ -3,9 +3,10 @@
 A modern geopolitical, economic, grand-strategy, and real-time tactical warfare
 simulator built with Godot 4.x and GDScript.
 
-This repository contains a core framework and first world-simulation
-foundation. It does not yet implement the full economy, detailed Earth map,
-multiplayer, or tactical combat.
+This repository contains a core framework, geographic world-simulation
+foundation, and economic simulation foundation. It does not yet implement
+advanced economy gameplay, detailed Earth map, multiplayer, or tactical
+combat.
 
 ## Requirements
 
@@ -34,11 +35,12 @@ godot --headless --path . --script res://tests/core_framework_test.gd
 godot --headless --path . --script res://tests/world_simulation_test.gd
 godot --headless --path . --script res://tests/geographic_foundation_test.gd
 godot --headless --path . --script res://tests/regional_geography_test.gd
+godot --headless --path . --script res://tests/economic_simulation_test.gd
 ```
 
 The first command validates that the project opens in the editor. The second
-starts the main scene in headless mode. The final four commands run focused
-core, world, geographic, and regional tests.
+starts the main scene in headless mode. The final five commands run focused
+core, world, geographic, regional, and economic tests.
 
 ## Geographic data
 
@@ -67,6 +69,28 @@ Hauts-de-Seine. The source is public domain:
 No additional simplification was performed. Terrain and population fields are
 marked unknown where the source does not provide verified values.
 
+## Economic data
+
+Economic definitions are stored in:
+
+- `data/economic_goods.json`
+- `data/industry_types.json`
+- `data/economic_starting_conditions.json`
+
+The 12 provisional goods and 12 industry types are synthetic gameplay data,
+not verified real-world prices or statistics. Quantities and money use fixed
+point integers at a scale of 1000.
+
+The economy performs hourly production, daily market adjustments, and daily
+government finance updates using the existing strategic simulation clock.
+Production inputs are consumed before outputs are created. Scarce inputs are
+allocated proportionally across industries to avoid processing-order
+advantages.
+
+Save format 3 stores the complete economic state. Formats 1 and 2 remain
+loadable; legacy basic economic records are migrated when static definitions
+are available.
+
 ### Manual regional-map inspection
 
 In Godot 4.4:
@@ -78,6 +102,18 @@ In Godot 4.4:
    Paris/Hauts-de-Seine boundaries.
 5. Use the mouse wheel to zoom and left-drag to pan.
 6. Select a region and verify its owner/controller information.
+
+### Manual economic-interface inspection
+
+In Godot 4.4:
+
+1. Run `scenes/main.tscn`.
+2. Start a new game.
+3. Select **Economy** from the strategic screen.
+4. Verify treasury, inventory, market, production, shortages, industries,
+   and employment.
+5. Construct an industry and verify the treasury/material deduction.
+6. Return to the strategic map.
 
 ## Project structure
 

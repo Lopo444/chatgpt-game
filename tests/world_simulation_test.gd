@@ -159,6 +159,13 @@ func _test_save_load(
 	state: GameState,
 	failures: Array[String]
 ) -> void:
+	var economy_simulation: EconomySimulation = EconomySimulation.new(
+		"res://data"
+	)
+	if not economy_simulation.initialize_new_game(state, world_simulation):
+		failures.append("World save test could not initialize economy state.")
+		return
+
 	var save_system: SaveSystem = SaveSystem.new(
 		"user://world_simulation_test_saves"
 	)

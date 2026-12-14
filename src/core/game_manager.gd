@@ -12,18 +12,30 @@ signal settings_changed
 signal main_menu_opened
 signal country_selected(country_id: String)
 signal territorial_change(change: Dictionary)
+signal economy_updated(country_id: String)
+signal industry_constructed(country_id: String, industry_id: String)
 
 var game_state: GameState = GameState.new()
 var world_simulation: WorldSimulation = WorldSimulation.new()
+var economy_simulation: EconomySimulation = EconomySimulation.new()
 var simulation_clock: SimulationClock = SimulationClock.new()
 var save_system: SaveSystem = SaveSystem.new()
 var game_active: bool = false
+var construction_request_counter: int = 0
 
 
 func _init() -> void:
 	world_simulation.territorial_change.connect(_on_world_territorial_change)
 	world_simulation.country_selected.connect(_on_world_country_selected)
+	economy_simulation.economy_updated.connect(_on_economy_updated)
+	economy_simulation.industry_constructed.connect(_on_industry_constructed)
+	economy_simulation.economy_error.connect(_on_economy_error)
 	world_simulation.initialize_new_game(game_state, "usa")
+	if not economy_simulation.initialize_new_game(
+		game_state,
+		world_simulation
+	):
+		game_error.emit("Could not initialize economic state.")
 
 
 func start_new_game(country_id: String = "") -> void:
@@ -41,6 +53,13 @@ func start_new_game(country_id: String = "") -> void:
 		game_error.emit("Could not initialize a new game.")
 		return
 
+	if not economy_simulation.initialize_new_game(
+		new_state,
+		world_simulation
+	):
+		game_error.emit("Could not initialize economic state.")
+		return
+
 	game_state = new_state
 	simulation_clock.reset()
 	game_active = true
@@ -48,12 +67,20 @@ func start_new_game(country_id: String = "") -> void:
 
 
 func load_game(slot: int) -> bool:
-	var result: Dictionary = save_system.load_game(slot)
+	var result: Dictionary = save_system.load_game(
+		slot,
+		economy_simulation.get_data_definitions()
+	)
 	if not result.get("ok", false):
 		game_error.emit(String(result.get("error", "Could not load the game.")))
 		return false
 
-	game_state = result["state"] as GameState
+	var loaded_state: GameState = result["state"] as GameState
+	if not economy_simulation.is_valid_runtime_state(loaded_state):
+		game_error.emit("Loaded economic state is invalid.")
+		return false
+
+	game_state = loaded_state
 	simulation_clock.reset()
 	game_active = true
 	game_loaded.emit(slot)
@@ -75,7 +102,10 @@ func save_game(slot: int) -> bool:
 
 
 func get_save_slot_info(slot: int) -> Dictionary:
-	return save_system.get_slot_info(slot)
+	return save_system.get_slot_info(
+		slot,
+		economy_simulation.get_data_definitions()
+	)
 
 
 func get_available_countries() -> Array[Dictionary]:
@@ -84,6 +114,48 @@ func get_available_countries() -> Array[Dictionary]:
 
 func get_world_simulation() -> WorldSimulation:
 	return world_simulation
+
+
+func get_economy_simulation() -> EconomySimulation:
+	return economy_simulation
+
+
+func get_economy_summary(country_id: String = "") -> Dictionary:
+	var selected_country_id: String = country_id
+	if selected_country_id.is_empty():
+		selected_country_id = game_state.get_selected_country_id()
+	return economy_simulation.get_economy_summary(
+		game_state,
+		selected_country_id
+	)
+
+
+func get_available_industry_types() -> Array[Dictionary]:
+	return economy_simulation.get_available_industry_types()
+
+
+func get_economic_good_definition(good_id: String) -> Dictionary:
+	return economy_simulation.get_good_definition(good_id)
+
+
+func construct_industry(
+	industry_type_id: String,
+	ownership: String = "government",
+	region_id: String = ""
+) -> bool:
+	construction_request_counter += 1
+	var request_id: String = "construction_%d_%d" % [
+		Time.get_ticks_usec(),
+		construction_request_counter,
+	]
+	return economy_simulation.construct_industry(
+		game_state,
+		game_state.get_selected_country_id(),
+		industry_type_id,
+		ownership,
+		request_id,
+		region_id
+	)
 
 
 func select_country(country_id: String) -> bool:
@@ -211,7 +283,10 @@ func _process(delta: float) -> void:
 		return
 
 	var seconds_per_step: int = simulation_clock.get_fixed_step_seconds()
-	game_state.advance_simulation(step_count * seconds_per_step)
+	var elapsed_seconds: int = step_count * seconds_per_step
+	game_state.advance_simulation(elapsed_seconds)
+	if not economy_simulation.advance(game_state, elapsed_seconds):
+		game_error.emit("Economic simulation update failed.")
 	simulation_advanced.emit()
 
 
@@ -221,3 +296,18 @@ func _on_world_territorial_change(change: Dictionary) -> void:
 
 func _on_world_country_selected(country_id: String) -> void:
 	country_selected.emit(country_id)
+
+
+func _on_economy_updated(country_id: String) -> void:
+	economy_updated.emit(country_id)
+
+
+func _on_industry_constructed(
+	country_id: String,
+	industry_id: String
+) -> void:
+	industry_constructed.emit(country_id, industry_id)
+
+
+func _on_economy_error(message: String) -> void:
+	game_error.emit(message)

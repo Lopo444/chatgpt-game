@@ -1,7 +1,7 @@
 class_name SaveSystem
 extends RefCounted
 
-const CURRENT_FORMAT_VERSION: int = 2
+const CURRENT_FORMAT_VERSION: int = 3
 const MIN_SAVE_SLOT: int = 1
 const MAX_SAVE_SLOT: int = 3
 
@@ -44,7 +44,10 @@ func save_game(slot: int, game_state: GameState) -> Dictionary:
 	return {"ok": true, "path": target_path}
 
 
-func load_game(slot: int) -> Dictionary:
+func load_game(
+	slot: int,
+	economy_definitions: Dictionary = {}
+) -> Dictionary:
 	if not _is_valid_slot(slot):
 		return _error("Invalid save slot: %d" % slot)
 
@@ -61,13 +64,14 @@ func load_game(slot: int) -> Dictionary:
 	var parsed_data: Variant = JSON.parse_string(json_text)
 	if parsed_data is not Dictionary:
 		return _error("Save slot %d contains invalid JSON." % slot)
-	if not is_valid_save_data(parsed_data):
+	if not is_valid_save_data(parsed_data, economy_definitions):
 		return _error("Save slot %d is corrupted or incompatible." % slot)
 
 	var loaded_state: GameState = GameState.new()
 	if not loaded_state.from_dictionary(
 		parsed_data["game_state"],
-		parsed_data["format_version"]
+		int(parsed_data["format_version"]),
+		economy_definitions
 	):
 		return _error("Save slot %d contains invalid game state data." % slot)
 
@@ -78,7 +82,10 @@ func load_game(slot: int) -> Dictionary:
 	}
 
 
-func get_slot_info(slot: int) -> Dictionary:
+func get_slot_info(
+	slot: int,
+	economy_definitions: Dictionary = {}
+) -> Dictionary:
 	if not _is_valid_slot(slot):
 		return {"exists": false, "valid": false, "saved_at": ""}
 
@@ -93,7 +100,10 @@ func get_slot_info(slot: int) -> Dictionary:
 	file.close()
 
 	var parsed_data: Variant = JSON.parse_string(json_text)
-	if parsed_data is not Dictionary or not is_valid_save_data(parsed_data):
+	if (
+		parsed_data is not Dictionary
+		or not is_valid_save_data(parsed_data, economy_definitions)
+	):
 		return {"exists": true, "valid": false, "saved_at": ""}
 
 	return {
@@ -123,16 +133,47 @@ func get_save_path(slot: int) -> String:
 	return save_directory.path_join("slot_%d.save" % slot)
 
 
-static func is_valid_save_data(data: Dictionary) -> bool:
+static func is_valid_save_data(
+	data: Dictionary,
+	economy_definitions: Dictionary = {}
+) -> bool:
 	var format_version: Variant = data.get("format_version")
-	if format_version != 1 and format_version != 2:
+	if (
+		format_version is not int
+		and format_version is not float
+	):
+		return false
+	if (
+		format_version is float
+		and not is_equal_approx(format_version, floor(format_version))
+	):
+		return false
+	var format_version_int: int = int(format_version)
+	if (
+		format_version_int != 1
+		and format_version_int != 2
+		and format_version_int != 3
+	):
 		return false
 	if data.get("saved_at") is not String:
 		return false
 	var game_state_data: Variant = data.get("game_state")
 	if game_state_data is not Dictionary:
 		return false
-	return GameState.is_valid_state_dictionary(game_state_data, format_version)
+	if not GameState.is_valid_state_dictionary(
+		game_state_data,
+		format_version_int
+	):
+		return false
+	if format_version_int == 3 and not economy_definitions.is_empty():
+		var economy_data: EconomyData = EconomyData.new()
+		economy_data.goods = economy_definitions["goods"]
+		economy_data.industry_types = economy_definitions["industry_types"]
+		return economy_data.is_valid_runtime_economic_state(
+			game_state_data["economic_state"],
+			game_state_data["countries"]
+		)
+	return true
 
 
 static func _is_valid_slot(slot: int) -> bool:

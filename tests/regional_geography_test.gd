@@ -240,6 +240,12 @@ func _test_regional_save_load(failures: Array[String]) -> void:
 	var world_simulation: WorldSimulation = WorldSimulation.new("res://data")
 	var state: GameState = GameState.new()
 	world_simulation.initialize_new_game(state, "usa")
+	var economy_simulation: EconomySimulation = EconomySimulation.new(
+		"res://data"
+	)
+	if not economy_simulation.initialize_new_game(state, world_simulation):
+		failures.append("Regional save test could not initialize economy state.")
+		return
 	world_simulation.select_country(state, "fra")
 	world_simulation.change_political_owner(
 		state,

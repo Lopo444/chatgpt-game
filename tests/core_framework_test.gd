@@ -284,4 +284,12 @@ func _create_initialized_state(failures: Array[String]) -> GameState:
 	var world_simulation: WorldSimulation = WorldSimulation.new("res://data")
 	if not world_simulation.initialize_new_game(state, "usa"):
 		failures.append("Core test could not initialize world definitions.")
+	var economy_simulation: EconomySimulation = EconomySimulation.new(
+		"res://data"
+	)
+	if not economy_simulation.initialize_new_game(
+		state,
+		world_simulation
+	):
+		failures.append("Core test could not initialize economy definitions.")
 	return state
