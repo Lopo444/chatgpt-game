@@ -22,7 +22,14 @@ territorial control.
 **Interfaces:** Territory queries, ownership changes, location lookup, and
 world-event publication.
 
-**Current status:** Not implemented.
+The `territorial_change` event contains `territory_id`, `previous_value`,
+`new_value`, and `change_type`. `change_type` is `political_owner` or
+`military_controller`.
+
+**Current status:** Foundation implemented with data-driven country and
+territory definitions, explicit owner/controller commands, queries, typed
+territorial-change events, country selection, and a schematic interactive map.
+Detailed Earth geography and borders remain future work.
 
 ## Economic simulation
 
@@ -81,7 +88,9 @@ and other systems.
 
 **Interfaces:** Typed definition lookup and validation reports.
 
-**Current status:** No data schemas or loaders exist.
+**Current status:** World JSON definitions are loaded and validated by
+`WorldData`. A general-purpose schema and loader framework remains future
+work.
 
 ## Asset management
 

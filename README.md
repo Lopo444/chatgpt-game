@@ -3,8 +3,9 @@
 A modern geopolitical, economic, grand-strategy, and real-time tactical warfare
 simulator built with Godot 4.x and GDScript.
 
-This repository contains a minimum viable core framework. It does not yet
-implement the economy, strategic map, multiplayer, or tactical combat.
+This repository contains a core framework and first world-simulation
+foundation. It does not yet implement the full economy, detailed Earth map,
+multiplayer, or tactical combat.
 
 ## Requirements
 
@@ -29,10 +30,13 @@ To run from the command line:
 ```bash
 godot --path . --editor --quit
 godot --headless --path . --quit
+godot --headless --path . --script res://tests/core_framework_test.gd
+godot --headless --path . --script res://tests/world_simulation_test.gd
 ```
 
 The first command validates that the project opens in the editor. The second
-starts the main scene in headless mode and exits.
+starts the main scene in headless mode. The final two commands run focused
+core and world tests.
 
 ## Project structure
 

@@ -129,9 +129,22 @@ The current core contains:
 - `GameManager`, the lifecycle and subsystem coordinator.
 - `SaveSystem`, explicit versioned serialization and validation.
 
+The world foundation contains:
+
+- `WorldData`, immutable JSON country and territory definitions.
+- `WorldSimulation`, validated world commands and queries over `GameState`.
+- `StrategicMapView`, replaceable rendering for schematic territory markers.
+
+`WorldSimulation` emits structured territorial-change events. The UI never
+mutates territory dictionaries directly.
+
 The game manager invokes the clock from `_process`, but the clock accumulates
 real elapsed time and emits fixed strategic steps. Tactical battles should
 use a separate real-time clock and must not consume strategic speed settings.
 
 The current state uses explicit dictionaries and typed reference arrays.
 Nested gameplay data is serialized only through `GameState.to_dictionary`.
+
+World definitions remain outside `GameState`. Runtime ownership and control
+remain in `GameState`, and save format 2 preserves the selected country and
+territorial runtime state.

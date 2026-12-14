@@ -14,7 +14,12 @@ var status_label: Label
 var slot_title_label: Label
 var slot_status_label: Label
 var pause_button: Button
+var selected_country_label: Label
+var controlled_country_label: Label
+var territory_info_label: Label
+var map_view: StrategicMapView
 var speed_buttons: Dictionary[int, Button] = {}
+var country_buttons: Dictionary[String, Button] = {}
 var slot_buttons: Dictionary[int, Button] = {}
 var slot_action: String = "load"
 
@@ -23,6 +28,7 @@ func _ready() -> void:
 	_build_ui()
 	_connect_signals()
 	_show_panel(main_menu_panel)
+	_update_selected_country_label()
 	_update_status("Ready")
 
 
@@ -36,11 +42,17 @@ func _build_ui() -> void:
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 
-	main_menu_panel = _create_centered_panel("ChatGPT Game")
+	main_menu_panel = _create_centered_panel(
+		"ChatGPT Game",
+		Vector2(520, 620)
+	)
 	_build_main_menu(main_menu_panel)
 	add_child(main_menu_panel)
 
-	strategic_panel = _create_centered_panel("Strategic Command")
+	strategic_panel = _create_centered_panel(
+		"Strategic Command",
+		Vector2(920, 620)
+	)
 	_build_strategic_screen(strategic_panel)
 	add_child(strategic_panel)
 
@@ -68,10 +80,29 @@ func _connect_signals() -> void:
 	game_manager.simulation_advanced.connect(_on_simulation_advanced)
 	game_manager.speed_changed.connect(_on_speed_changed)
 	game_manager.pause_changed.connect(_on_pause_changed)
+	game_manager.country_selected.connect(_on_country_selected)
+	game_manager.territorial_change.connect(_on_territorial_change)
 
 
 func _build_main_menu(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
+	selected_country_label = Label.new()
+	selected_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(selected_country_label)
+
+	for country in game_manager.get_available_countries():
+		var country_id: String = country["id"]
+		var country_button: Button = _create_button(country["name"])
+		var country_color: Color = Color(country["color"])
+		country_button.add_theme_color_override("font_color", country_color)
+		country_button.add_theme_color_override(
+			"font_hover_color",
+			country_color.lightened(0.2)
+		)
+		country_button.pressed.connect(_on_country_button_pressed.bind(country_id))
+		country_buttons[country_id] = country_button
+		layout.add_child(country_button)
+
 	var new_game_button: Button = _create_button("New Game")
 	new_game_button.pressed.connect(_on_new_game_pressed)
 	layout.add_child(new_game_button)
@@ -94,6 +125,22 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	date_label = Label.new()
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(date_label)
+
+	controlled_country_label = Label.new()
+	controlled_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(controlled_country_label)
+
+	map_view = StrategicMapView.new()
+	map_view.custom_minimum_size = Vector2(760, 360)
+	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_view.territory_selected.connect(_on_territory_selected)
+	layout.add_child(map_view)
+
+	territory_info_label = Label.new()
+	territory_info_label.text = "Select a territory"
+	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	layout.add_child(territory_info_label)
 
 	var speed_layout: HBoxContainer = HBoxContainer.new()
 	speed_layout.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -156,14 +203,17 @@ func _build_slot_panel(panel: PanelContainer) -> void:
 	layout.add_child(back_button)
 
 
-func _create_centered_panel(title: String) -> PanelContainer:
+func _create_centered_panel(
+	title: String,
+	panel_size: Vector2 = Vector2(440, 440)
+) -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(440, 440)
+	panel.custom_minimum_size = panel_size
 	panel.set_anchors_and_offsets_preset(
 		Control.PRESET_CENTER,
 		Control.PRESET_MODE_KEEP_SIZE
 	)
-	panel.position = Vector2(-220, -220)
+	panel.position = -panel_size / 2.0
 
 	var layout: VBoxContainer = VBoxContainer.new()
 	layout.name = "Layout"
@@ -226,6 +276,29 @@ func _update_date_label() -> void:
 	]
 
 
+func _update_selected_country_label() -> void:
+	var country: Dictionary = game_manager.get_selected_country_definition()
+	if country.is_empty():
+		selected_country_label.text = "Selected country: None"
+	else:
+		selected_country_label.text = "Selected country: " + country["name"]
+
+
+func _update_controlled_country_label() -> void:
+	var country: Dictionary = game_manager.get_selected_country_definition()
+	if country.is_empty():
+		controlled_country_label.text = "Controlled country: None"
+	else:
+		controlled_country_label.text = "Controlled country: " + country["name"]
+
+
+func _configure_map() -> void:
+	map_view.configure(
+		game_manager.get_world_simulation(),
+		game_manager.get_game_state()
+	)
+
+
 func _update_status(message: String) -> void:
 	status_label.text = message
 
@@ -239,6 +312,10 @@ func _update_speed_controls() -> void:
 
 func _on_new_game_pressed() -> void:
 	game_manager.start_new_game()
+
+
+func _on_country_button_pressed(country_id: String) -> void:
+	game_manager.select_country(country_id)
 
 
 func _on_load_game_pressed() -> void:
@@ -292,14 +369,18 @@ func _on_slot_back_pressed() -> void:
 func _on_game_started() -> void:
 	_show_panel(strategic_panel)
 	_update_date_label()
+	_update_controlled_country_label()
 	_update_speed_controls()
+	_configure_map()
 	_update_status("New game started")
 
 
 func _on_game_loaded(slot: int) -> void:
 	_show_panel(strategic_panel)
 	_update_date_label()
+	_update_controlled_country_label()
 	_update_speed_controls()
+	_configure_map()
 	_update_status("Loaded slot %d" % slot)
 
 
@@ -324,3 +405,35 @@ func _on_speed_changed(_multiplier: int) -> void:
 
 func _on_pause_changed(_paused: bool) -> void:
 	_update_speed_controls()
+
+
+func _on_country_selected(_country_id: String) -> void:
+	_update_selected_country_label()
+
+
+func _on_territorial_change(_change: Dictionary) -> void:
+	map_view.refresh()
+
+
+func _on_territory_selected(territory_id: String) -> void:
+	var world_simulation: WorldSimulation = game_manager.get_world_simulation()
+	var territory: Dictionary = world_simulation.get_territory_definition(
+		territory_id
+	)
+	if territory.is_empty():
+		territory_info_label.text = "Unknown territory"
+		return
+	var owner_id: String = game_manager.get_territory_owner(territory_id)
+	var controller_id: String = game_manager.get_territory_controller(
+		territory_id
+	)
+	var owner: Dictionary = world_simulation.get_country_definition(owner_id)
+	var controller: Dictionary = world_simulation.get_country_definition(
+		controller_id
+	)
+	territory_info_label.text = "%s | Terrain: %s | Owner: %s | Controller: %s" % [
+		territory["name"],
+		territory["terrain"],
+		owner.get("name", "Unknown"),
+		controller.get("name", "Unknown"),
+	]

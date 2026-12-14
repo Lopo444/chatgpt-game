@@ -23,19 +23,21 @@
 
 ## Initial prototype scope
 
-The current repository contains a minimum viable core framework:
+The current repository contains a core framework and first world foundation:
 
 - A valid Godot 4.4 project.
 - A functional initial menu and placeholder strategic screen.
 - A centralized authoritative game state.
 - A fixed-step strategic simulation clock.
 - A central game manager and versioned save/load framework.
-- Focused core framework tests.
+- Data-driven country and territory definitions.
+- A schematic interactive strategic map.
+- Focused core and world tests.
 - Directory boundaries for future systems.
 - Architecture and development documentation.
 
-The prototype does not implement economy, strategic map, multiplayer, or
-tactical combat.
+The prototype does not implement the full economy, detailed Earth map,
+multiplayer, or tactical combat.
 
 ## Future expansion
 

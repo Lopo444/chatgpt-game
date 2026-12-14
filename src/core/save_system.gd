@@ -1,7 +1,7 @@
 class_name SaveSystem
 extends RefCounted
 
-const CURRENT_FORMAT_VERSION: int = 1
+const CURRENT_FORMAT_VERSION: int = 2
 const MIN_SAVE_SLOT: int = 1
 const MAX_SAVE_SLOT: int = 3
 
@@ -65,7 +65,10 @@ func load_game(slot: int) -> Dictionary:
 		return _error("Save slot %d is corrupted or incompatible." % slot)
 
 	var loaded_state: GameState = GameState.new()
-	if not loaded_state.from_dictionary(parsed_data["game_state"]):
+	if not loaded_state.from_dictionary(
+		parsed_data["game_state"],
+		parsed_data["format_version"]
+	):
 		return _error("Save slot %d contains invalid game state data." % slot)
 
 	return {
@@ -121,14 +124,15 @@ func get_save_path(slot: int) -> String:
 
 
 static func is_valid_save_data(data: Dictionary) -> bool:
-	if data.get("format_version") != CURRENT_FORMAT_VERSION:
+	var format_version: Variant = data.get("format_version")
+	if format_version != 1 and format_version != 2:
 		return false
 	if data.get("saved_at") is not String:
 		return false
 	var game_state_data: Variant = data.get("game_state")
 	if game_state_data is not Dictionary:
 		return false
-	return GameState.is_valid_state_dictionary(game_state_data)
+	return GameState.is_valid_state_dictionary(game_state_data, format_version)
 
 
 static func _is_valid_slot(slot: int) -> bool:

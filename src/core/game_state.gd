@@ -11,6 +11,7 @@ const START_DATE: Dictionary = {
 }
 
 var simulation_unix_time: int = 0
+var selected_country_id: String = ""
 var countries: Dictionary[String, Dictionary] = {}
 var player_controlled_country_ids: Array[String] = []
 var economic_state: Dictionary[String, Dictionary] = {}
@@ -20,30 +21,49 @@ var active_battle_refs: Array[String] = []
 var settings: Dictionary = {}
 
 
-func initialize_new_game() -> void:
+func initialize_new_game(
+	country_definitions: Dictionary,
+	territory_definitions: Dictionary,
+	selected_country: String
+) -> bool:
+	var country_data: Variant = country_definitions.get("countries")
+	var territory_data: Variant = territory_definitions.get("territories")
+	if country_data is not Dictionary or territory_data is not Dictionary:
+		push_error("Cannot initialize game with invalid world definitions.")
+		return false
+	if not country_data.has(selected_country):
+		push_error("Cannot initialize game with an unknown selected country.")
+		return false
+
 	simulation_unix_time = Time.get_unix_time_from_datetime_dict(START_DATE)
-	countries = {
-		"fra": {"id": "fra", "name": "France"},
-		"gbr": {"id": "gbr", "name": "United Kingdom"},
-		"usa": {"id": "usa", "name": "United States"},
-	}
-	player_controlled_country_ids = ["usa"]
-	economic_state = {
-		"fra": {"population": 68_000_000, "treasury": 50_000},
-		"gbr": {"population": 69_000_000, "treasury": 50_000},
-		"usa": {"population": 340_000_000, "treasury": 100_000},
-	}
+	selected_country_id = selected_country
+	countries = {}
+	economic_state = {}
+	for country_id in country_data.keys():
+		var country: Dictionary = country_data[country_id]
+		countries[String(country_id)] = {
+			"id": country["id"],
+			"name": country["name"],
+		}
+		economic_state[String(country_id)] = {
+			"population": country["starting_population"],
+			"treasury": country["starting_treasury"],
+		}
+
+	player_controlled_country_ids = [selected_country]
 	military_formation_refs = ["formation_usa_1"]
-	territorial_control = {
-		"province_1": {
-			"owner_country_id": "usa",
-			"controller_country_id": "usa",
-		},
-	}
+	territorial_control = {}
+	for territory_id in territory_data.keys():
+		var territory: Dictionary = territory_data[territory_id]
+		territorial_control[String(territory_id)] = {
+			"owner_country_id": territory["political_owner_country_id"],
+			"controller_country_id": territory["military_controller_country_id"],
+		}
 	active_battle_refs = []
 	settings = {
 		"pause_on_error": false,
 	}
+	return true
 
 
 func advance_simulation(seconds: int) -> void:
@@ -72,8 +92,52 @@ func get_country(country_id: String) -> Dictionary:
 	return countries.get(country_id, {})
 
 
+func get_selected_country_id() -> String:
+	return selected_country_id
+
+
+func set_selected_country_id(country_id: String) -> bool:
+	if not countries.has(country_id):
+		return false
+	selected_country_id = country_id
+	player_controlled_country_ids = [country_id]
+	return true
+
+
 func get_economic_state(country_id: String) -> Dictionary:
 	return economic_state.get(country_id, {})
+
+
+func get_territory_owner(territory_id: String) -> String:
+	var territory: Dictionary = territorial_control.get(territory_id, {})
+	return String(territory.get("owner_country_id", ""))
+
+
+func get_territory_controller(territory_id: String) -> String:
+	var territory: Dictionary = territorial_control.get(territory_id, {})
+	return String(territory.get("controller_country_id", ""))
+
+
+func set_territory_owner(territory_id: String, country_id: String) -> bool:
+	if not territorial_control.has(territory_id) or not countries.has(country_id):
+		return false
+	territorial_control[territory_id]["owner_country_id"] = country_id
+	return true
+
+
+func set_territory_controller(territory_id: String, country_id: String) -> bool:
+	if not territorial_control.has(territory_id) or not countries.has(country_id):
+		return false
+	territorial_control[territory_id]["controller_country_id"] = country_id
+	return true
+
+
+func get_territories_controlled_by(country_id: String) -> Array[String]:
+	var result: Array[String] = []
+	for territory_id in territorial_control.keys():
+		if get_territory_controller(String(territory_id)) == country_id:
+			result.append(String(territory_id))
+	return result
 
 
 func set_setting(key: String, value: Variant) -> void:
@@ -87,6 +151,7 @@ func get_setting(key: String, default_value: Variant = null) -> Variant:
 func to_dictionary() -> Dictionary:
 	return {
 		"simulation_unix_time": simulation_unix_time,
+		"selected_country_id": selected_country_id,
 		"countries": countries.duplicate(true),
 		"player_controlled_country_ids": player_controlled_country_ids.duplicate(),
 		"economic_state": economic_state.duplicate(true),
@@ -97,8 +162,8 @@ func to_dictionary() -> Dictionary:
 	}
 
 
-func from_dictionary(data: Dictionary) -> bool:
-	if not is_valid_state_dictionary(data):
+func from_dictionary(data: Dictionary, format_version: int = 2) -> bool:
+	if not is_valid_state_dictionary(data, format_version):
 		return false
 
 	countries = _parse_countries(data["countries"])
@@ -109,10 +174,17 @@ func from_dictionary(data: Dictionary) -> bool:
 	active_battle_refs = _parse_string_array(data["active_battle_refs"])
 	settings = data["settings"].duplicate(true)
 	simulation_unix_time = int(data["simulation_unix_time"])
+	if format_version == 1:
+		selected_country_id = player_controlled_country_ids[0]
+	else:
+		selected_country_id = data["selected_country_id"]
 	return true
 
 
-static func is_valid_state_dictionary(data: Dictionary) -> bool:
+static func is_valid_state_dictionary(
+	data: Dictionary,
+	format_version: int = 2
+) -> bool:
 	var required_keys: Array[String] = [
 		"simulation_unix_time",
 		"countries",
@@ -123,6 +195,10 @@ static func is_valid_state_dictionary(data: Dictionary) -> bool:
 		"active_battle_refs",
 		"settings",
 	]
+	if format_version == 2:
+		required_keys.append("selected_country_id")
+	if format_version != 1 and format_version != 2:
+		return false
 	for key in required_keys:
 		if not data.has(key):
 			return false
@@ -135,6 +211,8 @@ static func is_valid_state_dictionary(data: Dictionary) -> bool:
 		data["player_controlled_country_ids"],
 		data["countries"]
 	):
+		return false
+	if format_version == 1 and data["player_controlled_country_ids"].is_empty():
 		return false
 	if not _is_economic_state_map(data["economic_state"], data["countries"]):
 		return false
@@ -149,6 +227,15 @@ static func is_valid_state_dictionary(data: Dictionary) -> bool:
 		return false
 	if not _is_settings_dictionary(data["settings"]):
 		return false
+	if format_version == 2:
+		if not _is_country_identifier(data["selected_country_id"]):
+			return false
+		if not data["countries"].has(data["selected_country_id"]):
+			return false
+		if not data["player_controlled_country_ids"].has(
+			data["selected_country_id"]
+		):
+			return false
 
 	return true
 

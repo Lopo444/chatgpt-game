@@ -20,8 +20,7 @@ func _init() -> void:
 
 
 func _test_state(failures: Array[String]) -> void:
-	var state: GameState = GameState.new()
-	state.initialize_new_game()
+	var state: GameState = _create_initialized_state(failures)
 	if state.get_country_ids().size() != 3:
 		failures.append("New game did not initialize countries.")
 	if not state.get_country_ids().has("usa"):
@@ -92,8 +91,7 @@ func _test_clock(failures: Array[String]) -> void:
 
 
 func _test_state_validation(failures: Array[String]) -> void:
-	var state: GameState = GameState.new()
-	state.initialize_new_game()
+	var state: GameState = _create_initialized_state(failures)
 	var valid_data: Dictionary = state.to_dictionary()
 
 	var missing_country_name: Dictionary = valid_data.duplicate(true)
@@ -112,7 +110,7 @@ func _test_state_validation(failures: Array[String]) -> void:
 		failures.append("State accepted an incomplete economic record.")
 
 	var unknown_territory_owner: Dictionary = valid_data.duplicate(true)
-	unknown_territory_owner["territorial_control"]["province_1"]["owner_country_id"] = "zzz"
+	unknown_territory_owner["territorial_control"]["usa_northeast"]["owner_country_id"] = "zzz"
 	if GameState.is_valid_state_dictionary(unknown_territory_owner):
 		failures.append("State accepted an unknown territory owner.")
 
@@ -152,8 +150,7 @@ func _test_save_system(failures: Array[String]) -> void:
 	for slot in range(1, 4):
 		save_system.delete_save(slot)
 
-	var state: GameState = GameState.new()
-	state.initialize_new_game()
+	var state: GameState = _create_initialized_state(failures)
 	state.advance_simulation(3600)
 
 	var save_result: Dictionary = save_system.save_game(1, state)
@@ -280,3 +277,11 @@ func _write_text(path: String, text: String) -> void:
 		return
 	file.store_string(text)
 	file.close()
+
+
+func _create_initialized_state(failures: Array[String]) -> GameState:
+	var state: GameState = GameState.new()
+	var world_simulation: WorldSimulation = WorldSimulation.new("res://data")
+	if not world_simulation.initialize_new_game(state, "usa"):
+		failures.append("Core test could not initialize world definitions.")
+	return state

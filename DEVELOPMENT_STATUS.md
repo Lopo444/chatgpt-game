@@ -2,7 +2,8 @@
 
 ## Current state
 
-The repository contains a minimum viable core framework.
+The repository contains a core framework and a first world-simulation
+foundation.
 
 Completed:
 
@@ -31,6 +32,14 @@ Completed:
 - Explicit save-state schema validation.
 - Save overwrite round-trip test.
 - Godot source-script UID tracking policy.
+- Data-driven country and territory definitions for USA, GBR, and FRA.
+- Explicit political-owner and military-controller commands and queries.
+- Structured territorial-change events.
+- Country selection before new game and controlled-country display.
+- Schematic interactive strategic map with panning, zooming, territory
+  selection, political-color fills, and military-controller outlines.
+- Save format 2 with explicit version-1 compatibility.
+- Focused world initialization, command, event, selection, and save/load tests.
 
 Not implemented:
 
@@ -39,12 +48,12 @@ Not implemented:
 - Military simulation gameplay.
 - Tactical combat.
 - Multiplayer.
-- Data schemas and loaders.
+- General-purpose data schema and loader framework.
 - Asset registry.
-- Save migration and production-grade backup/recovery.
+- Production-grade save backup/recovery.
 - Automated CI and release automation.
 - Git LFS configuration.
-- A second save format or migration implementation.
+- Detailed Earth geography, political borders, and 3D globe rendering.
 
 ## Validation baseline
 
@@ -58,18 +67,20 @@ Validation performed:
 - Editor/project initialization: passed.
 - Main scene headless start: passed.
 - Core framework test script: passed.
+- World simulation test script: passed.
 - Git whitespace check: passed.
 
 The test script is run with:
 
 ```bash
 godot --headless --path . --script res://tests/core_framework_test.gd
+godot --headless --path . --script res://tests/world_simulation_test.gd
 ```
 
 ## Known problems
 
-- Save migration is not implemented; save format version 1 is the only
-  supported format.
+- Save migration is intentionally limited to explicit format-1 compatibility.
+  A general migration framework is not implemented.
 - Save recovery is basic: the system uses a temporary file and atomic rename,
   but it does not keep a backup of an earlier valid save.
 - Extremely low frame rates may leave strategic simulation time behind because
@@ -82,16 +93,19 @@ godot --headless --path . --script res://tests/core_framework_test.gd
 - Save overwrite behavior has only been validated on Linux; Windows behavior
   remains unverified.
 - The UI settings panel contains no active setting until one has behavior.
+- The strategic map is schematic and has only been validated headlessly.
+- Country and territory values are provisional placeholders, not verified
+  real-world statistics.
 
 ## Recommended next task
 
-Implement the smallest world-simulation vertical slice:
+Implement the next focused world-map slice:
 
-1. Define a data-driven country and territory definition.
-2. Add explicit territory ownership/control commands.
-3. Publish a typed territorial-change event.
-4. Keep the authoritative state in `GameState`.
-5. Add focused tests and a simple map placeholder.
+1. Define a replaceable Earth-region data schema.
+2. Add a small real-world region set with verified source metadata.
+3. Integrate border rendering without changing world commands.
+4. Add map-camera and selection tests.
+5. Preserve save format compatibility.
 
 Do not add the full economy, military simulation, tactical combat, or
 multiplayer.
