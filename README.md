@@ -32,11 +32,52 @@ godot --path . --editor --quit
 godot --headless --path . --quit
 godot --headless --path . --script res://tests/core_framework_test.gd
 godot --headless --path . --script res://tests/world_simulation_test.gd
+godot --headless --path . --script res://tests/geographic_foundation_test.gd
+godot --headless --path . --script res://tests/regional_geography_test.gd
 ```
 
 The first command validates that the project opens in the editor. The second
-starts the main scene in headless mode. The final two commands run focused
-core and world tests.
+starts the main scene in headless mode. The final four commands run focused
+core, world, geographic, and regional tests.
+
+## Geographic data
+
+The initial country geometry uses Natural Earth 1:110m Admin 0 Countries,
+version 5.1.1. The data is public domain:
+
+- Dataset:
+  https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/
+- Terms:
+  https://www.naturalearthdata.com/about/terms-of-use/
+
+The repository contains only the USA, GBR, and FRA features extracted from
+the source GeoJSON without additional simplification. Coordinates use WGS84
+longitude/latitude in `[longitude, latitude]` order.
+
+The initial regional dataset uses Natural Earth 1:10m Admin 1 States
+Provinces, version 5.1.1. It contains six verified adjacent subdivisions:
+California/Nevada, North Yorkshire/East Riding of Yorkshire, and Paris/
+Hauts-de-Seine. The source is public domain:
+
+- Dataset:
+  https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-1-states-provinces/
+- Terms:
+  https://www.naturalearthdata.com/about/terms-of-use/
+
+No additional simplification was performed. Terrain and population fields are
+marked unknown where the source does not provide verified values.
+
+### Manual regional-map inspection
+
+In Godot 4.4:
+
+1. Run `scenes/main.tscn`.
+2. Start a new game.
+3. Select **Subdivision View**.
+4. Verify California/Nevada, North Yorkshire/East Riding of Yorkshire, and
+   Paris/Hauts-de-Seine boundaries.
+5. Use the mouse wheel to zoom and left-drag to pan.
+6. Select a region and verify its owner/controller information.
 
 ## Project structure
 

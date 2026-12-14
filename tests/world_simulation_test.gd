@@ -51,8 +51,12 @@ func _test_territory_initialization(
 	state: GameState,
 	failures: Array[String]
 ) -> void:
-	if state.territorial_control.size() != 6:
-		failures.append("Territory initialization did not create six territories.")
+	if state.territorial_control.size() != 12:
+		failures.append("Territory initialization did not create 12 records.")
+	if not state.territorial_control.has("usa_northeast"):
+		failures.append("Coarse territory initialization was missing.")
+	if not state.territorial_control.has("region_usa_california"):
+		failures.append("Regional territory initialization was missing.")
 	if state.get_territory_owner("usa_northeast") != "usa":
 		failures.append("Territory owner initialization was incorrect.")
 	if state.get_territory_controller("usa_northeast") != "usa":

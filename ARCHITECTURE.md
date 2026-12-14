@@ -131,9 +131,37 @@ The current core contains:
 
 The world foundation contains:
 
-- `WorldData`, immutable JSON country and territory definitions.
+- `WorldData`, immutable country, coarse territory, country geometry, and
+  regional Admin-1 definitions.
 - `WorldSimulation`, validated world commands and queries over `GameState`.
 - `StrategicMapView`, replaceable rendering for schematic territory markers.
+- `GeographicProjection`, a simple longitude/latitude projection.
+- `GeographicGeometry`, Polygon/MultiPolygon parsing and point selection.
+
+The three map representations have separate responsibilities:
+
+- Global view: country-level `geographic_regions.json` polygons, colored by
+  political owner and outlined by military controller.
+- Regional view: temporary schematic `territories.json` markers for debugging.
+- Subdivision view: real `regional_territories.json` boundaries, using the same
+  authoritative `territorial_control` records as other territory IDs.
+
+Geographic data is loaded from `data/geographic_regions.json`. Coordinates use
+EPSG:4326 with `[longitude, latitude]` order. The projection preserves
+longitude and latitude as map coordinates; inverse conversion is available.
+Longitudes wrap to the [-180, 180] range.
+
+Regional data is loaded from `data/regional_territories.json`. It uses
+schema version 1, a `regions` array, and stable IDs such as
+`region_usa_california`. The array is normalized to a dictionary for lookup.
+Each region has a parent country, source feature metadata, initial
+political owner, initial military controller, terrain status, representative
+point, reciprocal neighbors, and GeoJSON geometry.
+
+Each region has a stable identifier, country identifier, territory references,
+terrain classification, neighbor IDs, representative point, and GeoJSON
+Polygon/MultiPolygon geometry. Static geometry remains outside `GameState`.
+Runtime owner/controller state remains in `GameState`.
 
 `WorldSimulation` emits structured territorial-change events. The UI never
 mutates territory dictionaries directly.
@@ -148,3 +176,11 @@ Nested gameplay data is serialized only through `GameState.to_dictionary`.
 World definitions remain outside `GameState`. Runtime ownership and control
 remain in `GameState`, and save format 2 preserves the selected country and
 territorial runtime state.
+
+Regional IDs are added to the same `territorial_control` dictionary as
+coarse territory IDs. No second authoritative state or save system is created.
+
+`StrategicMapView` caches parsed geographic geometry during configuration.
+It redraws only after input or a territorial-change event. It supports global
+country geometry, the existing schematic mode, and real regional subdivision
+geometry.

@@ -2,7 +2,7 @@
 
 ## Current state
 
-The repository contains a core framework and a first world-simulation
+The repository contains a core framework and a geographic world-simulation
 foundation.
 
 Completed:
@@ -40,6 +40,18 @@ Completed:
   selection, political-color fills, and military-controller outlines.
 - Save format 2 with explicit version-1 compatibility.
 - Focused world initialization, command, event, selection, and save/load tests.
+- Natural Earth 1:110m USA/GBR/FRA geographic regions with source metadata.
+- Polygon/MultiPolygon parsing, holes, projection, inverse projection, and
+  longitude wrapping.
+- Global and regional strategic map modes with cached projected geometry.
+- Geographic data, projection, selection, and diagnostic tests.
+- Natural Earth 1:10m Admin-1 regional territories for USA, GBR, and FRA.
+- Reciprocal shared-boundary neighbor validation and regional data integrity
+  tests.
+- Regional political ownership and military-control commands.
+- Regional save/load preservation and format-1 compatibility tests.
+- Subdivision map mode with cached geometry and fit-to-country camera.
+- Regional benchmark for load, preparation, lookup, and selection.
 
 Not implemented:
 
@@ -68,6 +80,8 @@ Validation performed:
 - Main scene headless start: passed.
 - Core framework test script: passed.
 - World simulation test script: passed.
+- Geographic foundation test script: passed.
+- Regional geography test script: passed.
 - Git whitespace check: passed.
 
 The test script is run with:
@@ -75,7 +89,19 @@ The test script is run with:
 ```bash
 godot --headless --path . --script res://tests/core_framework_test.gd
 godot --headless --path . --script res://tests/world_simulation_test.gd
+godot --headless --path . --script res://tests/geographic_foundation_test.gd
+godot --headless --path . --script res://tests/regional_geography_test.gd
 ```
+
+One local regional diagnostic run measured:
+
+- Geographic data load: 83882 µs
+- Geometry preparation: 4550 µs
+- 10,000 region-ID lookups: 20500 µs
+- 1,000 point-in-region selections: 9457 µs
+
+These are one-machine measurements for the six-region fixture, not projections
+for a full Earth dataset.
 
 ## Known problems
 
@@ -96,16 +122,26 @@ godot --headless --path . --script res://tests/world_simulation_test.gd
 - The strategic map is schematic and has only been validated headlessly.
 - Country and territory values are provisional placeholders, not verified
   real-world statistics.
+- The geographic map is a low-resolution 2D schematic and has only been
+  headlessly validated.
+- Natural Earth country boundaries are de facto boundaries and may not match
+  every user's political view.
+- Natural Earth Admin-1 is beta and may not reflect current administrative
+  changes in every country.
+- Regional terrain and population values are unknown; no statistics were
+  fabricated.
+- The regional dataset contains only six selected subdivisions and does not
+  provide complete Earth coverage.
+- The subdivision map has only been headlessly validated.
 
 ## Recommended next task
 
 Implement the next focused world-map slice:
 
-1. Define a replaceable Earth-region data schema.
-2. Add a small real-world region set with verified source metadata.
-3. Integrate border rendering without changing world commands.
-4. Add map-camera and selection tests.
-5. Preserve save format compatibility.
+1. Add a verified regional dataset for one additional coherent area.
+2. Add a lightweight spatial index only if benchmark evidence requires it.
+3. Add visual inspection and camera regression tests.
+4. Preserve save format compatibility.
 
 Do not add the full economy, military simulation, tactical combat, or
 multiplayer.

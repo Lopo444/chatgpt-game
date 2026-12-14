@@ -28,8 +28,11 @@ The `territorial_change` event contains `territory_id`, `previous_value`,
 
 **Current status:** Foundation implemented with data-driven country and
 territory definitions, explicit owner/controller commands, queries, typed
-territorial-change events, country selection, and a schematic interactive map.
-Detailed Earth geography and borders remain future work.
+territorial-change events, country selection, a schematic regional map,
+low-resolution Natural Earth country geometry, and verified Natural Earth
+Admin-1 subdivisions for California, Nevada, North Yorkshire, East Riding of
+Yorkshire, Paris, and Hauts-de-Seine. Detailed Earth region coverage and a 3D
+globe remain future work.
 
 ## Economic simulation
 

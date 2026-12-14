@@ -23,7 +23,8 @@ func initialize_new_game(state: GameState, selected_country_id: String) -> bool:
 	if not state.initialize_new_game(
 		world_data.get_country_definitions(),
 		world_data.get_territory_definitions(),
-		selected_country_id
+		selected_country_id,
+		world_data.get_regional_territory_definitions()
 	):
 		return false
 	return true
@@ -128,14 +129,139 @@ func get_territory_definition(territory_id: String) -> Dictionary:
 	).duplicate(true)
 
 
+func get_regional_territory_ids() -> Array[String]:
+	var result: Array[String] = []
+	if not ready:
+		return result
+	var regions: Dictionary = world_data.get_regional_territory_definitions()[
+		"regions"
+	]
+	for region_id in regions.keys():
+		result.append(String(region_id))
+	return result
+
+
+func get_regional_territory_ids_by_country(
+	country_id: String
+) -> Array[String]:
+	var result: Array[String] = []
+	if not is_valid_country_id(country_id):
+		return result
+	for region_id in get_regional_territory_ids():
+		var region: Dictionary = get_regional_territory_definition(region_id)
+		if region["country_id"] == country_id:
+			result.append(region_id)
+	return result
+
+
+func get_regional_territory_definition(region_id: String) -> Dictionary:
+	if not ready or not is_valid_regional_territory_id(region_id):
+		return {}
+	return world_data.get_regional_territory_definitions()["regions"].get(
+		region_id,
+		{}
+	).duplicate(true)
+
+
+func get_regional_territory_geometry(region_id: String) -> Dictionary:
+	var region: Dictionary = get_regional_territory_definition(region_id)
+	if region.is_empty():
+		return {}
+	return region["geometry"].duplicate(true)
+
+
+func get_regional_territory_owner(
+	state: GameState,
+	region_id: String
+) -> String:
+	if not is_valid_regional_territory_id(region_id):
+		return ""
+	return state.get_territory_owner(region_id)
+
+
+func get_regional_territory_controller(
+	state: GameState,
+	region_id: String
+) -> String:
+	if not is_valid_regional_territory_id(region_id):
+		return ""
+	return state.get_territory_controller(region_id)
+
+
+func get_geographic_region_ids() -> Array[String]:
+	var result: Array[String] = []
+	if not ready:
+		return result
+	var regions: Dictionary = world_data.get_geographic_region_definitions()[
+		"regions"
+	]
+	for region_id in regions.keys():
+		result.append(String(region_id))
+	return result
+
+
+func get_geographic_region_definition(region_id: String) -> Dictionary:
+	if not ready or not is_valid_geographic_region_id(region_id):
+		return {}
+	return world_data.get_geographic_region_definitions()["regions"].get(
+		region_id,
+		{}
+	).duplicate(true)
+
+
+func get_geographic_region_geometry(region_id: String) -> Dictionary:
+	var region: Dictionary = get_geographic_region_definition(region_id)
+	if region.is_empty():
+		return {}
+	return region["geometry"].duplicate(true)
+
+
+func get_region_owner(state: GameState, region_id: String) -> String:
+	var territory_refs: Array[String] = get_region_territory_refs(region_id)
+	if territory_refs.is_empty():
+		return ""
+	var owner_id: String = state.get_territory_owner(territory_refs[0])
+	if owner_id.is_empty():
+		return ""
+	for territory_id in territory_refs:
+		if state.get_territory_owner(territory_id) != owner_id:
+			return ""
+	return owner_id
+
+
+func get_region_controller(state: GameState, region_id: String) -> String:
+	var territory_refs: Array[String] = get_region_territory_refs(region_id)
+	if territory_refs.is_empty():
+		return ""
+	var controller_id: String = state.get_territory_controller(
+		territory_refs[0]
+	)
+	if controller_id.is_empty():
+		return ""
+	for territory_id in territory_refs:
+		if state.get_territory_controller(territory_id) != controller_id:
+			return ""
+	return controller_id
+
+
+func get_region_territory_refs(region_id: String) -> Array[String]:
+	var region: Dictionary = get_geographic_region_definition(region_id)
+	if region.is_empty():
+		return []
+	var result: Array[String] = []
+	for territory_id in region["territory_refs"]:
+		result.append(String(territory_id))
+	return result
+
+
 func get_territory_owner(state: GameState, territory_id: String) -> String:
-	if not is_valid_territory_id(territory_id):
+	if not is_valid_world_territory_id(territory_id):
 		return ""
 	return state.get_territory_owner(territory_id)
 
 
 func get_territory_controller(state: GameState, territory_id: String) -> String:
-	if not is_valid_territory_id(territory_id):
+	if not is_valid_world_territory_id(territory_id):
 		return ""
 	return state.get_territory_controller(territory_id)
 
@@ -172,6 +298,28 @@ func is_valid_territory_id(territory_id: String) -> bool:
 	return world_data.get_territory_definitions()["territories"].has(territory_id)
 
 
+func is_valid_regional_territory_id(region_id: String) -> bool:
+	if not ready:
+		return false
+	return world_data.get_regional_territory_definitions()["regions"].has(
+		region_id
+	)
+
+
+func is_valid_world_territory_id(territory_id: String) -> bool:
+	return is_valid_territory_id(territory_id) or is_valid_regional_territory_id(
+		territory_id
+	)
+
+
+func is_valid_geographic_region_id(region_id: String) -> bool:
+	if not ready:
+		return false
+	return world_data.get_geographic_region_definitions()["regions"].has(
+		region_id
+	)
+
+
 func is_ready() -> bool:
 	return ready
 
@@ -181,7 +329,7 @@ func _is_valid_change(
 	territory_id: String,
 	country_id: String
 ) -> bool:
-	if not is_valid_territory_id(territory_id):
+	if not is_valid_world_territory_id(territory_id):
 		push_error("Invalid territory identifier: " + territory_id)
 		return false
 	if not is_valid_country_id(country_id):

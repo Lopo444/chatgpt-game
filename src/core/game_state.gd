@@ -24,45 +24,72 @@ var settings: Dictionary = {}
 func initialize_new_game(
 	country_definitions: Dictionary,
 	territory_definitions: Dictionary,
-	selected_country: String
+	selected_country: String,
+	regional_definitions: Dictionary = {}
 ) -> bool:
 	var country_data: Variant = country_definitions.get("countries")
 	var territory_data: Variant = territory_definitions.get("territories")
+	var regional_data: Variant = regional_definitions.get("regions")
 	if country_data is not Dictionary or territory_data is not Dictionary:
 		push_error("Cannot initialize game with invalid world definitions.")
+		return false
+	if not regional_definitions.is_empty() and regional_data is not Dictionary:
+		push_error("Cannot initialize game with invalid regional definitions.")
 		return false
 	if not country_data.has(selected_country):
 		push_error("Cannot initialize game with an unknown selected country.")
 		return false
 
-	simulation_unix_time = Time.get_unix_time_from_datetime_dict(START_DATE)
-	selected_country_id = selected_country
-	countries = {}
-	economic_state = {}
+	var new_simulation_unix_time: int = Time.get_unix_time_from_datetime_dict(
+		START_DATE
+	)
+	var new_selected_country_id: String = selected_country
+	var new_countries: Dictionary[String, Dictionary] = {}
+	var new_economic_state: Dictionary[String, Dictionary] = {}
 	for country_id in country_data.keys():
 		var country: Dictionary = country_data[country_id]
-		countries[String(country_id)] = {
+		new_countries[String(country_id)] = {
 			"id": country["id"],
 			"name": country["name"],
 		}
-		economic_state[String(country_id)] = {
+		new_economic_state[String(country_id)] = {
 			"population": country["starting_population"],
 			"treasury": country["starting_treasury"],
 		}
 
-	player_controlled_country_ids = [selected_country]
-	military_formation_refs = ["formation_usa_1"]
-	territorial_control = {}
+	var new_player_controlled_country_ids: Array[String] = [selected_country]
+	var new_military_formation_refs: Array[String] = ["formation_usa_1"]
+	var new_territorial_control: Dictionary[String, Dictionary] = {}
 	for territory_id in territory_data.keys():
 		var territory: Dictionary = territory_data[territory_id]
-		territorial_control[String(territory_id)] = {
+		new_territorial_control[String(territory_id)] = {
 			"owner_country_id": territory["political_owner_country_id"],
 			"controller_country_id": territory["military_controller_country_id"],
 		}
-	active_battle_refs = []
-	settings = {
+	if regional_data is Dictionary:
+		for region_id in regional_data.keys():
+			if new_territorial_control.has(region_id):
+				push_error("Regional territory ID conflicts with a territory ID.")
+				return false
+			var region: Dictionary = regional_data[region_id]
+			new_territorial_control[String(region_id)] = {
+				"owner_country_id": region["political_owner_country_id"],
+				"controller_country_id": region["military_controller_country_id"],
+			}
+	var new_active_battle_refs: Array[String] = []
+	var new_settings: Dictionary = {
 		"pause_on_error": false,
 	}
+
+	simulation_unix_time = new_simulation_unix_time
+	selected_country_id = new_selected_country_id
+	countries = new_countries
+	player_controlled_country_ids = new_player_controlled_country_ids
+	economic_state = new_economic_state
+	military_formation_refs = new_military_formation_refs
+	territorial_control = new_territorial_control
+	active_battle_refs = new_active_battle_refs
+	settings = new_settings
 	return true
 
 

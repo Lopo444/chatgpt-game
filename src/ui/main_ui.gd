@@ -20,6 +20,7 @@ var territory_info_label: Label
 var map_view: StrategicMapView
 var speed_buttons: Dictionary[int, Button] = {}
 var country_buttons: Dictionary[String, Button] = {}
+var map_mode_buttons: Dictionary[int, Button] = {}
 var slot_buttons: Dictionary[int, Button] = {}
 var slot_action: String = "load"
 
@@ -130,11 +131,35 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	controlled_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(controlled_country_label)
 
+	var map_mode_layout: HBoxContainer = HBoxContainer.new()
+	map_mode_layout.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_child(map_mode_layout)
+
+	var global_button: Button = _create_button("Global View")
+	global_button.toggle_mode = true
+	global_button.pressed.connect(_on_global_map_pressed)
+	map_mode_buttons[StrategicMapView.MapMode.GLOBAL] = global_button
+	map_mode_layout.add_child(global_button)
+
+	var regional_button: Button = _create_button("Regional View")
+	regional_button.toggle_mode = true
+	regional_button.pressed.connect(_on_regional_map_pressed)
+	map_mode_buttons[StrategicMapView.MapMode.REGIONAL] = regional_button
+	map_mode_layout.add_child(regional_button)
+
+	var subdivision_button: Button = _create_button("Subdivision View")
+	subdivision_button.toggle_mode = true
+	subdivision_button.pressed.connect(_on_subdivision_map_pressed)
+	map_mode_buttons[StrategicMapView.MapMode.SUBDIVISION] = subdivision_button
+	map_mode_layout.add_child(subdivision_button)
+
 	map_view = StrategicMapView.new()
 	map_view.custom_minimum_size = Vector2(760, 360)
 	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_view.territory_selected.connect(_on_territory_selected)
+	map_view.region_selected.connect(_on_region_selected)
+	map_view.subdivision_selected.connect(_on_subdivision_selected)
 	layout.add_child(map_view)
 
 	territory_info_label = Label.new()
@@ -276,6 +301,40 @@ func _update_date_label() -> void:
 	]
 
 
+func _on_subdivision_selected(region_id: String) -> void:
+	var world_simulation: WorldSimulation = game_manager.get_world_simulation()
+	var region: Dictionary = world_simulation.get_regional_territory_definition(
+		region_id
+	)
+	if region.is_empty():
+		territory_info_label.text = "Unknown regional territory"
+		return
+	var owner_id: String = world_simulation.get_regional_territory_owner(
+		game_manager.get_game_state(),
+		region_id
+	)
+	var controller_id: String = world_simulation.get_regional_territory_controller(
+		game_manager.get_game_state(),
+		region_id
+	)
+	var country: Dictionary = world_simulation.get_country_definition(
+		region["country_id"]
+	)
+	var owner: Dictionary = world_simulation.get_country_definition(owner_id)
+	var controller: Dictionary = world_simulation.get_country_definition(
+		controller_id
+	)
+	territory_info_label.text = (
+		"%s | Country: %s | Owner: %s | Controller: %s | Terrain: %s" % [
+			region["display_name"],
+			country.get("name", "Unknown"),
+			owner.get("name", "Unknown"),
+			controller.get("name", "Unknown"),
+			region["terrain"],
+		]
+	)
+
+
 func _update_selected_country_label() -> void:
 	var country: Dictionary = game_manager.get_selected_country_definition()
 	if country.is_empty():
@@ -292,11 +351,23 @@ func _update_controlled_country_label() -> void:
 		controlled_country_label.text = "Controlled country: " + country["name"]
 
 
+func _update_map_mode_controls() -> void:
+	var active_mode: StrategicMapView.MapMode = map_view.get_map_mode()
+	for mode in map_mode_buttons.keys():
+		map_mode_buttons[mode].button_pressed = mode == active_mode
+
+
 func _configure_map() -> void:
 	map_view.configure(
 		game_manager.get_world_simulation(),
 		game_manager.get_game_state()
 	)
+	_update_map_mode_controls()
+
+
+func _on_subdivision_map_pressed() -> void:
+	map_view.set_map_mode(StrategicMapView.MapMode.SUBDIVISION)
+	_update_map_mode_controls()
 
 
 func _update_status(message: String) -> void:
@@ -350,6 +421,16 @@ func _on_speed_pressed(multiplier: int) -> void:
 
 func _on_settings_back_pressed() -> void:
 	_show_panel(main_menu_panel)
+
+
+func _on_global_map_pressed() -> void:
+	map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL)
+	_update_map_mode_controls()
+
+
+func _on_regional_map_pressed() -> void:
+	map_view.set_map_mode(StrategicMapView.MapMode.REGIONAL)
+	_update_map_mode_controls()
 
 
 func _on_slot_pressed(slot: int) -> void:
@@ -409,6 +490,7 @@ func _on_pause_changed(_paused: bool) -> void:
 
 func _on_country_selected(_country_id: String) -> void:
 	_update_selected_country_label()
+	_update_controlled_country_label()
 
 
 func _on_territorial_change(_change: Dictionary) -> void:
@@ -436,4 +518,23 @@ func _on_territory_selected(territory_id: String) -> void:
 		territory["terrain"],
 		owner.get("name", "Unknown"),
 		controller.get("name", "Unknown"),
+	]
+
+
+func _on_region_selected(region_id: String) -> void:
+	var world_simulation: WorldSimulation = game_manager.get_world_simulation()
+	var region: Dictionary = world_simulation.get_geographic_region_definition(
+		region_id
+	)
+	if region.is_empty():
+		territory_info_label.text = "Unknown geographic region"
+		return
+	game_manager.select_country(region["country_id"])
+	var country: Dictionary = world_simulation.get_country_definition(
+		region["country_id"]
+	)
+	territory_info_label.text = "%s | Country: %s | Terrain: %s" % [
+		region["display_name"],
+		country.get("name", "Unknown"),
+		region["terrain"],
 	]
