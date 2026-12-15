@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "procedural_heightfield": true,
+  "advanced_path_reservations": true,
+  "directional_cover": true,
+  "objective_warfare": true,
+  "dynamic_structures": false,
+  "artillery": false,
+  "aircraft": false,
+  "multiplayer": false,
+  "developer_console": true,
+  "performance_metrics": true
+}

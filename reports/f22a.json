@@ -1,0 +1,3290 @@
+{
+  "blender": "5.3.1",
+  "working_copy": ".inspection_copy.blend",
+  "units": "METRIC",
+  "meters_per_unit": 1.0,
+  "frame": 1,
+  "objects": [
+    {
+      "name": "Aa_1_1",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.716993,
+        -0.687929,
+        1.435644
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Aa_1_2",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.716925,
+        -0.549201,
+        1.440198
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Aa_1_3",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.717114,
+        0.411631,
+        1.427398
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Aa_1_4",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.717095,
+        0.697688,
+        1.428719
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Aa_2_1",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.532093,
+        -1.214713,
+        1.53887
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Aa_2_2",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.5315,
+        1.212792,
+        1.578786
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Aileron_D",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.750255,
+        1.607154,
+        0.229828
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        16.449199
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.631519,
+        -5.257313,
+        2.07553
+      ],
+      "world_xyz_degrees": [
+        0.241108,
+        0.816566,
+        16.450915
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Aileron_D.025",
+      "vertices": 285,
+      "triangles": 375,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.353565,
+        0.060755,
+        -0.040357
+      ]
+    },
+    {
+      "name": "Aileron_G",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.747614,
+        1.610108,
+        0.229828
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        -16.691524
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.645787,
+        5.21576,
+        2.075742
+      ],
+      "world_xyz_degrees": [
+        -0.244559,
+        0.815539,
+        -16.693266
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Aileron_G.025",
+      "vertices": 269,
+      "triangles": 375,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.337333,
+        -0.000209,
+        -0.040599
+      ]
+    },
+    {
+      "name": "As_1_1",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.682414,
+        -0.209141,
+        1.742286
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "As_1_2",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.682413,
+        0.180387,
+        1.742351
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Axe_Canon_01",
+      "type": "EMPTY",
+      "parent": "Tourelle_01",
+      "children": [
+        "Canon_01"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        1.367086,
+        -1.288276,
+        2.290544
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Axe_Canon_02",
+      "type": "EMPTY",
+      "parent": "Tourelle_02",
+      "children": [
+        "Canon_02"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.595013,
+        0.0,
+        -0.256146
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Axe_Canon_03",
+      "type": "EMPTY",
+      "parent": "Tourelle_03",
+      "children": [
+        "Canon_03"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.595013,
+        0.0,
+        -0.256146
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Axe_Canon_04",
+      "type": "EMPTY",
+      "parent": "Tourelle_04",
+      "children": [
+        "Canon_04"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.595013,
+        0.0,
+        -0.256146
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Camera",
+      "type": "CAMERA",
+      "parent": null,
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        63.559295,
+        -0.0,
+        46.691945
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        7.358891,
+        -6.925791,
+        4.958309
+      ],
+      "world_xyz_degrees": [
+        63.559295,
+        -0.0,
+        46.691945
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Canon_01",
+      "type": "EMPTY",
+      "parent": "Axe_Canon_01",
+      "children": [
+        "Fx_Tourelle1_Tir_01"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        1.367086,
+        -1.288276,
+        2.290544
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Canon_02",
+      "type": "EMPTY",
+      "parent": "Axe_Canon_02",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.595013,
+        0.0,
+        -0.256146
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Canon_03",
+      "type": "EMPTY",
+      "parent": "Axe_Canon_03",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.595013,
+        0.0,
+        -0.256146
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Canon_04",
+      "type": "EMPTY",
+      "parent": "Axe_Canon_04",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.595013,
+        0.0,
+        -0.256146
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Chassis",
+      "type": "MESH",
+      "parent": null,
+      "children": [
+        "Aa_1_1",
+        "Aa_1_2",
+        "Aa_1_3",
+        "Aa_1_4",
+        "Aa_2_1",
+        "Aa_2_2",
+        "Aileron_D",
+        "Aileron_G",
+        "As_1_1",
+        "As_1_2",
+        "Cockpiy",
+        "Elevator_D",
+        "Elevator_G",
+        "Flap_D",
+        "Flap_G",
+        "Fx_Chaleur_01",
+        "Fx_Chaleur_02",
+        "Fx_Fumee_01",
+        "Fx_Incendie",
+        "Fx_Leurre",
+        "Fx_Leurre_2",
+        "Fx_Moteur",
+        "Fx_Munition",
+        "Fx_Reacteur",
+        "Fx_Reacteur_1",
+        "Fx_Reacteur_2",
+        "Fx_Stress_01",
+        "Fx_Stress_02",
+        "Fx_Tourelle2_Tir_01",
+        "Fx_Tourelle2_Tir_02",
+        "Fx_Tourelle2_Tir_03",
+        "Fx_Tourelle2_Tir_04",
+        "Fx_Tourelle2_Tir_05",
+        "Fx_Tourelle2_Tir_06",
+        "Fx_Tourelle3_Tir_01",
+        "Fx_Tourelle3_Tir_02",
+        "Fx_Tourelle4_Tir_01",
+        "Fx_Tourelle4_Tir_02",
+        "Fx_Trainee_01",
+        "Fx_Vortex_D",
+        "Fx_Vortex_G",
+        "Inst",
+        "Landing",
+        "Pilot",
+        "Rudder_1",
+        "Rudder_2",
+        "Tourelle_01",
+        "Tourelle_02",
+        "Tourelle_03",
+        "Tourelle_04",
+        "Trappe_D",
+        "Trappe_D2",
+        "Trappe_D3",
+        "Trappe_G",
+        "Trappe_G2",
+        "Trappe_G3",
+        "Window"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        18.130482,
+        13.560599,
+        4.063807
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Chassis.085",
+      "vertices": 29304,
+      "triangles": 22578,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        4.49309,
+        0.0,
+        1.038789
+      ]
+    },
+    {
+      "name": "Cockpiy",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        3.043513,
+        1.304607,
+        1.093629
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "origin outside local bounds; verify pivot"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Cockpiy.005",
+      "vertices": 1916,
+      "triangles": 1468,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        9.498969,
+        0.0,
+        0.628135
+      ]
+    },
+    {
+      "name": "Elevator_D",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        4.044745,
+        2.508002,
+        0.325918
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -8.533796,
+        -1.925712,
+        2.186009
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Elevator_D.025",
+      "vertices": 166,
+      "triangles": 208,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.045393,
+        -1.218445,
+        -0.00168
+      ]
+    },
+    {
+      "name": "Elevator_G",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        4.044744,
+        2.508002,
+        0.325918
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -8.534388,
+        1.945386,
+        2.18602
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Elevator_G.025",
+      "vertices": 166,
+      "triangles": 208,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.0448,
+        1.21846,
+        -0.001691
+      ]
+    },
+    {
+      "name": "Flap_D",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        1.113495,
+        2.659581,
+        0.309132
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        16.573198
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.886066,
+        -3.064836,
+        2.040673
+      ],
+      "world_xyz_degrees": [
+        0.242874,
+        0.816042,
+        16.574928
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Flap_D.005",
+      "vertices": 233,
+      "triangles": 284,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.464351,
+        -0.310714,
+        0.011857
+      ]
+    },
+    {
+      "name": "Flap_G",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        1.117755,
+        2.658816,
+        0.309132
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        -16.440443
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.883623,
+        3.085448,
+        2.144882
+      ],
+      "world_xyz_degrees": [
+        -0.240983,
+        0.816603,
+        -16.442159
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Flap_G.005",
+      "vertices": 225,
+      "triangles": 284,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.466924,
+        0.30897,
+        -0.09235
+      ]
+    },
+    {
+      "name": "Fx_Chaleur_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -8.549287,
+        -0.634218,
+        2.11143
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Chaleur_02",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -8.52457,
+        0.646671,
+        1.810214
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Fumee_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Incendie",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Leurre",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -4.979918,
+        -6.322842,
+        1.488342
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Leurre_2",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -4.954745,
+        6.369188,
+        1.508155
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Moteur",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Munition",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Reacteur",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Reacteur_1",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -7.55794,
+        -0.652093,
+        2.14508
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Reacteur_2",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -7.55874,
+        0.641723,
+        2.124496
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Stress_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -3.607522,
+        -1.245464,
+        1.720574
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Stress_02",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -3.988772,
+        2.279011,
+        1.8818
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle1_Tir_01",
+      "type": "EMPTY",
+      "parent": "Canon_01",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        1.367086,
+        -1.288276,
+        2.290544
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle2_Tir_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -1.84186,
+        -1.704668,
+        0.497837
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle2_Tir_02",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -1.907461,
+        1.494154,
+        0.434419
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle2_Tir_03",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -2.559868,
+        -0.564902,
+        0.851929
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle2_Tir_04",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -2.524222,
+        0.360041,
+        0.947986
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle2_Tir_05",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -2.42533,
+        -0.970572,
+        0.96798
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle2_Tir_06",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -2.387347,
+        0.830096,
+        0.924489
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle3_Tir_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -1.84186,
+        -1.704668,
+        0.497837
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle3_Tir_02",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -1.907461,
+        1.494154,
+        0.434419
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle4_Tir_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -1.84186,
+        -1.704668,
+        0.497837
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Tourelle4_Tir_02",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -1.907461,
+        1.494154,
+        0.434419
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Trainee_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Vortex_D",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -4.845003,
+        -5.376285,
+        1.896794
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Fx_Vortex_G",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -4.854131,
+        5.356244,
+        1.942828
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Inst",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.206008,
+        12.792723,
+        0.165141
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "origin outside local bounds; verify pivot"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Inst.007",
+      "vertices": 107,
+      "triangles": 96,
+      "materials": [
+        "Vitre.060"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        0.210431,
+        0.0,
+        -0.064032
+      ]
+    },
+    {
+      "name": "Landing",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        7.887311,
+        4.923994,
+        0.914329
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "origin outside local bounds; verify pivot"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Landing.005",
+      "vertices": 426,
+      "triangles": 376,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        5.082941,
+        0.0,
+        -0.510423
+      ]
+    },
+    {
+      "name": "Light",
+      "type": "LIGHT",
+      "parent": null,
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        37.261052,
+        3.163708,
+        106.936317
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        4.076245,
+        1.005454,
+        5.903862
+      ],
+      "world_xyz_degrees": [
+        37.261052,
+        3.163708,
+        106.936317
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Pilot",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        4.21135,
+        0.010025,
+        2.235641
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Rudder_1",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        2.04572,
+        0.227376,
+        2.996556
+      ],
+      "local_xyz_degrees": [
+        -28.838128,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -7.167594,
+        2.325184,
+        4.006517
+      ],
+      "world_xyz_degrees": [
+        -28.838128,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Rudder_1.009",
+      "vertices": 138,
+      "triangles": 181,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.3042,
+        -0.044275,
+        -0.081363
+      ]
+    },
+    {
+      "name": "Rudder_2",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        2.045721,
+        0.227834,
+        2.996596
+      ],
+      "local_xyz_degrees": [
+        28.968758,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -6.940236,
+        -2.305496,
+        4.003138
+      ],
+      "world_xyz_degrees": [
+        28.968758,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Rudder_2.009",
+      "vertices": 138,
+      "triangles": 181,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.531581,
+        0.04154,
+        -0.079539
+      ]
+    },
+    {
+      "name": "Tourelle_01",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [
+        "Axe_Canon_01"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        1.298285,
+        -1.303838,
+        2.23256
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Tourelle_02",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [
+        "Axe_Canon_02"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.124876,
+        -0.030534,
+        0.14967
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Tourelle_03",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [
+        "Axe_Canon_03"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.124876,
+        -0.030534,
+        0.14967
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Tourelle_04",
+      "type": "EMPTY",
+      "parent": "Chassis",
+      "children": [
+        "Axe_Canon_04"
+      ],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        0.124876,
+        -0.030534,
+        0.14967
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null
+    },
+    {
+      "name": "Trappe_D",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        4.62341,
+        1.05982,
+        0.066904
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        -179.999991
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.508438,
+        -1.039215,
+        1.122869
+      ],
+      "world_xyz_degrees": [
+        -0.0,
+        -0.851416,
+        -179.999991
+      ],
+      "modifiers": [],
+      "flags": [
+        "nonzero local rotation; check intended axes"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Trappe_D.011",
+      "vertices": 468,
+      "triangles": 266,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.021474,
+        0.51915,
+        0.018202
+      ]
+    },
+    {
+      "name": "Trappe_D2",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        3.438936,
+        0.223375,
+        0.326353
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.164281,
+        -1.719482,
+        1.790426
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "origin outside local bounds; verify pivot"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Trappe_D2.011",
+      "vertices": 614,
+      "triangles": 346,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.108449,
+        0.111843,
+        -0.122716
+      ]
+    },
+    {
+      "name": "Trappe_D3",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        3.43894,
+        0.236479,
+        0.297173
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.415447,
+        1.356872,
+        1.220993
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Trappe_D3.005",
+      "vertices": 620,
+      "triangles": 346,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        0.138231,
+        0.06651,
+        0.144951
+      ]
+    },
+    {
+      "name": "Trappe_G",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        4.623413,
+        1.059484,
+        0.066904
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.619794,
+        1.058434,
+        1.120246
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Trappe_G.011",
+      "vertices": 468,
+      "triangles": 266,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        0.089885,
+        -0.518848,
+        0.020825
+      ]
+    },
+    {
+      "name": "Trappe_G2",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        3.438939,
+        0.236476,
+        0.297172
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.191595,
+        -1.324931,
+        1.215379
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "origin outside local bounds; verify pivot"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Trappe_G2.011",
+      "vertices": 620,
+      "triangles": 346,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.085622,
+        -0.07876,
+        0.150565
+      ]
+    },
+    {
+      "name": "Trappe_G3",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        3.438939,
+        0.223375,
+        0.326353
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -0.182812,
+        1.737853,
+        1.806338
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Trappe_G3.005",
+      "vertices": 606,
+      "triangles": 346,
+      "materials": [
+        "Raptor.004"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        -0.089921,
+        -0.110525,
+        -0.138629
+      ]
+    },
+    {
+      "name": "Window",
+      "type": "MESH",
+      "parent": "Chassis",
+      "children": [],
+      "collections": [
+        "Collection"
+      ],
+      "dimensions": [
+        3.043513,
+        0.968398,
+        0.666995
+      ],
+      "local_xyz_degrees": [
+        0.0,
+        -0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "world_origin": [
+        -5.150096,
+        0.009845,
+        2.068376
+      ],
+      "world_xyz_degrees": [
+        0.0,
+        0.851416,
+        0.0
+      ],
+      "modifiers": [],
+      "flags": [
+        "origin outside local bounds; verify pivot"
+      ],
+      "constraints": [],
+      "animation": null,
+      "mesh": "Window.025",
+      "vertices": 92,
+      "triangles": 136,
+      "materials": [
+        "Vitre.060"
+      ],
+      "uv": [
+        "UVMap"
+      ],
+      "vertex_groups": [],
+      "shape_keys": [],
+      "world_center_minus_origin": [
+        9.503644,
+        0.0,
+        0.942695
+      ]
+    }
+  ],
+  "scope": "All object datablocks, base meshes counted per object, before modifiers",
+  "totals": {
+    "vertices": 36861,
+    "triangles": 28666
+  },
+  "materials": {
+    "Material": {
+      "nodes": [
+        "OUTPUT_MATERIAL",
+        "BSDF_PRINCIPLED"
+      ],
+      "review_for_gltf": [],
+      "images": [],
+      "links": [
+        [
+          "Principled BSDF",
+          "BSDF",
+          "Material Output",
+          "Surface"
+        ]
+      ]
+    },
+    "Raptor.004": {
+      "nodes": [
+        "BSDF_PRINCIPLED",
+        "OUTPUT_MATERIAL",
+        "TEX_IMAGE",
+        "SEPARATE_COLOR",
+        "TEX_IMAGE",
+        "NORMAL_MAP",
+        "TEX_IMAGE"
+      ],
+      "review_for_gltf": [],
+      "images": [
+        "Raptor",
+        "Raptor_M.png.002-Raptor_R.png.002",
+        "Raptor_NM"
+      ],
+      "links": [
+        [
+          "Image Texture",
+          "Color",
+          "Principled BSDF",
+          "Base Color"
+        ],
+        [
+          "Separate Color",
+          "Blue",
+          "Principled BSDF",
+          "Metallic"
+        ],
+        [
+          "Separate Color",
+          "Green",
+          "Principled BSDF",
+          "Roughness"
+        ],
+        [
+          "Image Texture",
+          "Alpha",
+          "Principled BSDF",
+          "Alpha"
+        ],
+        [
+          "Normal Map",
+          "Normal",
+          "Principled BSDF",
+          "Normal"
+        ],
+        [
+          "Principled BSDF",
+          "BSDF",
+          "Material Output",
+          "Surface"
+        ],
+        [
+          "Image Texture.001",
+          "Color",
+          "Separate Color",
+          "Color"
+        ],
+        [
+          "Image Texture.002",
+          "Color",
+          "Normal Map",
+          "Color"
+        ]
+      ]
+    },
+    "Vitre.060": {
+      "nodes": [
+        "BSDF_PRINCIPLED",
+        "OUTPUT_MATERIAL",
+        "TEX_IMAGE",
+        "SEPARATE_COLOR",
+        "TEX_IMAGE",
+        "NORMAL_MAP",
+        "TEX_IMAGE"
+      ],
+      "review_for_gltf": [],
+      "images": [
+        "vitre",
+        "vitre_M.png.030-vitre_R.png.030",
+        "vitre_NM"
+      ],
+      "links": [
+        [
+          "Image Texture",
+          "Color",
+          "Principled BSDF",
+          "Base Color"
+        ],
+        [
+          "Separate Color",
+          "Blue",
+          "Principled BSDF",
+          "Metallic"
+        ],
+        [
+          "Separate Color",
+          "Green",
+          "Principled BSDF",
+          "Roughness"
+        ],
+        [
+          "Image Texture",
+          "Alpha",
+          "Principled BSDF",
+          "Alpha"
+        ],
+        [
+          "Normal Map",
+          "Normal",
+          "Principled BSDF",
+          "Normal"
+        ],
+        [
+          "Principled BSDF",
+          "BSDF",
+          "Material Output",
+          "Surface"
+        ],
+        [
+          "Image Texture.001",
+          "Color",
+          "Separate Color",
+          "Color"
+        ],
+        [
+          "Image Texture.002",
+          "Color",
+          "Normal Map",
+          "Color"
+        ]
+      ]
+    }
+  },
+  "images": {
+    "Raptor": {
+      "path": "",
+      "source": "FILE",
+      "packed": true,
+      "size": [
+        2048,
+        2048
+      ],
+      "users": 1
+    },
+    "Raptor_M.png.002-Raptor_R.png.002": {
+      "path": "",
+      "source": "FILE",
+      "packed": true,
+      "size": [
+        2048,
+        2048
+      ],
+      "users": 1
+    },
+    "Raptor_NM": {
+      "path": "",
+      "source": "FILE",
+      "packed": true,
+      "size": [
+        2048,
+        2048
+      ],
+      "users": 1
+    },
+    "Render Result": {
+      "path": "",
+      "source": "VIEWER",
+      "packed": false,
+      "size": [
+        0,
+        0
+      ],
+      "users": 1
+    },
+    "Viewer Node": {
+      "path": "",
+      "source": "VIEWER",
+      "packed": false,
+      "size": [
+        256,
+        256
+      ],
+      "users": 1
+    },
+    "vitre": {
+      "path": "",
+      "source": "FILE",
+      "packed": true,
+      "size": [
+        256,
+        256
+      ],
+      "users": 1
+    },
+    "vitre_M.png.030-vitre_R.png.030": {
+      "path": "",
+      "source": "FILE",
+      "packed": true,
+      "size": [
+        256,
+        256
+      ],
+      "users": 1
+    },
+    "vitre_NM": {
+      "path": "",
+      "source": "FILE",
+      "packed": true,
+      "size": [
+        256,
+        256
+      ],
+      "users": 1
+    }
+  },
+  "external_paths": [
+    "/workspaces/Program Files/Blender Foundation/Blender 5.3/5.3/datafiles/assets/brushes/essentials_brushes-gp_draw.blend"
+  ],
+  "missing_paths": [
+    "/workspaces/Program Files/Blender Foundation/Blender 5.3/5.3/datafiles/assets/brushes/essentials_brushes-gp_draw.blend"
+  ],
+  "actions": {},
+  "armatures": {}
+}

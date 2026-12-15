@@ -1,0 +1,50 @@
+{
+  "manifest_version": 1,
+  "project": "chatgpt-game",
+  "engine": "Godot 4.4.1",
+  "canonical_scenes": {
+    "tactical": "res://scenes/tactical/rts_demo.tscn",
+    "strategic": "res://src/world/earth_globe.gd"
+  },
+  "systems": [
+    {
+      "id": "tactical_battle",
+      "root": "res://src/tactical/rts_demo.gd",
+      "status": "prototype",
+      "dependencies": [
+        "tactical_unit",
+        "tactical_navigation",
+        "procedural_battlefield"
+      ]
+    },
+    {
+      "id": "tactical_unit",
+      "root": "res://src/tactical/tactical_unit.gd",
+      "status": "prototype",
+      "dependencies": [
+        "terrain_query_service"
+      ]
+    },
+    {
+      "id": "tactical_navigation",
+      "root": "res://src/tactical/tactical_navigation.gd",
+      "status": "prototype"
+    },
+    {
+      "id": "procedural_battlefield",
+      "root": "res://src/tactical/generation/procedural_battlefield.gd",
+      "status": "prototype"
+    },
+    {
+      "id": "strategic_globe",
+      "root": "res://src/world/earth_globe.gd",
+      "status": "prototype"
+    }
+  ],
+  "deprecated_patterns": [
+    "mega_rts_demo",
+    "mega_unit.gd",
+    "mega_navigation.gd"
+  ],
+  "validation_command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/validate_project.ps1"
+}

@@ -1,0 +1,418 @@
+extends CharacterBody3D
+class_name TacticalUnit
+
+signal unit_destroyed(unit: TacticalUnit)
+
+var team: int = 0
+var kind: String = "infantry"
+var hp: float = 100.0
+var max_hp: float = 100.0
+var speed: float = 8.0
+var weapon_range: float = 24.0
+var weapon_damage: float = 12.0
+var cooldown: float = 1.2
+var cooldown_left: float = 0.0
+var suppression: float = 0.0
+var selected: bool = false
+var stance: int = 2 # 0 hold, 1 return fire, 2 fire at will
+var retaliate_time: float = 0.0
+var target: TacticalUnit
+var path: Array[Vector3] = []
+var path_index: int = 0
+var stuck_seconds: float = 0.0
+var last_position: Vector3 = Vector3.ZERO
+var replan_cooldown: float = 0.0
+var yield_seconds: float = 0.0
+var arrival_tolerance: float = 1.7
+var tactical_id: int = 0
+var formation_compressed: bool = false
+var assigned_lane: int = 0
+var move_goal: Vector3
+var attack_move: bool = false
+var alive: bool = true
+var indicator: MeshInstance3D
+var body_mesh: MeshInstance3D
+var rng := RandomNumberGenerator.new()
+
+func setup(side: int, unit_kind: String, seed_value: int, identifier: int = 0) -> void:
+    team = side
+    kind = unit_kind
+    tactical_id = identifier
+    rng.seed = seed_value
+    if kind == "vehicle":
+        max_hp = 250.0
+        speed = 11.0
+        weapon_range = 38.0
+        weapon_damage = 34.0
+        cooldown = 2.5
+    hp = max_hp
+    move_goal = global_position
+    last_position = global_position
+    collision_layer = 2 if side == 0 else 4
+    collision_mask = 1 | 2 | 4 # terrain plus friendly/enemy unit bodies
+    var shape := CollisionShape3D.new()
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = 0.55 if kind == "infantry" else 1.4
+    capsule.height = 2.2 if kind == "infantry" else 2.8
+    shape.shape = capsule
+    shape.position.y = 1.2 if kind == "infantry" else 1.5
+    add_child(shape)
+    body_mesh = MeshInstance3D.new()
+    if kind == "infantry":
+        var m := CapsuleMesh.new()
+        m.radius = 0.55
+        m.height = 2.2
+        body_mesh.mesh = m
+        body_mesh.position.y = 1.2
+    else:
+        var m := BoxMesh.new()
+        m.size = Vector3(2.8, 2.0, 4.3)
+        body_mesh.mesh = m
+        body_mesh.position.y = 1.5
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.22, 0.58, 0.93) if side == 0 else Color(0.9, 0.25, 0.21)
+    body_mesh.material_override = material
+    add_child(body_mesh)
+    indicator = MeshInstance3D.new()
+    var ring := CylinderMesh.new()
+    ring.top_radius = 1.35 if kind == "infantry" else 2.7
+    ring.bottom_radius = ring.top_radius
+    ring.height = 0.06
+    indicator.mesh = ring
+    indicator.position.y = 0.08
+    var highlight := StandardMaterial3D.new()
+    highlight.albedo_color = Color(1.0, 0.85, 0.12, 0.6)
+    highlight.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+    highlight.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    indicator.material_override = highlight
+    indicator.visible = false
+    add_child(indicator)
+
+func select(value: bool) -> void:
+    selected = value
+    indicator.visible = value
+
+func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
+    path = points
+    path_index = 0
+    attack_move = is_attack_move
+    target = null
+    stuck_seconds = 0.0
+    replan_cooldown = 0.0
+    yield_seconds = 0.0
+    if not points.is_empty():
+        move_goal = points[points.size() - 1]
+
+func order_attack(enemy: TacticalUnit) -> void:
+    target = enemy
+    path.clear()
+    path_index = 0
+
+func take_hit(amount: float) -> void:
+    if not alive:
+        return
+    hp = maxf(0.0, hp - amount)
+    suppression = minf(1.0, suppression + amount / (400.0 if kind == "vehicle" else 120.0))
+    retaliate_time = 8.0
+    if hp <= 0.0:
+        alive = false
+        visible = false
+        collision_layer = 0
+        collision_mask = 0
+        get_parent().call("release_route_reservation", tactical_id)
+        unit_destroyed.emit(self)
+
+func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, bounds: float, battle: Node3D) -> void:
+    if not alive:
+        return
+    cooldown_left = maxf(0.0, cooldown_left - dt)
+    replan_cooldown = maxf(0.0, replan_cooldown - dt)
+    yield_seconds = maxf(0.0, yield_seconds - dt)
+    retaliate_time = maxf(0.0, retaliate_time - dt)
+    suppression = maxf(0.0, suppression - dt * 0.11)
+    if target != null and not target.alive:
+        target = null
+    var nearest: TacticalUnit = null
+    var best := weapon_range
+    if stance == 2 or (stance == 1 and retaliate_time > 0.0) or team == 1:
+        for enemy in enemies:
+            if not enemy.alive or enemy.team == team:
+                continue
+            var dist := global_position.distance_to(enemy.global_position)
+            if dist < best:
+                best = dist
+                nearest = enemy
+    if target == null and nearest != null:
+        if _clear_line(nearest, obstacles):
+            _fire(nearest, battle)
+            if attack_move:
+                velocity = Vector3.ZERO
+                return
+    if target != null and target.alive:
+        var dist := global_position.distance_to(target.global_position)
+        if dist <= weapon_range and _clear_line(target, obstacles):
+            _fire(target, battle)
+            velocity = Vector3.ZERO
+            return
+        if team == 1 or not path.is_empty():
+            move_goal = target.global_position
+    elif team == 1 and path.is_empty():
+        var closest: TacticalUnit = null
+        var closest_distance := 90.0
+        for enemy in enemies:
+            if enemy.alive and enemy.team != team:
+                var dist := global_position.distance_to(enemy.global_position)
+                if dist < closest_distance:
+                    closest_distance = dist
+                    closest = enemy
+        if closest != null:
+            move_goal = closest.global_position
+    var goal := move_goal
+    if path_index < path.size():
+        goal = path[path_index]
+        if global_position.distance_to(goal) < 2.3:
+            path_index += 1
+            goal = path[path_index] if path_index < path.size() else move_goal
+    var direction := goal - global_position
+    direction.y = 0.0
+    if direction.length() < arrival_tolerance:
+        stuck_seconds = 0.0
+        last_position = global_position
+        velocity = Vector3.ZERO
+        return
+    direction = direction.normalized()
+    for item in obstacles:
+        var offset: Vector3 = global_position - item["position"]
+        offset.y = 0.0
+        var limit: float = float(item["radius"]) + (1.7 if kind == "vehicle" else 0.8)
+        if offset.length() > 0.1 and offset.length() < limit + 3.0:
+            direction += offset.normalized() * 1.4
+    # Priority/yield: same-team units temporarily yield to the nearer unit's progress.
+    # Collision remains enabled for both teams. No permanent collision-mask changes.
+    var neighbor_pressure := 0
+    for other in enemies:
+        if other == self or not other.alive or other.team != team:
+            continue
+        var gap := global_position.distance_to(other.global_position)
+        if gap < (4.2 if kind == "vehicle" else 2.5):
+            neighbor_pressure += 1
+            if other.path_index > path_index and yield_seconds <= 0.0:
+                yield_seconds = 0.18
+    var slowdown := 0.35 if yield_seconds > 0.0 else 1.0
+    if neighbor_pressure >= 3:
+        slowdown = minf(slowdown, 0.55)
+    var terrain_speed: float = float(battle.call("terrain_movement_multiplier", global_position, kind))
+    velocity = direction.normalized() * speed * slowdown * terrain_speed * (1.0 - suppression * 0.35)
+    move_and_slide()
+
+    var terrain_y: float = float(
+        battle.call(
+            "terrain_height_at",
+            global_position
+        )
+    )
+
+    # CharacterBody3D origin represents the unit's feet.
+    # Keep the unit slightly above the generated heightfield.
+    var ground_clearance: float = 0.08
+
+    global_position.y = (
+        terrain_y
+        + ground_clearance
+    )
+
+    var moved_distance: float = global_position.distance_to(
+        last_position
+    )
+
+    var has_active_destination: bool = (
+        global_position.distance_to(goal) > 3.0
+    )
+
+    var intended_to_move: bool = (
+        velocity.length() > 0.4
+    )
+
+    if (
+        moved_distance < 0.08
+        and has_active_destination
+        and intended_to_move
+    ):
+        stuck_seconds += dt
+    else:
+        stuck_seconds = maxf(
+            0.0,
+            stuck_seconds - dt * 1.5
+        )
+
+    last_position = global_position
+
+    if (
+        stuck_seconds > 2.0
+        and replan_cooldown <= 0.0
+        and target == null
+    ):
+        replan_cooldown = 2.5
+        stuck_seconds = 0.0
+
+        var route_result: Variant = battle.call(
+            "replan_unit_route",
+            global_position,
+            move_goal,
+            kind,
+            tactical_id,
+            assigned_lane
+        )
+
+        if (
+            route_result is Array
+            and not route_result.is_empty()
+        ):
+            path.clear()
+
+            for waypoint in route_result:
+                if waypoint is Vector3:
+                    path.append(waypoint)
+
+            path_index = 0
+
+    global_position.x = clampf(
+        global_position.x,
+        -bounds + 2.0,
+        bounds - 2.0
+    )
+
+    global_position.z = clampf(
+        global_position.z,
+        -bounds + 2.0,
+        bounds - 2.0
+    )
+
+func _clear_line(enemy: TacticalUnit, obstacles: Array) -> bool:
+    var start := global_position
+    var end := enemy.global_position
+    var segment := end - start
+    for item in obstacles:
+        var center: Vector3 = item["position"]
+        var ratio := clampf((center - start).dot(segment) / maxf(segment.length_squared(), 0.01), 0.0, 1.0)
+        if center.distance_to(start + segment * ratio) < float(item["radius"]):
+            return false
+    return true
+
+# ACCURACY_COVER_FIRE_V2
+func _fire(
+    enemy: TacticalUnit,
+    battle: Node3D
+) -> void:
+    if cooldown_left > 0.0:
+        return
+
+    if enemy == null or not enemy.alive:
+        return
+
+    cooldown_left = cooldown
+
+    #
+    # Base weapon accuracy.
+    #
+    var accuracy: float = (
+        0.80
+        if kind == "infantry"
+        else 0.72
+    )
+
+    #
+    # Suppressed shooters are less accurate.
+    #
+    var suppression_multiplier: float = clampf(
+        1.0 - suppression * 0.55,
+        0.20,
+        1.0
+    )
+
+    accuracy *= suppression_multiplier
+
+    #
+    # Firing while moving is less accurate.
+    #
+    var movement_multiplier: float = 1.0
+
+    if velocity.length() > 0.5:
+        movement_multiplier = (
+            0.75
+            if kind == "infantry"
+            else 0.68
+        )
+
+    accuracy *= movement_multiplier
+
+    #
+    # Accuracy decreases toward maximum weapon range.
+    #
+    var distance_to_target: float = global_position.distance_to(
+        enemy.global_position
+    )
+
+    var range_ratio: float = clampf(
+        distance_to_target / maxf(weapon_range, 0.01),
+        0.0,
+        1.0
+    )
+
+    var range_multiplier: float = lerpf(
+        1.0,
+        0.58,
+        range_ratio
+    )
+
+    accuracy *= range_multiplier
+
+    #
+    # Directional cover lowers hit probability.
+    # It does not reduce damage after a successful hit.
+    #
+    var cover_multiplier: float = 1.0
+
+    if battle.has_method(
+        "target_cover_accuracy_multiplier"
+    ):
+        cover_multiplier = float(
+            battle.call(
+                "target_cover_accuracy_multiplier",
+                enemy.global_position,
+                global_position
+            )
+        )
+
+    accuracy *= clampf(
+        cover_multiplier,
+        0.05,
+        1.0
+    )
+
+    #
+    # Keep a small minimum hit probability so combat cannot
+    # become permanently stalled.
+    #
+    accuracy = clampf(
+        accuracy,
+        0.04,
+        0.98
+    )
+
+    var shot_hit: bool = rng.randf() < accuracy
+
+    if shot_hit:
+        #
+        # Full weapon damage applies after a successful hit.
+        # Armor and penetration should modify this later,
+        # independently from cover.
+        #
+        enemy.take_hit(weapon_damage)
+
+    battle.call(
+        "show_tracer",
+        global_position + Vector3.UP * 1.5,
+        enemy.global_position + Vector3.UP * 1.5,
+        team
+    )

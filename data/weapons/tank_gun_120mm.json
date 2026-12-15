@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "tank_gun_120mm",
+  "range": 38.0,
+  "damage": 34.0,
+  "cooldown": 2.5,
+  "base_accuracy": 0.72,
+  "suppression": 0.35,
+  "penetration": 120
+}

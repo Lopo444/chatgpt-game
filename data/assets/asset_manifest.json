@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "units": [
+    {
+      "id": "f22a",
+      "category": "aircraft",
+      "scene": "res://assets/units/aircraft/f22a.tscn",
+      "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
+      "optional_sockets": ["MissileLeft", "MissileRight", "CrewExit"],
+      "status": "external_asset_expected"
+    },
+    {
+      "id": "rifle_squad",
+      "category": "infantry",
+      "scene": "res://assets/units/infantry/rifle_squad.tscn",
+      "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
+      "status": "placeholder_expected"
+    }
+  ],
+  "structures": [
+    {
+      "id": "temperate_small_building",
+      "scene": "res://assets/tactical/structures/temperate/small_building.tscn",
+      "required_sockets": ["CoverPoints", "Entrances"],
+      "status": "optional_generator_override"
+    }
+  ]
+}

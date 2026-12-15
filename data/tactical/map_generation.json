@@ -1,0 +1,16 @@
+{
+  "sizes": {
+    "small": {"playable_side": 140, "recommended_active_units": 40},
+    "medium": {"playable_side": 200, "recommended_active_units": 80},
+    "large": {"playable_side": 320, "recommended_active_units": 140},
+    "huge": {"playable_side": 480, "recommended_active_units": 220}
+  },
+  "biomes": ["temperate", "forest", "desert", "snow", "coastal", "urban"],
+  "asset_contract": {
+    "ground_textures": "res://assets/tactical/materials/{biome}_ground_albedo.png",
+    "road_texture": "res://assets/tactical/materials/road_albedo.png",
+    "tree_scene": "res://assets/tactical/props/tree.tscn",
+    "building_scene": "res://assets/tactical/props/building.tscn",
+    "rock_scene": "res://assets/tactical/props/rock.tscn"
+  }
+}

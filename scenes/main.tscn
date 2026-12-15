@@ -1,7 +1,7 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=3 format=3 uid="uid://c5def6odyu78d"]
 
-[ext_resource type="Script" path="res://src/core/game_manager.gd" id="1"]
-[ext_resource type="Script" path="res://src/ui/main_ui.gd" id="2"]
+[ext_resource type="Script" uid="uid://wnyv6admp5r2" path="res://src/core/game_manager.gd" id="1"]
+[ext_resource type="Script" uid="uid://82p3ludcm2cj" path="res://src/ui/main_ui.gd" id="2"]
 
 [node name="Main" type="Node"]
 

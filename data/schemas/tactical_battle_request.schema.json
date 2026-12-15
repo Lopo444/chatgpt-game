@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TacticalBattleRequest",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "battle_id",
+    "region_id",
+    "seed",
+    "attacker_units",
+    "defender_units"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "battle_id": {
+      "type": "string"
+    },
+    "region_id": {
+      "type": "string"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "map_size": {
+      "enum": [
+        "small",
+        "medium",
+        "large",
+        "huge"
+      ]
+    },
+    "attacker_units": {
+      "type": "array"
+    },
+    "defender_units": {
+      "type": "array"
+    },
+    "strategic_modifiers": {
+      "type": "object"
+    }
+  }
+}

@@ -1,37 +1,56 @@
-# Godot generated files
+# ------------------------------------------------------------
+# Godot generated/imported data
+# ------------------------------------------------------------
 .godot/
-.import/
 
-# Godot export and build output
-build/
-dist/
-*.pck
-*.zip
+# ------------------------------------------------------------
+# Logs and runtime output
+# ------------------------------------------------------------
+*.log
 
-# OS metadata
-.DS_Store
-Thumbs.db
-
-# Editor and IDE files
-.vscode/
-.idea/
-*.swp
-*.swo
+# ------------------------------------------------------------
+# Temporary and backup files
+# ------------------------------------------------------------
+*.tmp
+*.bak
+*.backup_*
 *~
 
-# Logs and crash dumps
-*.log
-/core
-/core.*
+# ------------------------------------------------------------
+# Local development output
+# ------------------------------------------------------------
+tools/reports/*.txt
+tools/reports/*.csv
+tools/reports/*.json
 
-# Blender backups
+# Keep repository-generated documentation.
+!docs/codex/REPOSITORY_SNAPSHOT.md
+
+# ------------------------------------------------------------
+# IDE metadata
+# ------------------------------------------------------------
+.vscode/
+.idea/
+
+# ------------------------------------------------------------
+# Operating system metadata
+# ------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ------------------------------------------------------------
+# Local Copilot development/installer artifacts
+# ------------------------------------------------------------
+copilotadditions/
+GodotProjectCache_*/
+FoundationBackup_*/
+EfficiencyV2Backup_*/
+*Repair_*/
+
+# ------------------------------------------------------------
+# Blender local autosaves/backups
+# ------------------------------------------------------------
 *.blend1
 *.blend2
 *.blend@
-
-# Local environment and secrets
-.env
-.env.*
-!.env.example
-*.keystore
-*.jks

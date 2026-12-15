@@ -1,0 +1,430 @@
+extends Node3D
+## Canonical single-scene RTS operations demo.
+const UnitScript = preload("res://src/tactical/tactical_unit.gd")
+const NavigationScript = preload("res://src/tactical/tactical_navigation.gd")
+const BattlefieldGeneratorScript = preload("res://src/tactical/generation/procedural_battlefield.gd")
+const ObjectiveScript = preload("res://src/tactical/systems/objective_manager.gd")
+const StatisticsScript = preload("res://src/tactical/systems/battle_statistics.gd")
+const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
+# PROCEDURAL_BATTLEFIELD_FLAGSHIP_V1
+@export_enum("small", "medium", "large", "huge") var map_size: String = "medium"
+@export_enum("temperate", "forest", "desert", "snow", "coastal", "urban") var map_biome: String = "temperate"
+@export var map_seed: int = 442217
+@export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
+var battlefield_half: float = 100.0
+var blue_spawn: Vector3 = Vector3(0, 0, 88)
+var red_spawn: Vector3 = Vector3(0, 0, -88)
+var battlefield_generator: ProceduralBattlefieldGenerator
+var terrain_services: TacticalTerrainServices
+var procedural_objectives: Array[Vector3] = []
+var generation_report: Dictionary = {}
+const MAX_UNITS := 110
+var camera: Camera3D
+var camera_position := Vector3(0, 70, 85)
+var camera_yaw := 0.0
+var camera_pitch := -0.73
+var pan_speed := 44.0
+var middle_drag := false
+var units: Array = []
+var selected: Array = []
+var obstacles: Array = []
+var navigation: RefCounted
+var paused := false
+var ended := false
+var attack_move_enabled := false
+var reinforcement_waves := 3
+var time_elapsed := 0.0
+var seed := 442217
+var rng := RandomNumberGenerator.new()
+var label: Label
+var selection_box: ColorRect
+var drag_start := Vector2.ZERO
+var selecting := false
+var tracers: Array = []
+var objectives: TacticalObjectiveManager
+var statistics: TacticalBattleStatistics
+var winner_team: int = -1
+var reinforcement_cooldown: float = 0.0
+
+func _ready() -> void:
+	rng.seed = seed
+	_build_world()
+	navigation = NavigationScript.new()
+	navigation.setup(obstacles, battlefield_half)
+	_build_camera()
+	_build_ui()
+	_spawn_armies()
+	_create_operations_systems()
+
+func _create_operations_systems() -> void:
+	objectives = ObjectiveScript.new() as TacticalObjectiveManager
+	add_child(objectives)
+	objectives.setup(procedural_objectives)
+	objectives.battle_decided.connect(_on_objective_victory)
+	statistics = StatisticsScript.new() as TacticalBattleStatistics
+
+func _on_objective_victory(winner: int) -> void:
+	if ended:
+		return
+	winner_team = winner
+	ended = true
+
+func _build_world() -> void:
+	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
+	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata)
+	obstacles = result.get("obstacles", [])
+	battlefield_half = float(result.get("half_extent", 100.0))
+	blue_spawn = result.get("blue_spawn", Vector3(0, 0, battlefield_half - 12.0))
+	red_spawn = result.get("red_spawn", Vector3(0, 0, -battlefield_half + 12.0))
+	terrain_services = result.get("terrain_services") as TacticalTerrainServices
+	procedural_objectives = result.get("objective_positions", [])
+	generation_report = result.get("report", {})
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.name = "FreeRTSCamera"
+	camera.current = true
+	camera.fov = 57.0
+	camera.near = 0.1
+	camera.far = 700
+	add_child(camera)
+	_update_camera()
+
+func _update_camera() -> void:
+	camera.global_position = camera_position
+	camera.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+
+func _build_ui() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var panel := PanelContainer.new()
+	panel.position = Vector2(15, 15)
+	panel.custom_minimum_size = Vector2(470, 0)
+	layer.add_child(panel)
+	var stack := VBoxContainer.new()
+	panel.add_child(stack)
+	label = Label.new()
+	label.add_theme_font_size_override("font_size", 17)
+	stack.add_child(label)
+	var help := Label.new()
+	help.text = "LMB/drag: select | RMB: move/attack | G: attack-move\nWASD/edges: pan | MMB drag: pan | Q/E: rotate | Wheel: zoom\nH: fire stance | F: reinforce | Space: pause | R: restart"
+	stack.add_child(help)
+	var buttons := HBoxContainer.new()
+	stack.add_child(buttons)
+	for item in ["Hold", "Return", "Fire at will"]:
+		var button := Button.new()
+		button.text = item
+		var stance := ["Hold", "Return", "Fire at will"].find(item)
+		button.pressed.connect(func(): _set_stance(stance))
+		buttons.add_child(button)
+	selection_box = ColorRect.new()
+	selection_box.color = Color(0.25, 0.65, 1.0, 0.22)
+	selection_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	selection_box.visible = false
+	layer.add_child(selection_box)
+
+func _spawn_armies() -> void:
+	var infantry_count: int = 10 if map_size == "small" else (16 if map_size == "medium" else (22 if map_size == "large" else 28))
+	var vehicle_count: int = 2 if map_size == "small" else (4 if map_size == "medium" else (6 if map_size == "large" else 8))
+	var infantry_columns: int = mini(8, maxi(5, int(ceil(sqrt(float(infantry_count)))) + 2))
+	for i in range(infantry_count):
+		var lane: int = i % infantry_columns
+		var row: int = int(i / infantry_columns)
+		var x_offset: float = (float(lane) - float(infantry_columns - 1) * 0.5) * 10.0
+		_spawn_unit(0, "infantry", blue_spawn + Vector3(x_offset, 0, -float(row) * 9.0))
+		_spawn_unit(1, "infantry", red_spawn + Vector3(x_offset, 0, float(row) * 9.0))
+	for i in range(vehicle_count):
+		var x_offset: float = (float(i) - float(vehicle_count - 1) * 0.5) * 18.0
+		_spawn_unit(0, "vehicle", blue_spawn + Vector3(x_offset, 0, 5.0))
+		_spawn_unit(1, "vehicle", red_spawn + Vector3(x_offset, 0, -5.0))
+func _spawn_unit(team: int, kind: String, position: Vector3) -> void:
+	if units.size() >= MAX_UNITS:
+		return
+	var unit := UnitScript.new() as TacticalUnit
+	add_child(unit)
+	unit.global_position = position
+	unit.setup(team, kind, seed + units.size() * 19, units.size() + 1)
+	unit.unit_destroyed.connect(_unit_destroyed)
+	units.append(unit)
+
+func _unit_destroyed(unit: TacticalUnit) -> void:
+	selected.erase(unit)
+	if statistics != null:
+		statistics.record_loss(unit.team, unit.kind)
+
+func _process(dt: float) -> void:
+	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
+	var forward := -camera.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var right := camera.global_basis.x
+	right.y = 0.0
+	right = right.normalized()
+	var movement := Vector3.ZERO
+	if Input.is_key_pressed(KEY_W): movement += forward
+	if Input.is_key_pressed(KEY_S): movement -= forward
+	if Input.is_key_pressed(KEY_D): movement += right
+	if Input.is_key_pressed(KEY_A): movement -= right
+	var mouse := get_viewport().get_mouse_position()
+	var size := get_viewport().get_visible_rect().size
+	if not selecting and not middle_drag and mouse.x >= 0 and mouse.y >= 0 and mouse.x <= size.x and mouse.y <= size.y:
+		if mouse.x < 18: movement -= right
+		if mouse.x > size.x - 18: movement += right
+		if mouse.y < 18: movement += forward
+		if mouse.y > size.y - 18: movement -= forward
+	if movement.length_squared() > 0.0:
+		camera_position += movement.normalized() * pan_speed * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0) * dt
+	if Input.is_key_pressed(KEY_Q): camera_yaw += dt
+	if Input.is_key_pressed(KEY_E): camera_yaw -= dt
+	camera_position.x = clampf(camera_position.x, -battlefield_half, battlefield_half)
+	camera_position.z = clampf(camera_position.z, -battlefield_half, battlefield_half)
+	_update_camera()
+	for item in tracers.duplicate():
+		item["time"] -= dt
+		if item["time"] <= 0.0:
+			item["node"].queue_free()
+			tracers.erase(item)
+	var blue := 0
+	var red := 0
+	for u in units:
+		if u.alive:
+			if u.team == 0: blue += 1
+			else: red += 1
+	var state := "PAUSED" if paused else "ACTIVE"
+	if ended: state = "VICTORY" if red == 0 else "DEFEAT"
+	var operations := "OBJECTIVES INITIALIZING"
+	var resources := ""
+	var losses := ""
+	if objectives != null:
+		operations = objectives.summary()
+		resources = "Tickets B/R: %.0f/%.0f | CP: %.0f" % [objectives.tickets[0], objectives.tickets[1], objectives.command_points[0]]
+	if statistics != null:
+		losses = statistics.report()
+	label.text = "RTS OPERATIONS | %s | %.0fs\nBlue: %d | Red: %d | Selected: %d | Attack-move: %s\n%s\n%s\n%s" % [state, time_elapsed, blue, red, selected.size(), "ON" if attack_move_enabled else "OFF", operations, resources, losses]
+
+func _physics_process(dt: float) -> void:
+	if paused or ended:
+		return
+	time_elapsed += dt
+	navigation.cleanup_reservations(time_elapsed)
+	if objectives != null:
+		objectives.tick(dt, units)
+	for u in units:
+		if u.alive:
+			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
+			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
+	var blue := 0
+	var red := 0
+	for u in units:
+		if u.alive:
+			if u.team == 0: blue += 1
+			else: red += 1
+	if blue == 0 or red == 0:
+		winner_team = 0 if red == 0 else 1
+		ended = true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_SPACE: paused = not paused
+			KEY_G: attack_move_enabled = not attack_move_enabled
+			KEY_H: _cycle_stance()
+			KEY_F: _reinforce()
+			KEY_R: get_tree().reload_current_scene()
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_MIDDLE:
+			middle_drag = mouse.pressed
+			return
+		if mouse.button_index == MOUSE_BUTTON_WHEEL_UP and mouse.pressed:
+			camera_position += -camera.global_basis.z * 6.0
+			return
+		if mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN and mouse.pressed:
+			camera_position += camera.global_basis.z * 6.0
+			return
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			if mouse.pressed:
+				selecting = true
+				drag_start = mouse.position
+				selection_box.visible = true
+			elif selecting:
+				selecting = false
+				selection_box.visible = false
+				_select_units(mouse.position)
+		elif mouse.button_index == MOUSE_BUTTON_RIGHT and mouse.pressed:
+			_order_units(mouse.position)
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		if middle_drag:
+			var right := camera.global_basis.x
+			var forward := -camera.global_basis.z
+			right.y = 0
+			forward.y = 0
+			camera_position -= right.normalized() * motion.relative.x * 0.18
+			camera_position += forward.normalized() * motion.relative.y * 0.18
+		elif selecting:
+			var pos := motion.position
+			selection_box.position = Vector2(minf(pos.x, drag_start.x), minf(pos.y, drag_start.y))
+			selection_box.size = (pos - drag_start).abs()
+
+func _select_units(end: Vector2) -> void:
+	for u in selected: u.select(false)
+	selected.clear()
+	var low := Vector2(minf(end.x, drag_start.x), minf(end.y, drag_start.y))
+	var high := Vector2(maxf(end.x, drag_start.x), maxf(end.y, drag_start.y))
+	if end.distance_to(drag_start) < 7:
+		var best := 26.0
+		var chosen: TacticalUnit = null
+		for u in units:
+			if not u.alive or u.team != 0 or camera.is_position_behind(u.global_position): continue
+			var dist := camera.unproject_position(u.global_position + Vector3.UP).distance_to(end)
+			if dist < best:
+				best = dist
+				chosen = u
+		if chosen != null:
+			selected.append(chosen)
+			chosen.select(true)
+	else:
+		for u in units:
+			if not u.alive or u.team != 0 or camera.is_position_behind(u.global_position): continue
+			var screen := camera.unproject_position(u.global_position + Vector3.UP)
+			if screen.x >= low.x and screen.x <= high.x and screen.y >= low.y and screen.y <= high.y:
+				selected.append(u)
+				u.select(true)
+
+func _ground_at(mouse: Vector2) -> Vector3:
+	var origin := camera.project_ray_origin(mouse)
+	var direction := camera.project_ray_normal(mouse)
+	if absf(direction.y) < 0.001: return Vector3.INF
+	var t := -origin.y / direction.y
+	return origin + direction * t if t >= 0 else Vector3.INF
+
+func _order_units(mouse: Vector2) -> void:
+	if selected.is_empty() or ended: return
+	var enemy: TacticalUnit = null
+	var best := 25.0
+	for u in units:
+		if not u.alive or u.team != 1 or camera.is_position_behind(u.global_position): continue
+		var dist := camera.unproject_position(u.global_position + Vector3.UP).distance_to(mouse)
+		if dist < best:
+			best = dist
+			enemy = u
+	if enemy != null:
+		for u in selected: u.order_attack(enemy)
+		_show_order_marker(enemy.global_position, Color(1.0, 0.18, 0.12, 0.75))
+		return
+	var point := _ground_at(mouse)
+	if not point.is_finite(): return
+	_show_order_marker(point, Color(0.2, 0.75, 1.0, 0.75) if not attack_move_enabled else Color(1.0, 0.72, 0.15, 0.75))
+	var columns := int(ceil(sqrt(float(selected.size()))))
+	var probe_route: Array[Vector3] = navigation.route(selected[0].global_position, point, selected[0].kind, 0, 1)
+	var corridor: float = float(navigation.corridor_width(probe_route, selected[0].kind))
+	var compress: bool = corridor > 0.0 and corridor < float(columns) * 3.0
+	var minimum_lanes: int = 2 if selected.size() >= 4 else 1
+	var lane_count: int = maxi(minimum_lanes, mini(columns, int(floor(corridor / 3.5)))) if compress else columns
+	for i in range(selected.size()):
+		var lane_gap := (5.5 if selected[i].kind == "vehicle" else 3.5) if compress else (8.0 if selected[i].kind == "vehicle" else 5.0)
+		var lane := i % lane_count
+		selected[i].assigned_lane = lane
+		selected[i].formation_compressed = compress
+		var offset := Vector3(float(lane) * lane_gap - float(lane_count - 1) * lane_gap * 0.5, 0, float(int(i / lane_count)) * lane_gap)
+		var destination := point + offset
+		destination.x = clampf(destination.x, -95, 95)
+		destination.z = clampf(destination.z, -95, 95)
+		var path: Array[Vector3] = navigation.route(selected[i].global_position, destination, selected[i].kind, lane, lane_count)
+		path = navigation.reserve_route(selected[i].tactical_id, path, selected[i].speed, time_elapsed)
+		path.append(destination)
+		selected[i].order_move(path, attack_move_enabled)
+
+func _cycle_stance() -> void:
+	if selected.is_empty(): return
+	for u in selected:
+		u.stance = (u.stance + 1) % 3
+	print("Stance: ", ["Hold", "Return fire", "Fire at will"][selected[0].stance])
+
+func _set_stance(stance: int) -> void:
+	for u in selected:
+		u.stance = stance
+
+func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 0, lane: int = 0) -> Array[Vector3]:
+	var route: Array[Vector3] = navigation.route(from, to, kind, lane, 1)
+	return navigation.reserve_route(unit_id, route, 8.0 if kind == "infantry" else 11.0, time_elapsed)
+
+func release_route_reservation(unit_id: int) -> void:
+	navigation.release_unit(unit_id)
+
+func notify_structure_destroyed(obstacle_index: int) -> void:
+	if obstacle_index < 0 or obstacle_index >= obstacles.size():
+		return
+	obstacles[obstacle_index]["destroyed"] = true
+	navigation.rebuild(obstacles)
+	for unit in units:
+		if unit.alive and unit.path_index < unit.path.size():
+			unit.path = replan_unit_route(unit.global_position, unit.move_goal, unit.kind, unit.tactical_id, unit.assigned_lane)
+			unit.path_index = 0
+
+func terrain_height_at(position: Vector3) -> float:
+	return terrain_services.elevation_at(position) if terrain_services != null else 0.0
+
+func terrain_movement_multiplier(position: Vector3, kind: String) -> float:
+	return terrain_services.movement_multiplier(position, kind) if terrain_services != null else 1.0
+
+# ACCURACY_COVER_MODEL_V2
+func target_cover_accuracy_multiplier(
+	target_position: Vector3,
+	attacker_position: Vector3
+) -> float:
+	if terrain_services == null:
+		return 1.0
+
+	var incoming_direction: Vector3 = (
+		attacker_position - target_position
+	)
+
+	var cover_multiplier: float = float(
+		terrain_services.directional_cover(
+			target_position,
+			incoming_direction
+		)
+	)
+
+	return clampf(
+		cover_multiplier,
+		0.05,
+		1.0
+	)
+
+func battlefield_generation_summary() -> Dictionary:
+	return generation_report.duplicate(true)
+func _reinforce() -> void:
+	if ended or objectives == null or reinforcement_cooldown > 0.0:
+		return
+	if not objectives.spend(0, 150.0):
+		print("Insufficient command points for mixed reinforcement wave.")
+		return
+	reinforcement_cooldown = 25.0
+	for i in range(5):
+		_spawn_unit(0, "infantry", Vector3(-24 + i * 12, 0, 91))
+	_spawn_unit(0, "vehicle", Vector3(0, 0, 95))
+	if statistics != null:
+		statistics.record_reinforcement(0)
+
+func _show_order_marker(position: Vector3, color: Color) -> void:
+	var marker := OrderMarkerScript.new() as TacticalOrderMarker
+	add_child(marker)
+	marker.global_position = Vector3(position.x, 0.12, position.z)
+	marker.setup(color)
+
+func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
+	var node := MeshInstance3D.new()
+	var line := ImmediateMesh.new()
+	line.surface_begin(Mesh.PRIMITIVE_LINES)
+	line.surface_add_vertex(start)
+	line.surface_add_vertex(end)
+	line.surface_end()
+	node.mesh = line
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.9, 0.2) if team == 0 else Color(1.0, 0.25, 0.2)
+	node.material_override = mat
+	add_child(node)
+	tracers.append({"node": node, "time": 0.12})

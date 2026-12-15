@@ -1,0 +1,18 @@
+﻿{
+    "region_id":  "demo_central_europe",
+    "display_name":  "Central European Sector",
+    "climate":  "temperate",
+    "urbanization":  0.62,
+    "forest_cover":  0.46,
+    "water_probability":  0.48,
+    "elevation_scale":  9.0,
+    "road_density":  1.35,
+    "settlement_density":  1.25,
+    "latitude":  50.0,
+    "longitude":  15.0,
+    "strategic_tags":  [
+                           "river_crossing",
+                           "urban_corridor",
+                           "industrial"
+                       ]
+}
