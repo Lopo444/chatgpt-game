@@ -162,3 +162,17 @@ Do not add cross-module dependencies without documenting the interface.
 See [AI_INSTRUCTIONS.md](AI_INSTRUCTIONS.md) for agent rules,
 [CONTRIBUTING.md](CONTRIBUTING.md) for team workflow, and
 [ASSET_WORKFLOW.md](ASSET_WORKFLOW.md) for asset integration.
+
+## F-22A aircraft
+
+Open [the unit scene](scenes/units/aircraft/f22a.tscn) in Godot 4.4.1.
+In the 3D viewport, select **Visual → f22a → fuselage** and press **F**.
+The unit has no camera of its own and is not spawned in the main scene.
+
+[Runtime GLB](assets/models/aircraft/f22a_game.glb) · [Editable Blender copy](assets/source/blender/aircraft/f22a_game.blend) · [Preparation notes](reports/f22a_pipeline.md)
+
+With Blender 5.3.1 and Godot 4.4.1 on PATH, run
+`bash scripts/blender/validate_f22a.sh` from the repository root.
+Set `BLENDER_BIN` and `GODOT_BIN` to executable paths if needed.
+This checks the existing GLB, project startup, scene, collision, selection,
+textures and LODs without regenerating the model.
