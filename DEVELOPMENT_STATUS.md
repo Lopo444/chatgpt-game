@@ -137,7 +137,7 @@ These are synthetic fixture measurements, not full-world performance claims.
 - Corrupted-save tests intentionally produce Godot error logs while verifying
   that the system rejects the data safely.
 - Local validation is not automated by CI.
-- Asset workflow is documented but no authored assets are present yet.
+- [F-22A aircraft](scenes/units/aircraft/f22a.tscn) is selectable in isolation, not spawned in the main scene.
 - Save overwrite behavior has only been validated on Linux; Windows behavior
   remains unverified.
 - The UI settings panel contains no active setting until one has behavior.

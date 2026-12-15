@@ -1,0 +1,24 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/aircraft/f22a_game.glb" id="1_visual"]
+
+[sub_resource type="ConvexPolygonShape3D" id="Convex_airframe"]
+points = PackedVector3Array(-2.98867, 2.03184, 4.90221, -6.7803, -1.23019, 3.15874, -0.000103474, -1.15776, -9.4976, 6.7803, -1.23019, 3.15874, -1.88081, -1.04045, 8.63288, 2.98846, 2.03184, 4.90221, -0.000103474, -1.66758, -7.34828, 6.77989, -1.18949, 4.25069, -2.98867, 2.03184, 5.336, 2.98846, 2.0319, 5.33628, -6.74843, -1.20221, 4.23049, -6.78009, -1.18949, 4.25069, -0.0712848, -1.52101, 6.87115, 1.88061, -1.04045, 8.63288, -1.16652, -1.99744, -2.64324, 6.74823, -1.20221, 4.23049, 1.16631, -1.99744, -2.64324, 0.103564, -0.321333, -6.87023, -6.7803, -1.21346, 3.60664, -0.0143814, -1.13882, -9.45887, -0.000103474, -1.5033, -8.41533, -1.69293, -1.36601, 7.41782, 0.014174, -1.13882, -9.45887, 1.69272, -1.36601, 7.41782, 6.7803, -1.21346, 3.60664)
+
+[node name="f22a" type="CharacterBody3D" groups=["selectable"]]
+motion_mode = 1
+input_ray_pickable = true
+metadata/asset_id = "air_f22a"
+metadata/category = "aircraft"
+metadata/control_surfaces = NodePath("Visual/f22a/control_surfaces")
+metadata/landing_gear = NodePath("Visual/f22a/landing_gear")
+
+[node name="Visual" parent="." instance=ExtResource("1_visual")]
+
+[node name="collision" parent="Visual/f22a" index="2"]
+visible = false
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Convex_airframe")
+
+[editable path="Visual"]
