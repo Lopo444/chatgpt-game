@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SaveGame",
+  "type": "object",
+  "required": [
+    "save_version",
+    "game_version",
+    "created_utc"
+  ],
+  "properties": {
+    "save_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "game_version": {
+      "type": "string"
+    },
+    "created_utc": {
+      "type": "string"
+    },
+    "strategic_seed": {
+      "type": "integer"
+    },
+    "active_battles": {
+      "type": "array"
+    }
+  }
+}

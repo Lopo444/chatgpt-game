@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "targets": {
+    "active_units_60_fps": 100,
+    "active_units_30_fps": 200,
+    "medium_generation_ms": 2000,
+    "large_generation_ms": 5000,
+    "huge_generation_ms": 12000,
+    "max_target_scans_per_unit_per_second": 4,
+    "max_navigation_replans_per_unit_per_second": 0.5,
+    "max_validation_minutes": 3
+  },
+  "hardware_context": ["RTX 3070 development PC", "RTX 4070 development PC"]
+}

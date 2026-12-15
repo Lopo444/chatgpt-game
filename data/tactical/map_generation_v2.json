@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "systems": ["strategic_objectives", "bridges", "heightfield", "movement_modifiers", "directional_cover", "biome_structure_kits", "multimesh_forests", "road_speed", "validation_report", "strategic_metadata"],
+  "asset_contract": {
+    "ground": "res://assets/tactical/materials/{biome}_ground_albedo.png",
+    "road": "res://assets/tactical/materials/road_albedo.png",
+    "structures": "res://assets/tactical/structures/{biome}/{small_building|medium_building|industrial}.tscn"
+  },
+  "report_output": "user://last_battlefield_generation_report.json"
+}

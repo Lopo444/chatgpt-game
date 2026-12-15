@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "rifle_squad",
+  "category": "infantry",
+  "max_health": 100,
+  "movement_speed": 8.0,
+  "weapon_ids": [
+    "service_rifle"
+  ],
+  "suppression_resistance": 0.25,
+  "navigation_clearance": 1.0,
+  "model_scene": "res://assets/units/infantry/rifle_squad.tscn"
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "StrategicRegion",
+  "type": "object",
+  "required": [
+    "region_id",
+    "climate"
+  ],
+  "properties": {
+    "region_id": {
+      "type": "string"
+    },
+    "climate": {
+      "enum": [
+        "temperate",
+        "forest",
+        "desert",
+        "snow",
+        "coastal",
+        "urban"
+      ]
+    },
+    "urbanization": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "forest_cover": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "water_probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

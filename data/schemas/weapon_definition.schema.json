@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WeaponDefinition",
+  "type": "object",
+  "required": [
+    "id",
+    "range",
+    "damage",
+    "cooldown",
+    "base_accuracy"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "range": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "damage": {
+      "type": "number",
+      "minimum": 0
+    },
+    "cooldown": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "base_accuracy": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "suppression": {
+      "type": "number",
+      "minimum": 0
+    },
+    "penetration": {
+      "type": "number",
+      "minimum": 0
+    }
+  }
+}

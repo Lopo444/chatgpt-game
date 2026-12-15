@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UnitDefinition",
+  "type": "object",
+  "required": [
+    "id",
+    "category",
+    "max_health",
+    "movement_speed",
+    "model_scene"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "category": {
+      "enum": [
+        "infantry",
+        "vehicle",
+        "aircraft",
+        "support"
+      ]
+    },
+    "max_health": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "movement_speed": {
+      "type": "number",
+      "minimum": 0
+    },
+    "weapon_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "model_scene": {
+      "type": "string",
+      "pattern": "^res://"
+    }
+  }
+}

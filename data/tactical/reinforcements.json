@@ -1,0 +1,5 @@
+{
+  "infantry_wave": {"cost": 75, "count": 6, "cooldown": 12},
+  "vehicle_section": {"cost": 110, "count": 2, "cooldown": 20},
+  "mixed_wave": {"cost": 150, "infantry": 5, "vehicles": 1, "cooldown": 25}
+}

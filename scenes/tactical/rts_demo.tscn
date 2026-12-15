@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://n81fxx0dbd3l"]
+
+[ext_resource type="Script" uid="uid://c0gn8w2vokuns" path="res://src/tactical/rts_demo.gd" id="1"]
+
+[node name="RTSDemo" type="Node3D"]
+script = ExtResource("1")
+map_seed = 1

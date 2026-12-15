@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://dppvbkw1hqg8k"]
+
+[ext_resource type="Script" uid="uid://bdd2h7khxwpbk" path="res://src/world/earth_globe.gd" id="1_ltrnn"]
+
+[node name="EarthGlobe" type="Node3D"]
+transform = Transform3D(1.37493, 0, 0, 0, 1.37493, 0, 0, 0, 1.37493, 0, 0, 0)
+script = ExtResource("1_ltrnn")

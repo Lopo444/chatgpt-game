@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "main_battle_tank",
+  "category": "vehicle",
+  "max_health": 260,
+  "movement_speed": 11.0,
+  "weapon_ids": [
+    "tank_gun_120mm"
+  ],
+  "suppression_resistance": 0.75,
+  "navigation_clearance": 2.8,
+  "model_scene": "res://assets/units/vehicles/main_battle_tank.tscn"
+}

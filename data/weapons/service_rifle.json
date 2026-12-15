@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "id": "service_rifle",
+  "range": 24.0,
+  "damage": 12.0,
+  "cooldown": 1.2,
+  "base_accuracy": 0.8,
+  "suppression": 0.12,
+  "penetration": 5
+}

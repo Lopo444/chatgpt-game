@@ -1,0 +1,132 @@
+extends Node3D
+## Standalone Godot 4.4.1 globe. Attach to an empty Node3D scene.
+## Optional real-world equirectangular texture: res://assets/world/earth_color.jpg
+## Mouse: left drag orbit; wheel zoom; click without dragging selects a lat/lon.
+
+signal geographic_point_selected(latitude: float, longitude: float)
+
+@export var globe_radius: float = 5.0
+@export var texture_path: String = "res://assets/world/earth_color.jpg"
+@export var initial_distance: float = 16.0
+@export var minimum_distance: float = 6.5
+@export var maximum_distance: float = 40.0
+@export var orbit_sensitivity: float = 0.005
+
+var _camera: Camera3D
+var _pivot: Node3D
+var _earth: MeshInstance3D
+var _dragging := false
+var _moved := false
+var _previous_mouse := Vector2.ZERO
+var _yaw := 0.0
+var _pitch := 0.28
+var _distance := 16.0
+var _info: Label
+
+func _ready() -> void:
+    _distance = clampf(initial_distance, minimum_distance, maximum_distance)
+    _build_scene()
+    _update_camera()
+
+func _build_scene() -> void:
+    _pivot = Node3D.new()
+    _pivot.name = "CameraPivot"
+    add_child(_pivot)
+    _camera = Camera3D.new()
+    _camera.name = "OrbitCamera"
+    _camera.current = true
+    _camera.fov = 55.0
+    _camera.near = 0.05
+    _camera.far = 200.0
+    _pivot.add_child(_camera)
+
+    _earth = MeshInstance3D.new()
+    _earth.name = "Earth"
+    var sphere := SphereMesh.new()
+    sphere.radius = globe_radius
+    sphere.height = globe_radius * 2.0
+    sphere.radial_segments = 192
+    sphere.rings = 96
+    _earth.mesh = sphere
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.15, 0.37, 0.67)
+    material.roughness = 0.95
+    if ResourceLoader.exists(texture_path):
+        var image_texture := load(texture_path) as Texture2D
+        if image_texture != null:
+            material.albedo_texture = image_texture
+            material.albedo_color = Color.WHITE
+    _earth.material_override = material
+    add_child(_earth)
+
+    var light := DirectionalLight3D.new()
+    light.name = "Sun"
+    light.rotation_degrees = Vector3(-35.0, -35.0, 0.0)
+    light.light_energy = 1.7
+    add_child(light)
+    var environment := WorldEnvironment.new()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.018, 0.028, 0.055)
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color(0.55, 0.65, 0.85)
+    env.ambient_light_energy = 0.35
+    environment.environment = env
+    add_child(environment)
+
+    var canvas := CanvasLayer.new()
+    add_child(canvas)
+    _info = Label.new()
+    _info.position = Vector2(18, 16)
+    _info.text = "EARTH  |  Drag: orbit  •  Wheel: zoom  •  Click: coordinates"
+    canvas.add_child(_info)
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event is InputEventMouseButton:
+        var mouse := event as InputEventMouseButton
+        if mouse.button_index == MOUSE_BUTTON_LEFT:
+            if mouse.pressed:
+                _dragging = true
+                _moved = false
+                _previous_mouse = mouse.position
+            else:
+                if _dragging and not _moved:
+                    _pick(mouse.position)
+                _dragging = false
+        elif mouse.pressed and mouse.button_index == MOUSE_BUTTON_WHEEL_UP:
+            _distance = maxf(minimum_distance, _distance * 0.88)
+            _update_camera()
+        elif mouse.pressed and mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+            _distance = minf(maximum_distance, _distance * 1.12)
+            _update_camera()
+    elif event is InputEventMouseMotion and _dragging:
+        var motion := event as InputEventMouseMotion
+        var delta := motion.position - _previous_mouse
+        _previous_mouse = motion.position
+        if delta.length_squared() > 0.0:
+            _moved = true
+            _yaw -= delta.x * orbit_sensitivity
+            _pitch = clampf(_pitch + delta.y * orbit_sensitivity, -1.48, 1.48)
+            _update_camera()
+
+func _update_camera() -> void:
+    _pivot.rotation = Vector3(_pitch, _yaw, 0.0)
+    _camera.position = Vector3(0.0, 0.0, _distance)
+    _camera.look_at(Vector3.ZERO, Vector3.UP)
+
+func _pick(screen_position: Vector2) -> void:
+    var ray_origin := _camera.project_ray_origin(screen_position)
+    var ray_dir := _camera.project_ray_normal(screen_position).normalized()
+    var b := 2.0 * ray_origin.dot(ray_dir)
+    var c := ray_origin.length_squared() - globe_radius * globe_radius
+    var discriminant := b * b - 4.0 * c
+    if discriminant < 0.0:
+        return
+    var t := (-b - sqrt(discriminant)) / 2.0
+    if t < 0.0:
+        return
+    var hit := (ray_origin + ray_dir * t).normalized()
+    var latitude := rad_to_deg(asin(clampf(hit.y, -1.0, 1.0)))
+    var longitude := rad_to_deg(atan2(hit.x, hit.z))
+    _info.text = "Latitude: %.3f°  |  Longitude: %.3f°" % [latitude, longitude]
+    geographic_point_selected.emit(latitude, longitude)
