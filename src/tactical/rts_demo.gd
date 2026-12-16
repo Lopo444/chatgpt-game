@@ -127,7 +127,7 @@ func _build_camera() -> void:
 	camera.current = true
 	camera.fov = 57.0
 	camera.near = 0.1
-	camera.far = 700
+	camera.far = maxf(700,battlefield_half*4)
 	add_child(camera)
 	_update_camera()
 
@@ -222,6 +222,7 @@ func _process(dt: float) -> void:
 		camera_position += movement.normalized() * pan_speed * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0) * dt
 	if Input.is_key_pressed(KEY_Q): camera_yaw += dt
 	if Input.is_key_pressed(KEY_E): camera_yaw -= dt
+	camera_position.y = clampf(camera_position.y,18.0,minf(260,battlefield_half*2))
 	camera_position.x = clampf(camera_position.x, -battlefield_half, battlefield_half)
 	camera_position.z = clampf(camera_position.z, -battlefield_half, battlefield_half)
 	_update_camera()
@@ -254,10 +255,6 @@ func _physics_process(dt: float) -> void:
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	time_elapsed += dt
 	if not campaign.is_empty():
-		if time_elapsed >= 180.0:
-			var gap := float(objectives.tickets[0])-float(objectives.tickets[1])
-			_on_objective_victory(-1 if is_zero_approx(gap) else (0 if gap>0 else 1))
-			return
 		if time_elapsed>=next_order:
 			next_order = time_elapsed+4.0
 			for unit in units:
@@ -359,9 +356,19 @@ func _select_units(end: Vector2) -> void:
 func _ground_at(mouse: Vector2) -> Vector3:
 	var origin := camera.project_ray_origin(mouse)
 	var direction := camera.project_ray_normal(mouse)
-	if absf(direction.y) < 0.001: return Vector3.INF
-	var t := -origin.y / direction.y
-	return origin + direction * t if t >= 0 else Vector3.INF
+	if direction.y>=-0.001:
+		return Vector3.INF
+	var low := 0.0
+	var high := camera.far
+	for i in 20:
+		var mid := (low+high)*0.5
+		var p := origin+direction*mid
+		if p.y>terrain_height_at(p):
+			low = mid
+		else:
+			high = mid
+	var point := origin+direction*high
+	return point if high<camera.far and maxf(absf(point.x),absf(point.z))<=battlefield_half else Vector3.INF
 
 func _order_units(mouse: Vector2) -> void:
 	if selected.is_empty() or ended: return
@@ -393,8 +400,8 @@ func _order_units(mouse: Vector2) -> void:
 		selected[i].formation_compressed = compress
 		var offset := Vector3(float(lane) * lane_gap - float(lane_count - 1) * lane_gap * 0.5, 0, float(int(i / lane_count)) * lane_gap)
 		var destination := point + offset
-		destination.x = clampf(destination.x, -95, 95)
-		destination.z = clampf(destination.z, -95, 95)
+		destination.x = clampf(destination.x, 2-battlefield_half,battlefield_half-2)
+		destination.z = clampf(destination.z, 2-battlefield_half,battlefield_half-2)
 		var path: Array[Vector3] = navigation.route(selected[i].global_position, destination, selected[i].kind, lane, lane_count)
 		path = navigation.reserve_route(selected[i].tactical_id, path, selected[i].speed, time_elapsed)
 		path.append(destination)

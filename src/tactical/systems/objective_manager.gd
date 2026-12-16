@@ -6,7 +6,7 @@ var tickets:=[500.0,500.0]
 var command_points:=[100.0,100.0]
 var capture_rate:=24.0
 var capture_radius:=14.0
-var bleed_per_objective:=2.2
+var bleed_per_objective:=0.38
 
 func setup(positions:Array[Vector3]=[])->void:
     var final_positions:Array[Vector3]=positions
@@ -37,7 +37,12 @@ func tick(delta:float,units:Array)->void:
     command_points[0]+=delta*(0.65+owned[0]*0.55);command_points[1]+=delta*(0.65+owned[1]*0.55)
     if owned[0]>owned[1]:tickets[1]=maxf(0,tickets[1]-(owned[0]-owned[1])*bleed_per_objective*delta)
     elif owned[1]>owned[0]:tickets[0]=maxf(0,tickets[0]-(owned[1]-owned[0])*bleed_per_objective*delta)
-    if tickets[0]<=0:battle_decided.emit(1)
+    elif owned[0]==owned[1]:
+        # Attrition during stalemates. Equal exhaustion is a draw.
+        for i in 2:
+            tickets[i]=maxf(0,tickets[i]-delta*0.06)
+    if tickets[0]<=0 and tickets[1]<=0:battle_decided.emit(-1)
+    elif tickets[0]<=0:battle_decided.emit(1)
     elif tickets[1]<=0:battle_decided.emit(0)
 
 func spend(team:int,amount:float)->bool:

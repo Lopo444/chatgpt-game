@@ -347,155 +347,27 @@ func _create_roads() -> void:
             road_rotation
         )
 
+    # Use the identical terrain triangles for roads and ground at every scale.
+    var pass_material := ShaderMaterial.new()
+    pass_material.shader = preload("res://src/tactical/generation/roads.gdshader")
+    var axes := PackedVector4Array()
+    var widths := PackedFloat32Array()
+    for road in terrain_services.road_segments:
+        axes.append(Vector4(road.position.x,road.position.z,cos(road.rotation),sin(road.rotation)))
+        widths.append(road.size.y*0.5)
+    pass_material.set_shader_parameter("count",mini(32,axes.size()))
+    axes.resize(32)
+    widths.resize(32)
+    pass_material.set_shader_parameter("roads",axes)
+    pass_material.set_shader_parameter("widths",widths)
+    pass_material.set_shader_parameter("extent",half_extent*0.95)
+    root.get_node("HeightfieldTerrain/TerrainVisual").material_override.next_pass = pass_material
 
 func _road(
     position: Vector3,
     size: Vector2,
     rotation_y: float
 ) -> void:
-    var road_length: float = size.x
-    var road_width: float = size.y
-    var segment_length: float = 3.0
-
-    var segment_count: int = maxi(
-        6,
-        int(ceil(road_length / segment_length))
-    )
-
-    var vertices := PackedVector3Array()
-    var normals := PackedVector3Array()
-    var uvs := PackedVector2Array()
-    var indices := PackedInt32Array()
-
-    var forward := Vector3(
-        cos(rotation_y),
-        0.0,
-        -sin(rotation_y)
-    )
-
-    var lateral := Vector3(
-        sin(rotation_y),
-        0.0,
-        cos(rotation_y)
-    )
-
-    var half_length: float = road_length * 0.5
-    var half_width: float = road_width * 0.5
-
-    # A small offset prevents z-fighting without making units
-    # appear to travel beneath the road.
-    var surface_offset: float = 0.035
-
-    for segment_index in range(segment_count + 1):
-        var fraction: float = (
-            float(segment_index)
-            / float(segment_count)
-        )
-
-        var distance_along: float = lerpf(
-            -half_length,
-            half_length,
-            fraction
-        )
-
-        var center_point: Vector3 = (
-            position
-            + forward * distance_along
-        )
-
-        var left_point: Vector3 = (
-            center_point
-            - lateral * half_width
-        )
-
-        var right_point: Vector3 = (
-            center_point
-            + lateral * half_width
-        )
-
-        left_point.y = (
-            terrain_services.elevation_at(left_point)
-            + surface_offset
-        )
-
-        right_point.y = (
-            terrain_services.elevation_at(right_point)
-            + surface_offset
-        )
-
-        vertices.append(left_point)
-        vertices.append(right_point)
-
-        normals.append(Vector3.UP)
-        normals.append(Vector3.UP)
-
-        var texture_v: float = (
-            fraction
-            * road_length
-            / 8.0
-        )
-
-        uvs.append(Vector2(0.0, texture_v))
-        uvs.append(Vector2(1.0, texture_v))
-
-    for segment_index in range(segment_count):
-        var left_a: int = segment_index * 2
-        var right_a: int = left_a + 1
-        var left_b: int = (segment_index + 1) * 2
-        var right_b: int = left_b + 1
-
-        indices.append(left_a)
-        indices.append(right_a)
-        indices.append(left_b)
-
-        indices.append(right_a)
-        indices.append(right_b)
-        indices.append(left_b)
-
-    var arrays: Array = []
-    arrays.resize(Mesh.ARRAY_MAX)
-
-    arrays[Mesh.ARRAY_VERTEX] = vertices
-    arrays[Mesh.ARRAY_NORMAL] = normals
-    arrays[Mesh.ARRAY_TEX_UV] = uvs
-    arrays[Mesh.ARRAY_INDEX] = indices
-
-    var road_mesh := ArrayMesh.new()
-
-    road_mesh.add_surface_from_arrays(
-        Mesh.PRIMITIVE_TRIANGLES,
-        arrays
-    )
-
-    var road_visual := MeshInstance3D.new()
-    road_visual.name = "GeneratedRoad"
-    road_visual.mesh = road_mesh
-
-    var road_material := StandardMaterial3D.new()
-
-    var texture_path: String = (
-        asset_root
-        + "materials/road_albedo.png"
-    )
-
-    if ResourceLoader.exists(texture_path):
-        var road_texture := load(texture_path) as Texture2D
-
-        if road_texture != null:
-            road_material.albedo_texture = road_texture
-    else:
-        road_material.albedo_color = Color(
-            0.19,
-            0.18,
-            0.16
-        )
-
-    road_material.roughness = 0.95
-    road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-    road_visual.material_override = road_material
-    root.add_child(road_visual)
-
     # The movement region stays a simple oriented rectangle.
     # This preserves the vehicle and infantry road bonuses.
     terrain_services.register_road(
