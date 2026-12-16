@@ -15,3 +15,5 @@
 The canonical demo owns one battle catalog (src/tactical/battle_catalog.gd). It resolves definitions through DefinitionLoader and AssetRegistry before handing validated records to unit setup and navigation. Only declared placeholders can be absent. Present unit visuals require Node3D roots without root physics and named Node3D sockets. The tactical unit owns collision. The existing standalone aircraft scene has its own physics and is not a drop-in visual.
 
 GameManager uses src/core/save_system.gd for strategic persistence. src/save/ remains scaffolding. Battle results are local and do not mutate the campaign.
+
+StrategicMapView owns Earth interaction and EarthAtlas handles tile queries and presentation. The campaign entry scene is scenes/main.tscn. See EARTH.md for the geographic contract.

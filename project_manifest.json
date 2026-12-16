@@ -4,7 +4,7 @@
   "engine": "Godot 4.4.1",
   "canonical_scenes": {
     "tactical": "res://scenes/tactical/rts_demo.tscn",
-    "strategic": "res://src/world/earth_globe.gd"
+    "strategic": "res://scenes/main.tscn"
   },
   "systems": [
     {
@@ -39,6 +39,12 @@
     {
       "id": "procedural_battlefield",
       "root": "res://src/tactical/generation/procedural_battlefield.gd",
+      "status": "prototype"
+    },
+    {
+      "id": "campaign_earth",
+      "root": "res://src/world/strategic_map_view.gd",
+      "atlas": "res://src/world/earth_atlas.gd",
       "status": "prototype"
     },
     {

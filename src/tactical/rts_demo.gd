@@ -11,6 +11,20 @@ const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
 @export_enum("temperate", "forest", "desert", "snow", "coastal", "urban") var map_biome: String = "temperate"
 @export var map_seed: int = 442217
 @export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
+var _campaign_location := {}
+
+func set_campaign_location(point: Dictionary) -> bool:
+	if is_inside_tree() or not point.get("region_id") is String or point.region_id.is_empty():
+		return false
+	if typeof(point.get("longitude")) not in [TYPE_FLOAT, TYPE_INT] or typeof(point.get("latitude")) not in [TYPE_FLOAT, TYPE_INT]:
+		return false
+	if not GeographicProjection.is_valid_coordinate(point.longitude, point.latitude):
+		return false
+	if point.has("territory_id") and (not point.territory_id is String or point.territory_id.is_empty()):
+		return false
+	_campaign_location = point.duplicate(true)
+	return true
+
 var battlefield_half: float = 100.0
 var blue_spawn: Vector3 = Vector3(0, 0, 88)
 var red_spawn: Vector3 = Vector3(0, 0, -88)
@@ -75,7 +89,7 @@ func _on_objective_victory(winner: int) -> void:
 
 func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
-	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata)
+	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
 	obstacles = result.get("obstacles", [])
 	battlefield_half = float(result.get("half_extent", 100.0))
 	blue_spawn = result.get("blue_spawn", Vector3(0, 0, battlefield_half - 12.0))

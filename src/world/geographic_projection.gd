@@ -38,3 +38,13 @@ static func unproject(map_position: Vector2) -> Vector2:
 		push_error("Invalid projected map coordinate.")
 		return Vector2.INF
 	return Vector2(normalize_longitude(map_position.x), map_position.y)
+
+# WGS84 lon/lat inputs. Spherical great-circle distance, independent of map zoom.
+static func distance_km(a: Vector2, b: Vector2) -> float:
+	if not is_valid_coordinate(a.x, a.y) or not is_valid_coordinate(b.x, b.y):
+		return INF
+	var lat1 := deg_to_rad(a.y)
+	var lat2 := deg_to_rad(b.y)
+	var dl := deg_to_rad(normalize_longitude(b.x-a.x))
+	var h := pow(sin((lat2-lat1)*0.5), 2) + cos(lat1)*cos(lat2)*pow(sin(dl*0.5), 2)
+	return 12742.0176 * asin(sqrt(clampf(h, 0.0, 1.0)))

@@ -60,6 +60,8 @@ func _build_ui() -> void:
 	)
 	_build_strategic_screen(strategic_panel)
 	add_child(strategic_panel)
+	strategic_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	strategic_panel.offset_bottom = -40
 
 	economic_panel = _create_centered_panel(
 		"Economic Management",
@@ -136,25 +138,34 @@ func _build_main_menu(panel: PanelContainer) -> void:
 
 func _build_strategic_screen(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
+	layout.add_theme_constant_override("separation", 5)
+	var header := HBoxContainer.new()
+	layout.add_child(header)
+	layout.move_child(header, 0)
+	var title := layout.get_child(1) as Label
+	title.reparent(header)
+	title.add_theme_font_size_override("font_size", 21)
+	header.alignment = BoxContainer.ALIGNMENT_CENTER
+	header.add_theme_constant_override("separation", 24)
 	date_label = Label.new()
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(date_label)
+	header.add_child(date_label)
 
 	controlled_country_label = Label.new()
 	controlled_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(controlled_country_label)
+	header.add_child(controlled_country_label)
 
 	var map_mode_layout: HBoxContainer = HBoxContainer.new()
 	map_mode_layout.alignment = BoxContainer.ALIGNMENT_CENTER
-	layout.add_child(map_mode_layout)
+	header.add_child(map_mode_layout)
 
-	var global_button: Button = _create_button("Global View")
+	var global_button: Button = _create_button("Earth")
 	global_button.toggle_mode = true
 	global_button.pressed.connect(_on_global_map_pressed)
 	map_mode_buttons[StrategicMapView.MapMode.GLOBAL] = global_button
 	map_mode_layout.add_child(global_button)
 
-	var regional_button: Button = _create_button("Regional View")
+	var regional_button: Button = _create_button("Regional markers")
 	regional_button.toggle_mode = true
 	regional_button.pressed.connect(_on_regional_map_pressed)
 	map_mode_buttons[StrategicMapView.MapMode.REGIONAL] = regional_button
@@ -171,12 +182,13 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_view.territory_selected.connect(_on_territory_selected)
+	map_view.earth_inspected.connect(_inspect_earth)
 	map_view.region_selected.connect(_on_region_selected)
 	map_view.subdivision_selected.connect(_on_subdivision_selected)
 	layout.add_child(map_view)
 
 	territory_info_label = Label.new()
-	territory_info_label.text = "Select a territory"
+	territory_info_label.text = "Drag to pan   |   Scroll to zoom   |   Click to inspect or select a campaign country"
 	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(territory_info_label)
 
@@ -197,7 +209,7 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 
 	var action_layout: HBoxContainer = HBoxContainer.new()
 	action_layout.alignment = BoxContainer.ALIGNMENT_CENTER
-	layout.add_child(action_layout)
+	speed_layout.add_child(action_layout)
 
 	var save_button: Button = _create_button("Save Game")
 	save_button.pressed.connect(_on_save_game_pressed)
@@ -210,6 +222,10 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	var economy_button: Button = _create_button("Economy")
 	economy_button.pressed.connect(_on_economy_pressed)
 	action_layout.add_child(economy_button)
+	for row in [map_mode_layout, speed_layout, action_layout]:
+		for control in row.get_children():
+			if control is Button:
+				control.custom_minimum_size = Vector2(118, 36)
 
 
 func _build_economic_screen(panel: PanelContainer) -> void:
@@ -657,6 +673,11 @@ func _on_territory_selected(territory_id: String) -> void:
 		owner.get("name", "Unknown"),
 		controller.get("name", "Unknown"),
 	]
+
+
+func _inspect_earth(label: String, coordinates: Vector2) -> void:
+	var status := "Inspection only" if map_view.selected_region_id.is_empty() else "Campaign country"
+	territory_info_label.text = "%s   |   %.4f lat   %.4f lon   |   %s" % [label, coordinates.y, coordinates.x, status]
 
 
 func _on_region_selected(region_id: String) -> void:

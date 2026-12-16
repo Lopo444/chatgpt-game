@@ -18,11 +18,20 @@ var biome:="temperate"
 var seed_value:=1
 var asset_root:="res://assets/tactical/"
 
-func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,metadata_path:String = "res://data/tactical/strategic_region.json")->Dictionary:
+func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,metadata_path:String = "res://data/tactical/strategic_region.json", location:Dictionary = {})->Dictionary:
     var started:=Time.get_ticks_msec()
     root=Node3D.new();root.name="GeneratedBattlefield";parent.add_child(root)
     half_extent=float(SIZE_HALF.get(size_name,100.0));biome=biome_name;seed_value=map_seed;rng.seed=map_seed
-    metadata=MetadataScript.load_file(metadata_path)
+    if location.is_empty():
+        metadata = MetadataScript.load_file(metadata_path)
+    else:
+        # Campaign points must not inherit the demo's Central Europe attributes.
+        metadata = MetadataScript.new()
+        metadata.longitude = location.longitude
+        metadata.latitude = location.latitude
+        metadata.region_id = location.get("territory_id", location.region_id)
+        metadata.display_name = metadata.region_id
+        metadata.climate = biome_name
     if metadata.climate!="":biome=metadata.climate
     terrain_services=TerrainServicesScript.new() as TacticalTerrainServices;root.add_child(terrain_services);terrain_services.configure(map_seed,half_extent,metadata.elevation_scale)
     report=ReportScript.new() as BattlefieldGenerationReport;report.seed=map_seed;report.size_name=size_name;report.biome=biome;report.region_id=metadata.region_id
