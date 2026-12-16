@@ -12,6 +12,8 @@ func run() -> void:
 	field.camera_position = Vector3(0,94,135)
 	field._update_camera()
 	field.set_process(false)
+	field.hud.select_all()
+	field.hud.refresh(1.0)
 	for mode in ["normal","unshadowed","unlit"]:
 		if mode=="unshadowed":
 			for light in field.find_children("*","DirectionalLight3D",true,false):

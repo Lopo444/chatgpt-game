@@ -170,6 +170,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 	for unit in snap.units:
 		if not unit is Dictionary or not vector_ok(unit.get("pos")) or not unit.get("path") is Array:
 			return false
+		if not unit.get("inside",false) is bool or not number(unit.get("door",-1)) or unit.get("door",-1)<-1:
+			return false
 		for point in unit.path:
 			if not vector_ok(point):
 				return false

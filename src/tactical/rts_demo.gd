@@ -12,6 +12,8 @@ const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
 @export var map_seed: int = 442217
 @export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
 var campaign := {}
+var boarding := false
+var feedback := ""
 var field_control := false
 var next_order := 0.0
 var _campaign_location := {}
@@ -37,9 +39,9 @@ var procedural_objectives: Array[Vector3] = []
 var generation_report: Dictionary = {}
 const MAX_UNITS := 110
 var camera: Camera3D
-var camera_position := Vector3(0, 70, 85)
+var camera_position := Vector3(0, 94, 100)
 var camera_yaw := 0.0
-var camera_pitch := -0.73
+var camera_pitch := -1.02
 var pan_speed := 44.0
 var middle_drag := false
 var units: Array = []
@@ -53,7 +55,11 @@ var reinforcement_waves := 3
 var time_elapsed := 0.0
 var catalog := preload("res://src/tactical/battle_catalog.gd").new()
 var rng := RandomNumberGenerator.new()
-var label: Label
+var host
+var hud
+var purchases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/purchases.json"))
+var dispatch := {}
+var eta := 0.0
 var selection_box: ColorRect
 var drag_start := Vector2.ZERO
 var selecting := false
@@ -138,28 +144,9 @@ func _update_camera() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var panel := PanelContainer.new()
-	panel.position = Vector2(15, 15)
-	panel.custom_minimum_size = Vector2(470, 0)
-	layer.add_child(panel)
-	var stack := VBoxContainer.new()
-	panel.add_child(stack)
-	label = Label.new()
-	label.add_theme_font_size_override("font_size", 17)
-	stack.add_child(label)
-	var help := Label.new()
-	help.text = "LMB/drag: select | RMB: move/attack | G: attack-move\nWASD/edges: pan | MMB drag: pan | Q/E: rotate | Wheel: zoom\nH: fire stance | F: reinforce | Space: pause | R: restart"
-	if not campaign.is_empty():
-		help.text = "Select with left mouse | Right-click orders | G attack-move | H stance\nWASD pan | Wheel zoom | Return to Earth for background command"
-	stack.add_child(help)
-	var buttons := HBoxContainer.new()
-	stack.add_child(buttons)
-	for item in ["Hold", "Return", "Fire at will"]:
-		var button := Button.new()
-		button.text = item
-		var stance := ["Hold", "Return", "Fire at will"].find(item)
-		button.pressed.connect(func(): _set_stance(stance))
-		buttons.add_child(button)
+	hud = preload("res://src/ui/field_hud.gd").new()
+	layer.add_child(hud)
+	hud.setup(self)
 	selection_box = ColorRect.new()
 	selection_box.color = Color(0.25, 0.65, 1.0, 0.22)
 	selection_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -231,34 +218,41 @@ func _process(dt: float) -> void:
 		if item["time"] <= 0.0:
 			item["node"].queue_free()
 			tracers.erase(item)
-	var blue := 0
-	var red := 0
-	for u in units:
-		if u.alive:
-			if u.team == 0: blue += 1
-			else: red += 1
-	var state := "PAUSED" if paused else "ACTIVE"
-	if ended: state = "DRAW" if winner_team < 0 else ("VICTORY" if winner_team == 0 else "DEFEAT")
-	var operations := "OBJECTIVES INITIALIZING"
-	var resources := ""
-	var losses := ""
-	if objectives != null:
-		operations = objectives.summary()
-		resources = "Tickets B/R: %.0f/%.0f | CP: %.0f" % [objectives.tickets[0], objectives.tickets[1], objectives.command_points[0]]
-	if statistics != null:
-		losses = statistics.report()
-	label.text = "RTS OPERATIONS | %s | %.0fs\nBlue: %d | Red: %d | Selected: %d | Attack-move: %s\n%s\n%s\n%s" % [state, time_elapsed, blue, red, selected.size(), "ON" if attack_move_enabled else "OFF", operations, resources, losses]
+	hud.refresh(dt)
+
+func purchase(category: String, title: String) -> bool:
+	var offer: Dictionary = purchases.get(category,{}).get(title,{})
+	if ended or not campaign.is_empty() or not dispatch.is_empty() or offer.is_empty():
+		return false
+	if units.size()+offer.count>MAX_UNITS or not catalog.units.has(offer.kind) or not objectives.spend(0,offer.cost):
+		return false
+	dispatch = offer
+	eta = offer.delay
+	return true
+
+func _deliver(dt: float) -> void:
+	if dispatch.is_empty():
+		return
+	eta -= dt
+	if eta>0:
+		return
+	for i in int(dispatch.count):
+		_spawn_unit(0,dispatch.kind,blue_spawn+Vector3((i-(dispatch.count-1)*0.5)*6,0,9))
+	statistics.record_reinforcement(0)
+	dispatch = {}
+	feedback = "Arrived at south deployment zone"
 
 func _physics_process(dt: float) -> void:
 	if paused or ended:
 		return
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	time_elapsed += dt
+	_deliver(dt)
 	if not campaign.is_empty():
 		if time_elapsed>=next_order:
 			next_order = time_elapsed+4.0
 			for unit in units:
-				if unit.alive and (unit.team==1 or not field_control) and unit.path_index>=unit.path.size() and unit.target==null:
+				if unit.alive and unit.shelter<0 and (unit.team==1 or not field_control) and unit.path_index>=unit.path.size() and unit.target==null:
 					var goal: Vector3 = objectives.objectives[unit.tactical_id%objectives.objectives.size()].position
 					if unit.position.distance_to(goal)>6:
 						unit.order_move(replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id),true)
@@ -271,6 +265,8 @@ func _physics_process(dt: float) -> void:
 		if u.alive:
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
+			if u.shelter>=0 and not u.seated:
+				_check_entry(u)
 	var blue := 0
 	var red := 0
 	for u in units:
@@ -288,6 +284,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
+			KEY_B: boarding = not boarding
+			KEY_X: evacuate()
 			KEY_G: attack_move_enabled = not attack_move_enabled
 			KEY_H: _cycle_stance()
 			KEY_F: _reinforce()
@@ -372,6 +370,24 @@ func _ground_at(mouse: Vector2) -> Vector3:
 
 func _order_units(mouse: Vector2) -> void:
 	if selected.is_empty() or ended: return
+	if boarding:
+		boarding = false
+		var nearest := -1
+		var distance := 46.0
+		for i in obstacles.size():
+			var item: Dictionary = obstacles[i]
+			if not item.has("garrison") or item.destroyed or camera.is_position_behind(item.position):
+				continue
+			var d := camera.unproject_position(item.position+Vector3.UP*3).distance_to(mouse)
+			if d<distance:
+				distance = d
+				nearest = i
+		var accepted := 0
+		for unit in selected:
+			if enter_building(nearest,unit.tactical_id-1):
+				accepted += 1
+		feedback = "%d assigned to building" % accepted if accepted else "Choose an available building and infantry"
+		return
 	var enemy: TacticalUnit = null
 	var best := 25.0
 	for u in units:
@@ -399,6 +415,7 @@ func _order_units(mouse: Vector2) -> void:
 		selected[i].assigned_lane = lane
 		selected[i].formation_compressed = compress
 		var offset := Vector3(float(lane) * lane_gap - float(lane_count - 1) * lane_gap * 0.5, 0, float(int(i / lane_count)) * lane_gap)
+		release_slot(selected[i].tactical_id-1)
 		var destination := point + offset
 		destination.x = clampf(destination.x, 2-battlefield_half,battlefield_half-2)
 		destination.z = clampf(destination.z, 2-battlefield_half,battlefield_half-2)
@@ -424,6 +441,69 @@ func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 
 func release_route_reservation(unit_id: int) -> void:
 	navigation.release_unit(unit_id)
 
+func doorway_point(item: Dictionary, door: int) -> Vector3:
+	var offset: Vector3 = item.garrison.entrances[door]
+	offset.y = 0
+	var p: Vector3 = item.position+offset.normalized()*(item.radius+3.0)
+	p.y = terrain_height_at(p)
+	return p
+
+func enter_building(index: int, id: int) -> bool:
+	if ended or id<0 or id>=units.size() or units[id].team!=0 or not reserve_slot(index,id,0):
+		return false
+	var u: TacticalUnit = units[id]
+	var item: Dictionary = obstacles[index]
+	var best := INF
+	var route: Array[Vector3] = []
+	for door in item.garrison.entrances.size():
+		var p := doorway_point(item,door)
+		if maxf(absf(p.x),absf(p.z))>battlefield_half-2 or u.position.distance_to(p)>=best:
+			continue
+		var path: Array[Vector3] = navigation.route(u.position,p,u.kind)
+		if path.is_empty() and u.position.distance_to(p)>4:
+			continue
+		best = u.position.distance_to(p)
+		u.doorway = door
+		route = path
+		route.append(p)
+	if route.is_empty():
+		release_slot(id)
+		return false
+	u.shelter = index
+	u.order_move(route,false)
+	return true
+
+func _check_entry(u: TacticalUnit) -> void:
+	var item: Dictionary = obstacles[u.shelter]
+	if u.position.distance_to(doorway_point(item,u.doorway))>3.5 or u.suppression>0.8:
+		return
+	var slot: int = item.garrison.occupants.keys().find(u.tactical_id-1)
+	u.seated = true
+	u.collision_layer = 0
+	u.collision_mask = 0
+	u.position = item.position+item.garrison.openings[slot%item.garrison.openings.size()]
+	u.path.clear()
+	u.velocity = Vector3.ZERO
+	release_route_reservation(u.tactical_id)
+
+func evacuate() -> void:
+	for unit in selected:
+		release_slot(unit.tactical_id-1)
+
+func _leave(id: int) -> void:
+	var u: TacticalUnit = units[id]
+	if u.shelter<0:
+		return
+	if u.alive:
+		if u.seated:
+			u.position = doorway_point(obstacles[u.shelter],u.doorway)
+			u.collision_layer = 2 if u.team==0 else 4
+			u.collision_mask = 7
+		u.path.clear()
+		u.move_goal = u.position
+	u.shelter = -1
+	u.seated = false
+
 func reserve_slot(index: int, id: int, entrance: int) -> bool:
 	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
 		return false
@@ -437,6 +517,7 @@ func reserve_slot(index: int, id: int, entrance: int) -> bool:
 func release_slot(id: int) -> void:
 	for obstacle in obstacles:
 		if obstacle.has("garrison") and obstacle.garrison.release(id):
+			_leave(id)
 			return
 
 func damage_structure(index: int, amount: int) -> Array:
@@ -445,6 +526,8 @@ func damage_structure(index: int, amount: int) -> Array:
 	var slots = obstacles[index].garrison
 	var released: Array = slots.damage(amount)
 	if slots.integrity==0:
+		for id in released:
+			_leave(id)
 		notify_structure_destroyed(index)
 	return released
 
@@ -456,7 +539,8 @@ func notify_structure_destroyed(obstacle_index: int) -> void:
 		return
 	obstacle.destroyed = true
 	if obstacle.has("garrison"):
-		obstacle.garrison.damage(100)
+		for id in obstacle.garrison.damage(100):
+			_leave(id)
 		terrain_services.cover_features.erase(obstacle.cover)
 		obstacle.node.hide()
 		obstacle.node.set_deferred("collision_layer",0)
@@ -501,7 +585,7 @@ func target_cover_accuracy_multiplier(
 func battlefield_generation_summary() -> Dictionary:
 	return generation_report.duplicate(true)
 func _reinforce() -> void:
-	if paused or ended or objectives == null or reinforcement_cooldown > 0.0:
+	if not campaign.is_empty() or not dispatch.is_empty() or paused or ended or objectives == null or reinforcement_cooldown > 0.0:
 		return
 	var wave := catalog.wave
 	if units.size() + wave.infantry + wave.vehicles > MAX_UNITS:
@@ -549,7 +633,7 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.legacy_layout = battlefield_generator.legacy_layout
@@ -591,4 +675,12 @@ func restore_field(snap: Dictionary) -> void:
 	for row in snap.get("structures",[]):
 		damage_structure(int(row[0]),100-int(row[1]))
 		for id in row[2]:
-			reserve_slot(int(row[0]),int(id),0)
+			var u: TacticalUnit = units[int(id)]
+			var door := int(snap.units[int(id)].get("door",-1))
+			if reserve_slot(int(row[0]),int(id),maxi(0,door)) and door>=0:
+				u.shelter = int(row[0])
+				u.doorway = door
+				u.seated = snap.units[int(id)].get("inside",false)
+				if u.seated:
+					u.collision_layer = 0
+					u.collision_mask = 0

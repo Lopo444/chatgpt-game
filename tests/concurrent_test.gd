@@ -80,13 +80,20 @@ func run() -> void:
 			structure = i
 			break
 	check(structure>=0 and one.field.reserve_slot(structure,0,0),"reserve live slot")
+	one.field.release_slot(0)
+	check(one.field.enter_building(structure,0),"campaign entry")
+	var occupant = one.field.units[0]
+	occupant.position = one.field.doorway_point(one.field.obstacles[structure],occupant.doorway)
+	one.field._check_entry(occupant)
+	var stocks: Dictionary = game.game_state.depots.usa.stock.duplicate()
+	check(not one.field.purchase("Infantry","Squad") and stocks==game.game_state.depots.usa.stock,"no campaign stock bypass")
 	one.field.damage_structure(structure,30)
 	check(not GameState.Mobilization.reorganize(game.game_state,A,"disband"),"engagement lock")
 	check(game.save_game(2),"concurrent save")
 	var saved := Time.get_ticks_usec()
 	check(game.load_game(2),"concurrent load")
 	var restored = game.battle_hosts[first].field.obstacles[structure].garrison
-	check(restored.integrity==70 and restored.occupants.has(0),"persistent slots")
+	check(restored.integrity==70 and restored.occupants.has(0) and game.battle_hosts[first].field.units[0].seated,"persistent slots")
 	print("save us ",saved-start," reload us ",Time.get_ticks_usec()-saved)
 	check(game.battle_hosts.size()==2 and game.battle_hosts[first].field.time_elapsed>1,"restore")
 	var auto_start := Time.get_ticks_usec()

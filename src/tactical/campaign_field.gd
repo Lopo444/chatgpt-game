@@ -19,6 +19,7 @@ func open(game: GameManager, record: Dictionary) -> void:
 	screen.add_child(viewport_node)
 	field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	field.campaign = record
+	field.host = self
 	field.map_size = "small"
 	field.map_seed = int(record.seed)
 	field.set_campaign_location(record.site)

@@ -1,5 +1,5 @@
 extends RefCounted
-## Slot reservations only. Movement, visibility and commands belong to the field.
+## Each booking holds capacity during travel. The unit tracks arrival.
 var capacity := 0
 var entrances: Array[Vector3] = []
 var openings: Array[Vector3] = []
@@ -17,6 +17,10 @@ func _init(body: Node3D, size: Vector3, slots: int) -> void:
 	if entrances.is_empty():
 		entrances.append(Vector3(0,0,size.z/2+1))
 		entrances.append(Vector3(0,0,-size.z/2-1))
+
+	if openings.is_empty():
+		for direction in [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]:
+			openings.append(direction*size*0.51+Vector3.UP*1.3)
 
 func reserve(id: int, side: int, entrance: int) -> bool:
 	if integrity<=0 or entrance<0 or entrance>=entrances.size() or occupants.has(id):

@@ -1,0 +1,10 @@
+{
+  "Infantry": {
+    "Soldier":{"kind":"infantry","count":1,"cost":15,"delay":3},
+    "Squad":{"kind":"infantry","count":6,"cost":75,"delay":12}
+  },
+  "Armor": {
+    "Single vehicle":{"kind":"vehicle","count":1,"cost":60,"delay":10},
+    "Vehicle section":{"kind":"vehicle","count":2,"cost":110,"delay":20}
+  }
+}

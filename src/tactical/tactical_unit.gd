@@ -3,6 +3,9 @@ class_name TacticalUnit
 
 signal unit_destroyed(unit: TacticalUnit)
 
+var shelter := -1
+var doorway := 0
+var seated := false
 var team: int = 0
 var kind: String = "infantry"
 var hp: float
@@ -171,10 +174,13 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                     closest = enemy
         if closest != null:
             move_goal = closest.global_position
+    if seated:
+        velocity = Vector3.ZERO
+        return
     var goal := move_goal
     if path_index < path.size():
         goal = path[path_index]
-        if global_position.distance_to(goal) < 2.3:
+        if Vector2(global_position.x-goal.x,global_position.z-goal.z).length() < 2.3:
             path_index += 1
             goal = path[path_index] if path_index < path.size() else move_goal
     var direction := goal - global_position
@@ -301,6 +307,8 @@ func _clear_line(enemy: TacticalUnit, obstacles: Array) -> bool:
     for item in obstacles:
         if item.get("destroyed", false):
             continue
+        if item.has("garrison") and ((seated and item.garrison.occupants.has(tactical_id-1)) or (enemy.seated and item.garrison.occupants.has(enemy.tactical_id-1))):
+            continue
         var center: Vector3 = item["position"]
         var ratio := clampf((center - start).dot(segment) / maxf(segment.length_squared(), 0.01), 0.0, 1.0)
         if center.distance_to(start + segment * ratio) < float(item["radius"]):
@@ -388,6 +396,8 @@ func _fire(
             )
         )
 
+    if enemy.seated:
+        cover_multiplier = minf(cover_multiplier,0.55)
     accuracy *= clampf(
         cover_multiplier,
         0.05,
@@ -406,6 +416,8 @@ func _fire(
 
     var shot_hit: bool = rng.randf() < accuracy
 
+    if enemy.seated and not shot_hit:
+        battle.call("damage_structure",enemy.shelter,2)
     if shot_hit:
         #
         # Full weapon damage applies after a successful hit.
