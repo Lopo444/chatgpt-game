@@ -17,6 +17,9 @@ func stage(id: String, point: Vector2) -> void:
 	check(game.order_formation(id,point+Vector2(0.4,0)),"order "+id)
 
 func run() -> void:
+	if DisplayServer.get_name()!="headless":
+		root.borderless = true
+		root.size = Vector2i(2560,1440) if "large" in OS.get_cmdline_user_args() else Vector2i(1920,1080)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	game = main.get_node("GameManager")
@@ -51,6 +54,15 @@ func run() -> void:
 		game.enter_battle(first if i%2==0 else second)
 	print("20 focus switches us ",Time.get_ticks_usec()-start)
 	check(two.visible and not one.visible and not one.field.field_control,"exclusive focus")
+	if DisplayServer.get_name()!="headless":
+		for i in 6:
+			await process_frame
+		await RenderingServer.frame_post_draw
+		var img := root.get_texture().get_image()
+		var path := "res://tools/reports/"+"campaign"+str(img.get_width())
+		img.save_png(path+".png")
+		img.resize(720,405,Image.INTERPOLATE_LANCZOS)
+		img.save_png(path+"-small.png")
 	two.focus_battle(false)
 	print("two fields static delta ",OS.get_static_memory_usage()-memory)
 	start = Time.get_ticks_usec()

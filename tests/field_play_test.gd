@@ -49,8 +49,22 @@ func run() -> void:
 	var u = f.units[0]
 	var item: Dictionary = f.obstacles[index]
 	check(not u.path.is_empty(),"entrance order")
-	u.position = f.doorway_point(item,u.doorway)
-	f._check_entry(u)
+	# Start outside the entry trigger and exercise actual fixed-frame movement.
+	var approach: Vector3 = f.doorway_point(item,u.doorway)
+	var outward: Vector3 = (approach-item.position).normalized()
+	u.position = approach+outward*6
+	u.position.y = f.terrain_height_at(u.position)+0.1
+	f.release_slot(0)
+	start = Time.get_ticks_usec()
+	check(f.enter_building(index,0),"entry command")
+	print("Entry order us ",Time.get_ticks_usec()-start)
+	var frames := 0
+	while not u.seated and frames<200:
+		await physics_frame
+		u.tick(1.0/60.0,[u],f.navigation.grids.infantry,f.obstacles,f.battlefield_half,f)
+		f._check_entry(u)
+		frames += 1
+	print("Approach physics frames ",frames)
 	check(u.seated and u.collision_layer==0,"occupied")
 	f.evacuate()
 	check(not u.seated and item.garrison.occupants.is_empty() and u.collision_layer==2,"exit")

@@ -10,6 +10,7 @@ var support: OptionButton
 var feedback := Label.new()
 var last_pool := []
 var buttons := {}
+var commands := GridContainer.new()
 var tick := 0.0
 var signature := ""
 const MINT := Color("80e6ce")
@@ -84,7 +85,6 @@ func setup(game) -> void:
 	scroll.custom_minimum_size.y = 51
 	column.add_child(scroll)
 	scroll.add_child(roster)
-	var commands := GridContainer.new()
 	commands.columns = 3
 	box(Rect2(846,604,420,102),commands)
 	action(commands,"Stop",stop_units)
@@ -127,6 +127,11 @@ func refresh(dt: float) -> void:
 		return
 	tick = 0.1
 	map.queue_redraw()
+	queue_redraw()
+	for i in 5:
+		commands.get_child(i).disabled = field.selected.is_empty() or field.ended
+	commands.get_child(3).disabled = field.ended or not field.selected.any(func(u): return u.kind=="infantry" and u.shelter<0)
+	commands.get_child(4).disabled = field.ended or not field.selected.any(func(u): return u.shelter>=0)
 	feedback.text = field.feedback
 	var obj = field.objectives
 	var state := "PAUSED" if field.paused else "LIVE"
@@ -187,6 +192,10 @@ func pan(event: InputEvent) -> void:
 		var p: Vector2 = (event.position/map.size*2-Vector2.ONE)*field.battlefield_half
 		field.camera_position.x = p.x
 		field.camera_position.z = p.y
+		var forward: Vector3 = -field.camera.global_basis.z
+		var offset: Vector3 = forward*field.camera_position.y/maxf(-forward.y,0.1)
+		field.camera_position.x -= offset.x
+		field.camera_position.z -= offset.z
 
 func draw_map() -> void:
 	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("213d42"))
@@ -198,3 +207,31 @@ func draw_map() -> void:
 	for unit in field.units:
 		if unit.alive:
 			map.draw_circle(project(unit.position),3 if unit.selected else 2,Color.WHITE if unit.selected else (MINT if unit.team==0 else Color("ff856b")))
+
+func _draw() -> void:
+	if not field or not field.objectives:
+		return
+	for p in field.objectives.objectives:
+		var point: Vector3 = p.position
+		point.y = field.terrain_height_at(point)+1
+		if field.camera.is_position_behind(point):
+			continue
+		var at: Vector2 = field.camera.unproject_position(point)
+		var color: Color = [MINT,Color("ff8975"),GOLD][int(p.owner)]
+		draw_circle(at,13,Color("122131cc"))
+		draw_arc(at,13,0,TAU,24,color,2,true)
+		draw_string(ThemeDB.fallback_font,at+Vector2(-5,5),p.name.left(1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
+	for unit in field.selected:
+		if field.camera.is_position_behind(unit.position):
+			continue
+		var at: Vector2 = field.camera.unproject_position(unit.position+Vector3.UP*2.4)
+		draw_rect(Rect2(at-Vector2(10,0),Vector2(20,4)),Color("122131"))
+		draw_rect(Rect2(at-Vector2(10,0),Vector2(20*unit.hp/unit.max_hp,3)),MINT)
+	for item in field.obstacles:
+		if not item.has("garrison") or item.destroyed or (not field.boarding and item.garrison.occupants.is_empty()):
+			continue
+		if field.camera.is_position_behind(item.position):
+			continue
+		var at: Vector2 = field.camera.unproject_position(item.position+Vector3.UP*3)
+		draw_rect(Rect2(at-Vector2(22,12),Vector2(44,24)),Color("102236"))
+		draw_string(ThemeDB.fallback_font,at+Vector2(-15,5),"%d / %d" % [item.garrison.occupants.size(),item.garrison.capacity],HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)

@@ -79,8 +79,12 @@ func _ready() -> void:
 	navigation = NavigationScript.new()
 	navigation.setup(obstacles, battlefield_half, catalog.units)
 	if not campaign.is_empty():
-		camera_position = Vector3(0,106,70)
+		camera_position = Vector3(0,106,92)
 		camera_pitch = -1.02
+	else:
+		camera_position.z = battlefield_half+34
+		paused = true
+		feedback = "Plan deployment, then press Space to begin."
 	_build_camera()
 	_build_ui()
 	if campaign.is_empty():
@@ -210,8 +214,8 @@ func _process(dt: float) -> void:
 	if Input.is_key_pressed(KEY_Q): camera_yaw += dt
 	if Input.is_key_pressed(KEY_E): camera_yaw -= dt
 	camera_position.y = clampf(camera_position.y,18.0,minf(260,battlefield_half*2))
-	camera_position.x = clampf(camera_position.x, -battlefield_half, battlefield_half)
-	camera_position.z = clampf(camera_position.z, -battlefield_half, battlefield_half)
+	camera_position.x = clampf(camera_position.x, -battlefield_half-48, battlefield_half+48)
+	camera_position.z = clampf(camera_position.z, -battlefield_half-48, battlefield_half+48)
 	_update_camera()
 	for item in tracers.duplicate():
 		item["time"] -= dt
@@ -245,6 +249,8 @@ func _deliver(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if paused or ended:
 		return
+	if time_elapsed==0.0 and feedback.begins_with("Plan"):
+		feedback = ""
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	time_elapsed += dt
 	_deliver(dt)
@@ -483,6 +489,7 @@ func _check_entry(u: TacticalUnit) -> void:
 	u.collision_mask = 0
 	u.position = item.position+item.garrison.openings[slot%item.garrison.openings.size()]
 	u.path.clear()
+	u.path_index = 0
 	u.velocity = Vector3.ZERO
 	release_route_reservation(u.tactical_id)
 
@@ -501,6 +508,7 @@ func _leave(id: int) -> void:
 			u.collision_mask = 7
 		u.path.clear()
 		u.move_goal = u.position
+		u.path_index = 0
 	u.shelter = -1
 	u.seated = false
 
