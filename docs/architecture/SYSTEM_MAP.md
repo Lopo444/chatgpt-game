@@ -18,4 +18,4 @@ GameManager uses src/core/save_system.gd for strategic persistence. src/save/ re
 
 StrategicMapView owns Earth interaction and EarthAtlas handles tile queries and presentation. The campaign entry scene is scenes/main.tscn. See EARTH.md for the geographic contract.
 
-GameManager validates strategic orders through WorldSimulation.subdivision_at. GameState owns formations and settles arrivals. src/military/formations.gd computes progress. src/ui/formation_layer.gd presents the roster and routes. SaveSystem writes format 4. AdminIndex reads local Natural Earth polygons independently of rendering.
+GameManager validates strategic orders through WorldSimulation.subdivision_at. GameState owns formations and settles arrivals. src/military/formations.gd computes progress. src/ui/formation_layer.gd presents the roster and routes. SaveSystem writes format 5. LandRoutes builds local A* grids. See ROUTING.md. AdminIndex reads local Natural Earth polygons independently of rendering.

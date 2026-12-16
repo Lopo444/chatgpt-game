@@ -26,3 +26,6 @@ The default strategic screen now uses the Natural Earth 1:10m tiled atlas. See d
 
 ## Phase 2B and 2C
 Earth uses 4,596 Admin-1 features for vector picking and regional outlines. Campaign formations in GameState use save format 4. See docs/architecture/EARTH.md and tests/operations_test.gd. No live engagement or inventory reconciliation yet.
+
+## Phase 2D
+Save format 5 supersedes format 4. See docs/architecture/ROUTING.md. Domestic orders use bounded grid routes, aggregate supply and readiness. Proximity emits candidates only. The geographic location handoff remains available.

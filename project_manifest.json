@@ -45,6 +45,7 @@
       "id": "strategic_formations",
       "root": "res://src/military/formations.gd",
       "geography": "res://src/world/admin_index.gd",
+      "routing": "res://src/world/land_routes.gd",
       "status": "prototype"
     },
     {
