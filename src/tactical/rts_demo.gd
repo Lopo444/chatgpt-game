@@ -11,6 +11,9 @@ const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
 @export_enum("temperate", "forest", "desert", "snow", "coastal", "urban") var map_biome: String = "temperate"
 @export var map_seed: int = 442217
 @export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
+var campaign := {}
+var field_control := false
+var next_order := 0.0
 var _campaign_location := {}
 
 func set_campaign_location(point: Dictionary) -> bool:
@@ -69,10 +72,23 @@ func _ready() -> void:
 	_build_world()
 	navigation = NavigationScript.new()
 	navigation.setup(obstacles, battlefield_half, catalog.units)
+	if not campaign.is_empty():
+		camera_position = Vector3(0,106,70)
+		camera_pitch = -1.02
 	_build_camera()
 	_build_ui()
-	_spawn_armies()
+	if campaign.is_empty():
+		_spawn_armies()
+	else:
+		for i in campaign.counters.size():
+			var team := 0 if i<int(campaign.blue_count) else 1
+			var slot: int = i if team==0 else i-int(campaign.blue_count)
+			var base := blue_spawn if team==0 else red_spawn
+			var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
+			_spawn_unit(team,campaign.counters[i].kind,base+offset)
 	_create_operations_systems()
+	if not campaign.is_empty() and not campaign.snapshot.is_empty():
+		restore_field(campaign.snapshot)
 
 func _create_operations_systems() -> void:
 	objectives = ObjectiveScript.new() as TacticalObjectiveManager
@@ -125,6 +141,8 @@ func _build_ui() -> void:
 	stack.add_child(label)
 	var help := Label.new()
 	help.text = "LMB/drag: select | RMB: move/attack | G: attack-move\nWASD/edges: pan | MMB drag: pan | Q/E: rotate | Wheel: zoom\nH: fire stance | F: reinforce | Space: pause | R: restart"
+	if not campaign.is_empty():
+		help.text = "Select with left mouse | Right-click orders | G attack-move | H stance\nWASD pan | Wheel zoom | Return to Earth for background command"
 	stack.add_child(help)
 	var buttons := HBoxContainer.new()
 	stack.add_child(buttons)
@@ -171,6 +189,8 @@ func _unit_destroyed(unit: TacticalUnit) -> void:
 		statistics.record_loss(unit.team, unit.kind)
 
 func _process(dt: float) -> void:
+	if not campaign.is_empty() and not field_control:
+		return
 	var forward := -camera.global_basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -224,6 +244,18 @@ func _physics_process(dt: float) -> void:
 		return
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	time_elapsed += dt
+	if not campaign.is_empty():
+		if time_elapsed >= 180.0:
+			var gap := float(objectives.tickets[0])-float(objectives.tickets[1])
+			_on_objective_victory(-1 if is_zero_approx(gap) else (0 if gap>0 else 1))
+			return
+		if time_elapsed>=next_order:
+			next_order = time_elapsed+4.0
+			for unit in units:
+				if unit.alive and (unit.team==1 or not field_control) and unit.path_index>=unit.path.size() and unit.target==null:
+					var goal: Vector3 = objectives.objectives[unit.tactical_id%objectives.objectives.size()].position
+					if unit.position.distance_to(goal)>6:
+						unit.order_move(replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id),true)
 	navigation.cleanup_reservations(time_elapsed)
 	if objectives != null:
 		objectives.tick(dt, units)
@@ -244,6 +276,9 @@ func _physics_process(dt: float) -> void:
 		ended = true
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not campaign.is_empty():
+		if not field_control or (event is InputEventKey and event.keycode in [KEY_SPACE,KEY_F,KEY_R]):
+			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
@@ -440,6 +475,8 @@ func _show_order_marker(position: Vector3, color: Color) -> void:
 	marker.setup(color)
 
 func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
+	if not campaign.is_empty() and not field_control:
+		return
 	var node := MeshInstance3D.new()
 	var line := ImmediateMesh.new()
 	line.surface_begin(Mesh.PRIMITIVE_LINES)
@@ -453,3 +490,44 @@ func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
 	node.material_override = mat
 	add_child(node)
 	tracers.append({"node": node, "time": 0.12})
+
+func snapshot_field() -> Dictionary:
+	var snap := {"elapsed":time_elapsed,"tickets":objectives.tickets.duplicate(),"cp":objectives.command_points.duplicate(),"points":[],"units":[]}
+	for obj in objectives.objectives:
+		snap.points.append([obj.owner,obj.progress])
+	for u in units:
+		var path := []
+		for i in range(u.path_index,u.path.size()):
+			var p: Vector3 = u.path[i]
+			path.append([p.x,p.y,p.z])
+		snap.units.append({"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
+			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+	return snap
+
+func restore_field(snap: Dictionary) -> void:
+	time_elapsed = snap.elapsed
+	for team in 2:
+		objectives.tickets[team] = snap.tickets[team]
+		objectives.command_points[team] = snap.cp[team]
+	for i in mini(snap.points.size(),objectives.objectives.size()):
+		objectives.objectives[i].owner = int(snap.points[i][0])
+		objectives.objectives[i].progress = snap.points[i][1]
+	for i in units.size():
+		var u: TacticalUnit = units[i]
+		var row: Dictionary = snap.units[i]
+		u.position = Vector3(row.pos[0],row.pos[1],row.pos[2])
+		if row.hp<=0:
+			u.take_hit(u.hp)
+			continue
+		u.hp = row.hp
+		u.cooldown_left = row.cooldown
+		u.suppression = row.suppression
+		u.stance = int(row.stance)
+		u.rng.state = int(row.rng)
+		var path: Array[Vector3] = []
+		for p in row.path:
+			path.append(Vector3(p[0],p[1],p[2]))
+		u.order_move(path,row.attack)
+		if row.target>=0:
+			u.target = units[int(row.target)]

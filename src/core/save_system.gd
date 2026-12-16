@@ -1,7 +1,7 @@
 class_name SaveSystem
 extends RefCounted
 
-const CURRENT_FORMAT_VERSION: int = 5
+const CURRENT_FORMAT_VERSION: int = 6
 const MIN_SAVE_SLOT: int = 1
 const MAX_SAVE_SLOT: int = 3
 
@@ -155,6 +155,7 @@ static func is_valid_save_data(
 		and format_version_int != 3
 		and format_version_int != 4
 		and format_version_int != 5
+		and format_version_int != 6
 	):
 		return false
 	if data.get("saved_at") is not String:

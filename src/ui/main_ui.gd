@@ -32,6 +32,11 @@ var slot_action: String = "load"
 func _ready() -> void:
 	_build_ui()
 	_connect_signals()
+	game_manager.battle_view_changed.connect(func(active): visible = not active)
+	game_manager.battle_report.connect(func(message):
+		map_view.operations.clear_selection()
+		territory_info_label.text = message
+		_update_status(message))
 	_show_panel(main_menu_panel)
 	_update_selected_country_label()
 	_update_status("Ready")
@@ -231,10 +236,21 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 			_on_global_map_pressed()
 		map_view.operations.cycle())
 	action_layout.add_child(roster)
+	var battle := _create_button("Intercept")
+	battle.tooltip_text = "Engage nearby opposition or trigger a reserve interception after one minute of movement."
+	action_layout.add_child(battle)
+	battle.pressed.connect(func():
+		if game_manager.battle_host != null:
+			game_manager.battle_host.focus_battle(true)
+		elif not game_manager.intercept(map_view.operations.selected):
+			_update_status("Select a moving formation and resume for at least one strategic minute. An opposing reserve is required."))
+	game_manager.battle_view_changed.connect(func(_active):
+		map_view.operations.update_status()
+		battle.text = "Rejoin battle" if game_manager.battle_host != null else "Intercept")
 	for row in [map_mode_layout, speed_layout, action_layout]:
 		for control in row.get_children():
 			if control is Button:
-				control.custom_minimum_size = Vector2(118, 36)
+				control.custom_minimum_size = Vector2(106, 36)
 
 
 func _build_economic_screen(panel: PanelContainer) -> void:

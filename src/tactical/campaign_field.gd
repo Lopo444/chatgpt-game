@@ -1,0 +1,63 @@
+extends CanvasLayer
+## One isolated physics world. Hiding it suspends presentation only.
+var field
+var screen: SubViewportContainer
+var viewport_node: SubViewport
+var manager: GameManager
+var clock: Label
+
+func open(game: GameManager, record: Dictionary) -> void:
+	manager = game
+	layer = 8
+	screen = SubViewportContainer.new()
+	add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.stretch = true
+	viewport_node = SubViewport.new()
+	viewport_node.own_world_3d = true
+	screen.add_child(viewport_node)
+	field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
+	field.campaign = record
+	field.map_size = "small"
+	field.map_seed = int(record.seed)
+	field.set_campaign_location(record.site)
+	viewport_node.add_child(field)
+	var back := Button.new()
+	back.text = "Return to Earth"
+	add_child(back)
+	back.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	back.position = Vector2(get_viewport().get_visible_rect().size.x-195,18)
+	back.custom_minimum_size = Vector2(175,42)
+	clock = Label.new()
+	add_child(clock)
+	clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	clock.position = back.position + Vector2(0,48)
+	clock.add_theme_color_override("font_shadow_color",Color.BLACK)
+	game.simulation_advanced.connect(refresh_clock)
+	refresh_clock()
+	back.pressed.connect(focus_battle.bind(false))
+	focus_battle(false)
+	game.pause_changed.connect(set_paused)
+	set_paused(game.is_paused())
+
+func refresh_clock() -> void:
+	clock.text = "Earth   "+Time.get_datetime_string_from_unix_time(manager.game_state.simulation_unix_time,true).left(16)
+
+func set_paused(value: bool) -> void:
+	field.paused = value
+
+func focus_battle(show_field: bool) -> void:
+	field.field_control = show_field
+	field.selecting = false
+	field.middle_drag = false
+	field.selection_box.hide()
+	visible = show_field
+	viewport_node.gui_disable_input = not show_field
+	viewport_node.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show_field else SubViewport.UPDATE_DISABLED
+	if show_field:
+		manager.set_paused(false)
+	manager.battle_view_changed.emit(show_field)
+
+func _physics_process(_delta: float) -> void:
+	if field.ended:
+		manager.finish_engagement()

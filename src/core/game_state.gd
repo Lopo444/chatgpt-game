@@ -23,6 +23,8 @@ var military_formation_refs: Array[String]:
 		ids.assign(formations.keys())
 		return ids
 var territorial_control: Dictionary[String, Dictionary] = {}
+var engagement := {}
+var last_engagement := {}
 var active_battle_refs: Array[String] = []
 var settings: Dictionary = {}
 
@@ -93,6 +95,8 @@ func initialize_new_game(
 	economic_state = new_economic_state
 	formations = Forces.reserves(countries)
 	territorial_control = new_territorial_control
+	engagement = {}
+	last_engagement = {}
 	active_battle_refs = new_active_battle_refs
 	settings = new_settings
 	return true
@@ -334,6 +338,8 @@ func to_dictionary() -> Dictionary:
 		"formations": formations.duplicate(true),
 		"military_formation_refs": military_formation_refs.duplicate(),
 		"territorial_control": territorial_control.duplicate(true),
+		"engagement": engagement.duplicate(true),
+		"last_engagement": last_engagement.duplicate(true),
 		"active_battle_refs": active_battle_refs.duplicate(),
 		"settings": settings.duplicate(true),
 	}
@@ -341,7 +347,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(
 	data: Dictionary,
-	format_version: int = 5,
+	format_version: int = 6,
 	economy_definitions: Dictionary = {}
 ) -> bool:
 	if not is_valid_state_dictionary(data, format_version):
@@ -406,7 +412,9 @@ func from_dictionary(
 	territorial_control = parsed_territorial_control
 	if format_version == 4:
 		Forces.migrate(formations,parsed_simulation_time,territorial_control)
-	active_battle_refs = parsed_active_battle_refs
+	engagement = data.engagement.duplicate(true) if format_version>=6 else {}
+	last_engagement = data.last_engagement.duplicate(true) if format_version>=6 else {}
+	active_battle_refs.assign(parsed_active_battle_refs if format_version>=6 else [])
 	settings = parsed_settings
 	simulation_unix_time = parsed_simulation_time
 	selected_country_id = parsed_selected_country_id
@@ -429,7 +437,7 @@ static func is_valid_state_dictionary(
 	]
 	if format_version >= 2:
 		required_keys.append("selected_country_id")
-	if format_version not in [1,2,3,4,5]:
+	if format_version not in [1,2,3,4,5,6]:
 		return false
 	for key in required_keys:
 		if not data.has(key):
@@ -471,6 +479,8 @@ static func is_valid_state_dictionary(
 	):
 		return false
 	if not _is_reference_array(data["active_battle_refs"], "battle_"):
+		return false
+	if format_version>=6 and not preload("res://src/military/engagement.gd").valid(data):
 		return false
 	if not _is_settings_dictionary(data["settings"]):
 		return false

@@ -30,7 +30,7 @@ func cycle() -> void:
 	var state := manager.game_state
 	var roster := []
 	for id in state.formations:
-		if state.formations[id].owner == state.selected_country_id:
+		if state.formations[id].owner == state.selected_country_id and state.formations[id].personnel>0:
 			roster.append(id)
 	var next := roster.find(selected)+1
 	if next >= roster.size():
@@ -52,7 +52,7 @@ func click(screen: Vector2, right: bool) -> bool:
 	if not right and not deploying:
 		for id in state.formations:
 			var g: Dictionary = state.formations[id]
-			if g.origin.is_empty() or g.owner != state.selected_country_id:
+			if g.origin.is_empty() or g.personnel<=0 or g.owner != state.selected_country_id:
 				continue
 			var pos := Forces.position(g,state.simulation_unix_time)
 			if screen.distance_to(view._map_to_screen(pos)) <= 13:
@@ -89,6 +89,8 @@ func update_status() -> void:
 		status = "To %s | %d min remaining" % [g.target.name, ceili((g.arrival-state.simulation_unix_time)/60.0)]
 	elif not deploying:
 		status = "%s | Right-click friendly land to move" % g.origin.name
+	if selected in state.engagement.get("participants",[]):
+		status = "Engaged | Rejoin battle for tactical control"
 	var stock := Forces.resources(g,state.simulation_unix_time)
 	status += " | Supply %d%% | Ready %d%%" % [stock.x/100,stock.y/100]
 	var equipment := PackedStringArray()
@@ -113,10 +115,12 @@ func _draw() -> void:
 	var state := manager.game_state
 	for id in state.formations:
 		var g: Dictionary = state.formations[id]
-		if g.origin.is_empty():
+		if g.origin.is_empty() or g.personnel<=0:
 			continue
 		var pos := Forces.position(g,state.simulation_unix_time)
 		var center: Vector2 = view._map_to_screen(pos)
+		if id in state.engagement.get("participants",[]):
+			draw_circle(center,20,Color("#ff7750"),false,3,true)
 		var tint := Color("#ffcc60") if id == selected else Color.WHITE
 		if not g.target.is_empty():
 			var previous := center
