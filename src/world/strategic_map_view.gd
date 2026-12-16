@@ -4,6 +4,7 @@ extends Control
 signal earth_inspected(label: String, coordinates: Vector2)
 var atlas := preload("res://src/world/earth_atlas.gd").new()
 var location := {}
+var operations = null
 
 signal territory_selected(territory_id: String)
 signal region_selected(region_id: String)
@@ -76,6 +77,8 @@ func refresh() -> void:
 
 
 func set_map_mode(mode: MapMode) -> void:
+	if operations != null and mode != MapMode.GLOBAL:
+		operations.clear_selection()
 	map_mode = mode
 	material = atlas.material if mode == MapMode.GLOBAL else null
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -105,6 +108,8 @@ func get_map_mode() -> MapMode:
 
 
 func _draw() -> void:
+	if operations != null:
+		operations.queue_redraw()
 	if world_simulation == null or game_state == null:
 		return
 
@@ -248,6 +253,11 @@ func _draw_territory(territory_id: String) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
+		if map_mode == MapMode.GLOBAL and mouse_event.button_index == MOUSE_BUTTON_RIGHT and operations != null:
+			if mouse_event.pressed:
+				operations.click(mouse_event.position,true)
+			accept_event()
+			return
 		if map_mode == MapMode.GLOBAL and mouse_event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			if mouse_event.pressed:
 				var anchor := _screen_to_map(mouse_event.position)
@@ -276,7 +286,8 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				if dragging and mouse_event.position.distance_to(drag_start) < 5.0:
 					if map_mode == MapMode.GLOBAL:
-						_select_region(mouse_event.position)
+						if operations == null or not operations.click(mouse_event.position,false):
+							_select_region(mouse_event.position)
 					elif map_mode == MapMode.SUBDIVISION:
 						_select_subdivision(mouse_event.position)
 					else:
@@ -334,12 +345,10 @@ func _select_region(screen_position: Vector2) -> void:
 		region_selected.emit(candidate)
 	location = {"longitude": map_position.x, "latitude": map_position.y, "adm0": record.id, "region_id": selected_region_id}
 	var label := str(record.name)
-	for territory in world_simulation.get_regional_territory_ids_by_country(record.id):
-		if GeographicGeometry.is_point_in_geometry(map_position, parsed_subdivision_geometries[territory]):
-			location["territory_id"] = territory
-			var info := world_simulation.get_regional_territory_definition(territory)
-			label += " / " + str(info.get("name", territory))
-			break
+	var area := world_simulation.subdivision_at(map_position)
+	if area.get("adm0") == record.id:
+		location["territory_id"] = area.territory_id
+		label += " / " + str(area.name)
 	earth_inspected.emit(label, map_position)
 	queue_redraw()
 

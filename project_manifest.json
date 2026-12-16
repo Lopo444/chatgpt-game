@@ -42,6 +42,12 @@
       "status": "prototype"
     },
     {
+      "id": "strategic_formations",
+      "root": "res://src/military/formations.gd",
+      "geography": "res://src/world/admin_index.gd",
+      "status": "prototype"
+    },
+    {
       "id": "campaign_earth",
       "root": "res://src/world/strategic_map_view.gd",
       "atlas": "res://src/world/earth_atlas.gd",

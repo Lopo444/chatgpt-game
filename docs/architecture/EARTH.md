@@ -24,12 +24,29 @@ North-up equirectangular WGS84 degrees, east positive, latitude second. Wrap lon
 
 Point queries always use the finest grid, about 1.22 km per pixel at the equator. Five records missed by rasterization use original polygon tests. Tiny islands may be invisible. Lower zoom artwork can disagree with fine picking near borders. Use vector boundaries for future authoritative contested-territory decisions.
 
-StrategicMapView.location is a selection snapshot. longitude, latitude and adm0 identify the inspected feature. region_id is empty outside the campaign. Optional territory_id identifies a supported Admin-1 polygon. set_campaign_location accepts a campaign point before adding the tactical scene to the tree. Its caller must verify control and membership before issuing orders. Coordinates and region identity are passed through without inventing measured climate or elevation. The generator still uses procedural terrain.
+StrategicMapView.location is a selection snapshot. longitude, latitude and adm0 identify the inspected feature. region_id is empty outside the campaign. Optional territory_id identifies a Natural Earth Admin-1 polygon. set_campaign_location accepts a campaign point before adding the tactical scene to the tree. Its caller must verify control and membership before issuing orders. Coordinates and region identity are passed through without inventing measured climate or elevation. The generator still uses procedural terrain.
 
-For future movement, store coordinates and stable IDs on GameState formations. GeographicProjection.distance_km supplies spherical distance estimates, not navigability, travel time or supply access. Test crossing the antimeridian. Never use the projected screen for movement costs.
+GameState formations store coordinates and stable geographic IDs. GeographicProjection.distance_km supplies spherical distance estimates, not navigability, travel time or supply access. Test crossing the antimeridian. Never use the projected screen for movement costs.
 
 ## Validation
 
 Run the foundation suite. For rendered capture and 100 pan/zoom frame intervals use Godot 4.4.1 with --path . --disable-vsync --script res://tests/earth_test.gd after the suite creates tools/reports. earth.png captures the actual main UI. Frame intervals include rendering submission, not GPU completion. Texture memory is engine-wide. The tile benchmark includes inflation and texture creation.
 
 Higher resolution candidates are Copernicus DEM GLO-90 for regional relief and GLO-30 for selected battle areas, subject to the product license and attribution. Surface height includes buildings and vegetation. Sample coarser terrain for global presentation. Stream selected high-resolution windows with provenance. Keep independently licensed infrastructure layers separate.
+
+## Admin-1 and campaign operations
+
+Natural Earth public-domain v5.1.2 Admin-1 states and provinces with lakes, 1:10 million. Rebuild with Node 22+ at repository root.
+
+```powershell
+curl.exe -fsSL https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces_lakes.geojson -o .godot/admin-lakes.json
+node tools/build_admin.mjs .godot/admin-lakes.json
+```
+
+Include assets/world/admin.json and admin.bin together in exports. The builder preserves all polygon rings as little-endian float32 lon/lat pairs with uint32 counts. A 2-degree grid indexes polygon spans, independent of the political texture resolution. Queries respect holes and cache 96 recently decoded polygons. Earth displays outlines at 64 pixels per degree. The six existing campaign IDs use their ISO aliases, remaining IDs use adm1_code from this pinned release. Future data upgrades must migrate changed identifiers. Only six subdivisions currently track controller changes.
+
+Formations cycles line, mobile, then clear. Click friendly land to deploy. Select a marker and right-click friendly land to order movement. Resume the clock for progress. The campaign still treats country selection as switching control. Each country has two finite template groups. Endpoints require matching Admin-1 parent and any explicit campaign controller. No route search, transit rights or transport costs yet. Great-circle paths can cross water or other countries. The formation_location query returns an empty dictionary on unmapped water. The tactical location handoff does not transfer equipment or casualties.
+
+Save format 4 stores GameState.formations, including personnel, equipment, geographic origin and target, and strategic departure and arrival timestamps. Reference IDs are derived. The clock determines progress even without a visible map. Arrivals settle on the first fixed step at or after their timestamp. Loading formats 1 through 3 initializes reserves because legacy formation refs were placeholders without movement state. Keep a backup before overwriting old slots. Current templates and the pinned geography are dependencies of save validation.
+
+tests/operations_test.gd runs the campaign interaction, migration, persistence, ownership and tactical handoff checks. A graphical run with --disable-vsync also samples 80 regional pan frames and saves tools/reports/operations.png.

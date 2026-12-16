@@ -23,3 +23,6 @@ Run the foundation checks under PowerShell 7. tests/tactical_test.gd reports syn
 
 ## Earth
 The default strategic screen now uses the Natural Earth 1:10m tiled atlas. See docs/architecture/EARTH.md for data rebuild, location contracts, benchmarks and limitations. The existing 1:110m definitions still supply campaign region references. The standalone globe is experimental.
+
+## Phase 2B and 2C
+Earth uses 4,596 Admin-1 features for vector picking and regional outlines. Campaign formations in GameState use save format 4. See docs/architecture/EARTH.md and tests/operations_test.gd. No live engagement or inventory reconciliation yet.

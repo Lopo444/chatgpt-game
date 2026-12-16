@@ -191,6 +191,8 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	territory_info_label.text = "Drag to pan   |   Scroll to zoom   |   Click to inspect or select a campaign country"
 	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(territory_info_label)
+	map_view.operations = preload("res://src/ui/formation_layer.gd").new()
+	map_view.operations.setup(map_view,game_manager,territory_info_label)
 
 	var speed_layout: HBoxContainer = HBoxContainer.new()
 	speed_layout.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -222,6 +224,13 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	var economy_button: Button = _create_button("Economy")
 	economy_button.pressed.connect(_on_economy_pressed)
 	action_layout.add_child(economy_button)
+	var roster := _create_button("Formations")
+	roster.tooltip_text = "Cycle line group, mobile group, then clear. Click home land to deploy. Right-click to move."
+	roster.pressed.connect(func():
+		if map_view.map_mode != StrategicMapView.MapMode.GLOBAL:
+			_on_global_map_pressed()
+		map_view.operations.cycle())
+	action_layout.add_child(roster)
 	for row in [map_mode_layout, speed_layout, action_layout]:
 		for control in row.get_children():
 			if control is Button:
@@ -424,6 +433,7 @@ func _update_map_mode_controls() -> void:
 
 
 func _configure_map() -> void:
+	territory_info_label.text = "Click land to inspect   |   Formations cycles your reserves   |   Right-click to move"
 	map_view.configure(
 		game_manager.get_world_simulation(),
 		game_manager.get_game_state()

@@ -10,4 +10,4 @@
 - External visual scenes are pending. Verify imported scale and socket transforms in a rendered session. Optional generator overrides are reported separately.
 - Reinforcement positions use the team spawn and elevation but still need occupancy-aware placement.
 
-- Earth has three campaign countries and six Admin-1 polygons. Other features are inspection-only. The tile cache is synchronous. Small islands and border pixels are approximate. No DEM, logistics graph or persistent formations yet.
+- Earth has three campaign countries and six mutable Admin-1 control records. Other features are inspection-only. The tile cache is synchronous. Small islands and border pixels are approximate. No DEM or logistics graph yet. Formation movement validates endpoints only.

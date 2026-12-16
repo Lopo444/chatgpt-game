@@ -80,7 +80,7 @@ The future command queue and subsystem update pipeline remain deferred.
 ## Save and load
 
 Saving serializes authoritative `GameState` data, not scene nodes or UI state.
-The current format is versioned and validated. Format 3 stores the full
+The current format is versioned and validated. Format 4 adds formations and migrates pre-4 placeholder references to reserves. Format 3 stores the full
 economic state. Formats 1 and 2 remain loadable with explicit legacy economic
 migration when static economic definitions are supplied.
 
@@ -179,7 +179,7 @@ Economy updates are scheduled from the existing strategic clock:
 - Government finance: every 86400 simulated seconds.
 
 Production runs before market and finance updates at a shared timestamp.
-Save format 3 stores the full economic state. Formats 1 and 2 remain loadable;
+Save format 4 stores persistent formations and the full economic state. Formats 1 and 2 remain loadable;
 legacy basic economic records are migrated to a full economy when static
 economic definitions are supplied.
 
@@ -228,7 +228,7 @@ The current state uses explicit dictionaries and typed reference arrays.
 Nested gameplay data is serialized only through `GameState.to_dictionary`.
 
 World definitions remain outside `GameState`. Runtime ownership and control
-remain in `GameState`. Save format 3 preserves the selected country,
+remain in `GameState`. Save format 4 preserves formations, the selected country,
 territorial runtime state, and economic state.
 
 Regional IDs are added to the same `territorial_control` dictionary as
@@ -241,3 +241,6 @@ state directly.
 It redraws only after input or a territorial-change event. It supports global
 country geometry, the existing schematic mode, and real regional subdivision
 geometry.
+
+## Strategic Earth and formations
+The default global renderer and current save migration are documented in docs/architecture/EARTH.md. The earlier geographic_regions.json polygons remain for legacy region definitions. Earth uses Natural Earth 1:10m imagery derived from polygons and a separate Admin-1 vector index. Only the six original administrative records have mutable control.
