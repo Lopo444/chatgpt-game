@@ -339,3 +339,15 @@ func _is_valid_change(
 		push_error("Cannot change territory state without a game state.")
 		return false
 	return true
+
+var _admin = null
+
+func subdivision_at(point: Vector2) -> Dictionary:
+	if _admin == null:
+		_admin = preload("res://src/world/admin_index.gd").new()
+	return _admin.lookup(point)
+
+func visible_subdivisions(bounds: Rect2) -> Array:
+	if _admin == null:
+		_admin = preload("res://src/world/admin_index.gd").new()
+	return _admin.visible(bounds)
