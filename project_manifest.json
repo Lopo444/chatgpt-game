@@ -42,6 +42,12 @@
       "status": "prototype"
     },
     {
+      "id": "campaign_engagement",
+      "root": "res://src/military/engagement.gd",
+      "host": "res://src/tactical/campaign_field.gd",
+      "status": "prototype"
+    },
+    {
       "id": "strategic_formations",
       "root": "res://src/military/formations.gd",
       "geography": "res://src/world/admin_index.gd",

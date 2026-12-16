@@ -29,3 +29,6 @@ Earth uses 4,596 Admin-1 features for vector picking and regional outlines. Camp
 
 ## Phase 2D
 Save format 5 supersedes format 4. See docs/architecture/ROUTING.md. Domestic orders use bounded grid routes, aggregate supply and readiness. Proximity emits candidates only. The geographic location handoff remains available.
+
+## Phase 2E
+One active campaign battle can continue behind Earth and resume after a format 6 save. See docs/architecture/ENGAGEMENTS.md. Use GameManager.save_game to refresh the live snapshot.
