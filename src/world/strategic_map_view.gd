@@ -5,6 +5,12 @@ signal earth_inspected(label: String, coordinates: Vector2)
 var atlas := preload("res://src/world/earth_atlas.gd").new()
 var location := {}
 var operations = null
+var overlay := "Hybrid"
+
+func set_overlay(value: String) -> void:
+	overlay = value
+	atlas.material.set_shader_parameter("tint",{"Terrain":0.0,"Political":0.81,"Control":0.5}.get(value,0.22))
+	queue_redraw()
 
 signal territory_selected(territory_id: String)
 signal region_selected(region_id: String)

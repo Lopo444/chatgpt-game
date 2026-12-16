@@ -24,6 +24,7 @@ func row(parent: Control) -> HBoxContainer:
 func button(parent: Control, title: String, callback: Callable, hint := "") -> Button:
 	var control := Button.new()
 	control.text = title
+	control.add_theme_font_size_override("font_size",14)
 	control.tooltip_text = hint
 	control.custom_minimum_size.y = 38
 	control.pressed.connect(callback)
@@ -33,11 +34,10 @@ func button(parent: Control, title: String, callback: Callable, hint := "") -> B
 func setup(manager: GameManager, operations: Control) -> void:
 	game = manager
 	layer = operations
-	custom_minimum_size = Vector2(1050,630)
-	set_anchors_preset(PRESET_CENTER)
-	position = (get_parent().size-custom_minimum_size)/2
+	custom_minimum_size = Vector2(786,546)
+	position = Vector2(14,58)
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation",12)
+	layout.add_theme_constant_override("separation",8)
 	add_child(layout)
 	var head := row(layout)
 	var title := Label.new()
@@ -47,7 +47,9 @@ func setup(manager: GameManager, operations: Control) -> void:
 	head.add_child(title)
 	button(head,"Return to Earth",func(): closed.emit())
 	layout.add_child(totals)
-	var programs := row(layout)
+	var programs := GridContainer.new()
+	programs.columns = 2
+	layout.add_child(programs)
 	for item in M.definitions.programs:
 		var spec: Dictionary = M.definitions.programs[item]
 		button(programs,"%s +%d   /   $%d" % [spec.label,spec.batch,spec.cost],fund.bind(item),
@@ -56,14 +58,14 @@ func setup(manager: GameManager, operations: Control) -> void:
 	layout.add_child(HSeparator.new())
 	var columns := row(layout)
 	columns.size_flags_vertical = SIZE_EXPAND_FILL
-	roster.custom_minimum_size.x = 330
+	roster.custom_minimum_size.x = 192
 	columns.add_child(roster)
 	roster.item_selected.connect(func(i):
 		selected = roster.get_item_metadata(i)
 		confirm = ""
 		rebuild())
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation",12)
+	right.add_theme_constant_override("separation",8)
 	columns.add_child(right)
 	var creation := row(right)
 	for kind in GameState.Forces.templates:
@@ -80,10 +82,12 @@ func setup(manager: GameManager, operations: Control) -> void:
 	merge.add_child(peer)
 	button(merge,"Merge reserves",change.bind("merge"))
 	var hint := Label.new()
-	hint.text = "Split, merge and disband in reserve only. Merge up to template strength."
+	hint.text = "Restructure idle reserves up to template strength."
 	right.add_child(hint)
 	notice.add_theme_color_override("font_color",Color("ffc982"))
 	layout.add_child(notice)
+	for line in [totals,notice,orders,hint,details]:
+		line.add_theme_font_size_override("font_size",15)
 	game.simulation_advanced.connect(func():
 		if visible:
 			refresh())
@@ -116,7 +120,7 @@ func refresh() -> void:
 	var d: Dictionary = s.depots[s.selected_country_id]
 	var e: Dictionary = s.economic_state[s.selected_country_id]
 	var b: Dictionary = d.stock
-	totals.text = "Treasury   $%d      /      Military spent   $%d      /      Fuel   %.1f      /      Components   %.1f\nEligible   %d      /      Recruits   %d      /      Trained   %d      /      Squad kits   %d      /      Armor   %d" % [
+	totals.text = "Treasury   $%d   /   Military spent   $%d   /   Fuel   %.1f   /   Components   %.1f\nEligible   %d   /   Recruits   %d   /   Trained   %d   /   Squad kits   %d   /   Armor   %d" % [
 		e.treasury,d.spent,e.inventories.refined_fuel/1000.0,e.inventories.military_components/1000.0,b.eligible,b.recruits,b.personnel,b.rifle_squad,b.main_battle_tank]
 	orders.text = "Production idle   /   Recruit first, then train. Manufacturing speed depends on staffed industry."
 	if not d.queue.is_empty():

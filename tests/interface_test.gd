@@ -41,6 +41,21 @@ func run() -> void:
 	if game.get_speed_multiplier()!=8 or game.is_paused():
 		failed = true
 	await capture("earth",ui.strategic_panel)
+	var view := ui.map_view
+	view.camera_offset = Vector2(-121.49,38.58)
+	view.zoom = 80.0
+	view._select_region(view.size/2)
+	for i in ui.overlay.item_count:
+		ui.overlay.select(i)
+		ui._layer_selected(i)
+		await process_frame
+		if view.camera_offset!=Vector2(-121.49,38.58) or view.zoom!=80 or view.location.get("territory_id")!="region_usa_california":
+			failed = true
+		if view.overlay=="Roads":
+			await capture("roads",ui.strategic_panel)
+	ui.overlay.select(0)
+	ui._layer_selected(0)
+	view.set_map_mode(StrategicMapView.MapMode.GLOBAL)
 	ui._show_panel(ui.forces)
 	ui.forces.open()
 	ui.forces.raise_group("mobile")

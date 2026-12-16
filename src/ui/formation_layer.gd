@@ -105,7 +105,7 @@ func update_status() -> void:
 func _draw() -> void:
 	if view.map_mode != 0 or not manager.game_active:
 		return
-	if view.zoom >= 64.0:
+	if view.zoom >= (18.0 if view.overlay in ["Control","Provinces"] else 64.0):
 		var extent: Vector2 = view.size/view.zoom
 		var bounds := Rect2(view.camera_offset-extent*0.5,extent)
 		var scale_xy := Vector2(view.zoom,-view.zoom)
@@ -113,10 +113,15 @@ func _draw() -> void:
 			var offset: Vector2 = size*0.5+(Vector2(part[2],0)-view.camera_offset)*scale_xy
 			draw_set_transform(offset,0,scale_xy)
 			var highlight: bool = part[0] == view.location.get("territory_id","")
+			var holder: String = manager.game_state.occupations.get(part[0],manager.game_state.territorial_control.get(part[0],{}).get("controller_country_id",""))
+			var occupied: bool = manager.game_state.occupations.has(part[0])
 			for ring in part[1]:
-				draw_polyline(ring,Color("#ffdd88") if highlight else Color("#20304664"),-1)
+				if view.overlay=="Control" and holder!="":
+					draw_polyline(ring,Color("ff8557") if occupied else Color("69eacd"),3.0/view.zoom)
+				draw_polyline(ring,Color("#ffdd88") if highlight else Color("#f2eee69c"),-1)
 		draw_set_transform(Vector2.ZERO)
 	var state := manager.game_state
+	_draw_context(state)
 	for id in state.formations:
 		var g: Dictionary = state.formations[id]
 		if g.origin.is_empty() or g.personnel<=0:
@@ -125,6 +130,10 @@ func _draw() -> void:
 		var center: Vector2 = view._map_to_screen(pos)
 		if state.engaged(id):
 			draw_circle(center,20,Color("#ff7750"),false,3,true)
+		if view.overlay=="Supply":
+			var stock := Forces.resources(g,state.simulation_unix_time)
+			draw_rect(Rect2(center+Vector2(-17,13),Vector2(34,5)),Color.BLACK)
+			draw_rect(Rect2(center+Vector2(-17,13),Vector2(34*stock.x/10000.0,5)),Color("85e7bc") if stock.x>3000 else Color.ORANGE_RED)
 		var tint := Color("#ffcc60") if id == selected else Color.WHITE
 		if not g.target.is_empty():
 			var previous := center
@@ -140,3 +149,49 @@ func _draw() -> void:
 		draw_rect(Rect2(center-Vector2(12,9),Vector2(24,18)),tint,false,2)
 		draw_string(ThemeDB.fallback_font,center+Vector2(-5,5),g.kind.left(1).to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,14,tint)
 		draw_string(ThemeDB.fallback_font,center+Vector2(-14,-14),g.owner.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
+
+func _draw_context(state: GameState) -> void:
+	if view.overlay=="Roads" and view.zoom>=64:
+		_draw_roads()
+	if view.overlay=="Economy":
+		var totals := {}
+		for plant in state.economic_state[state.selected_country_id].industries.values():
+			if plant.has("region_id"):
+				totals[plant.region_id] = totals.get(plant.region_id,0)+1
+		for id in totals:
+			if view.parsed_subdivision_geometries.has(id):
+				var ids: Array[String] = [id]
+				var p: Vector2 = view._map_to_screen(view._get_subdivision_bounds(ids).get_center())
+				draw_circle(p,13,Color("173e4e"))
+				draw_string(ThemeDB.fallback_font,p+Vector2(-5,5),str(totals[id]))
+	for battle in state.battles.values():
+		var p: Vector2 = view._map_to_screen(Forces.xy(battle.site))
+		draw_circle(p,24,Color("ff8053"),false,2)
+
+var road_tiles := {}
+
+func _draw_roads() -> void:
+	var a: Vector2 = view._screen_to_map(Vector2.ZERO)
+	var step: float = view.zoom*6.0
+	for x in range(floori(a.x/6),floori(a.x/6)+ceili(size.x/step)+1):
+		for y in range(floori(a.y/6)-ceili(size.y/step),floori(a.y/6)+1):
+			var key := Vector2i(wrapi(x,-30,30),y)
+			if not road_tiles.has(key):
+				var img := Image.create(120,120,false,Image.FORMAT_RGBA8)
+				var cell := (key+Vector2i(30,15))*120
+				var routes = manager.routes
+				var tile_id := str((key.y+15)*60+key.x+30)
+				routes.sample(cell)
+				var raw: PackedByteArray = routes.cache.get(tile_id,PackedByteArray())
+				if raw.is_empty():
+					continue
+				for i in 14400:
+					var bits := raw.decode_u16(i*2)
+					if bits & routes.ROAD:
+						img.set_pixel(i%120,119-i/120,Color("ffc96fbf"))
+					elif bits & routes.RIVER:
+						img.set_pixel(i%120,119-i/120,Color("52bdffaa"))
+				if road_tiles.size()>=48:
+					road_tiles.erase(road_tiles.keys()[0])
+				road_tiles[key] = ImageTexture.create_from_image(img)
+			draw_texture_rect(road_tiles[key],Rect2(view._map_to_screen(Vector2(x*6,y*6+6)),Vector2.ONE*step),false)

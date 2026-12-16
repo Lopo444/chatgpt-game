@@ -23,6 +23,8 @@ func _init() -> void:
 	file = FileAccess.open("res://assets/world/earth.bin", FileAccess.READ)
 	material.shader = preload("res://src/world/earth.gdshader")
 
+	material.set_shader_parameter("relief",preload("res://assets/world/blue_marble.jpg"))
+
 func refresh(world: WorldSimulation, state: GameState) -> void:
 	var image := Image.create(countries.size(), 2, false, Image.FORMAT_RGBA8)
 	image.fill(OCEAN)
@@ -79,6 +81,9 @@ func code_at(lon: float, lat: float) -> int:
 	return entry.data.decode_u16(2*((y%256+1)*258+x%256+1))
 
 func draw(view: Control, center: Vector2, scale: float) -> void:
+	material.set_shader_parameter("center",Vector2(center.x,-center.y))
+	material.set_shader_parameter("viewport",view.size)
+	material.set_shader_parameter("scale_px",scale)
 	var width := 1024
 	while width < MAX_WIDTH and width < scale * 300.0:
 		width *= 2

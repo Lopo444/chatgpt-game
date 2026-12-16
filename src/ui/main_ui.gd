@@ -9,6 +9,12 @@ var forces := preload("res://src/ui/forces_panel.gd").new()
 var resume_button := Button.new()
 var latest := 0
 var page := "Stock"
+var overlay := OptionButton.new()
+var resources := GridContainer.new()
+var context := PanelContainer.new()
+var province := ""
+var profile := Label.new()
+const LAYERS := {"Hybrid":"Satellite and borders","Political":"Sovereign borders","Terrain":"NASA Blue Marble   /   February 2004","Provinces":"Zoom to 18x for administrative boundaries","Control":"Zoom to 18x   /   Cyan controlled   /   Orange occupied","Roads":"Zoom to 64x   /   Gold roads   /   Blue rivers   /   Route grid","Economy":"Industries by reporting region","Supply":"Bars show available supply"}
 var preferences := ConfigFile.new()
 var main_menu_panel: PanelContainer
 var strategic_panel: PanelContainer
@@ -89,10 +95,12 @@ func _build_ui() -> void:
 
 	economic_panel = _create_centered_panel(
 		"Economic Management",
-		Vector2(920, 620)
+		Vector2(770, 552)
 	)
 	_build_economic_screen(economic_panel)
 	add_child(economic_panel)
+	economic_panel.set_anchors_preset(PRESET_TOP_LEFT)
+	economic_panel.position = Vector2(14,58)
 	add_child(forces)
 	forces.setup(game_manager,map_view.operations)
 	forces.closed.connect(_on_economic_back_pressed)
@@ -182,9 +190,10 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	layout.move_child(header, 0)
 	var title := layout.get_child(1) as Label
 	title.reparent(header)
-	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_font_size_override("font_size", 19)
+	title.text = "MERIDIAN"
 	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_theme_constant_override("separation", 24)
+	header.add_theme_constant_override("separation", 16)
 	date_label = Label.new()
 	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_child(date_label)
@@ -197,24 +206,20 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	map_mode_layout.alignment = BoxContainer.ALIGNMENT_CENTER
 	header.add_child(map_mode_layout)
 
-	var global_button: Button = _create_button("Earth")
-	global_button.toggle_mode = true
-	global_button.pressed.connect(_on_global_map_pressed)
-	map_mode_buttons[StrategicMapView.MapMode.GLOBAL] = global_button
-	map_mode_layout.add_child(global_button)
-
-	var regional_button: Button = _create_button("Regional markers")
-	regional_button.toggle_mode = true
-	regional_button.pressed.connect(_on_regional_map_pressed)
-	map_mode_buttons[StrategicMapView.MapMode.REGIONAL] = regional_button
-	map_mode_layout.add_child(regional_button)
-
-	var subdivision_button: Button = _create_button("Subdivision View")
-	subdivision_button.toggle_mode = true
-	subdivision_button.pressed.connect(_on_subdivision_map_pressed)
-	map_mode_buttons[StrategicMapView.MapMode.SUBDIVISION] = subdivision_button
-	map_mode_layout.add_child(subdivision_button)
-
+	for key in LAYERS:
+		overlay.add_item(key)
+	overlay.item_selected.connect(_layer_selected)
+	overlay.tooltip_text = "Earth layers   /   Tab to cycle"
+	map_mode_layout.add_child(overlay)
+	var nation := _create_button("Country")
+	nation.tooltip_text = "Country report   /   E economy   /   M forces   /   Space pause   /   Esc close"
+	nation.pressed.connect(func():
+		context.visible = not context.visible
+		_profile())
+	map_mode_layout.add_child(nation)
+	var reset := _create_button("World")
+	reset.pressed.connect(func(): map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL))
+	map_mode_layout.add_child(reset)
 	map_view = StrategicMapView.new()
 	map_view.custom_minimum_size = Vector2(760, 360)
 	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -232,6 +237,11 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	layout.add_child(territory_info_label)
 	map_view.operations = preload("res://src/ui/formation_layer.gd").new()
 	map_view.operations.setup(map_view,game_manager,territory_info_label)
+	map_view.add_child(context)
+	context.position = Vector2(14,14)
+	context.custom_minimum_size = Vector2(280,0)
+	context.add_child(profile)
+	context.hide()
 
 	var speed_layout: HBoxContainer = HBoxContainer.new()
 	speed_layout.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -301,6 +311,7 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 
 func _build_economic_screen(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
+	layout.add_theme_constant_override("separation",7)
 	var tabs := HBoxContainer.new()
 	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
 	layout.add_child(tabs)
@@ -314,11 +325,14 @@ func _build_economic_screen(panel: PanelContainer) -> void:
 	economy_summary_label = Label.new()
 	economy_summary_label.text = "No economic data"
 	economy_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	economy_summary_label.custom_minimum_size = Vector2(760, 180)
+	economy_summary_label.custom_minimum_size = Vector2(716, 54)
 	layout.add_child(economy_summary_label)
+	resources.columns = 8
+	resources.add_theme_constant_override("h_separation",12)
+	layout.add_child(resources)
 
 	var industry_scroll: ScrollContainer = ScrollContainer.new()
-	industry_scroll.custom_minimum_size = Vector2(760, 220)
+	industry_scroll.custom_minimum_size = Vector2(716, 300)
 	layout.add_child(industry_scroll)
 
 	economic_industry_layout = VBoxContainer.new()
@@ -448,7 +462,9 @@ func _show_panel(panel: PanelContainer) -> void:
 				stamp = info.saved_at
 		resume_button.disabled = latest==0
 		resume_button.text = "Continue   /   Slot %d" % latest if latest else "Continue   /   No saves"
-	strategic_panel.visible = panel == strategic_panel
+	strategic_panel.visible = panel in [strategic_panel,economic_panel,forces]
+	if panel!=strategic_panel:
+		context.hide()
 	economic_panel.visible = panel == economic_panel
 	settings_panel.visible = panel == settings_panel
 	slot_panel.visible = panel == slot_panel
@@ -540,6 +556,8 @@ func _update_map_mode_controls() -> void:
 
 func _configure_map() -> void:
 	territory_info_label.text = "Click land to inspect   |   Forces manages reserves   |   Right-click to move"
+	context.hide()
+	province = ""
 	map_view.configure(
 		game_manager.get_world_simulation(),
 		game_manager.get_game_state()
@@ -562,45 +580,35 @@ func _update_economy_summary() -> void:
 		economy_summary_label.text = "No economic data"
 		return
 
-	var goods_text: Array[String] = []
-	var markets_text: Array[String] = []
-	var rates_text: Array[String] = []
-	var shortage_text: Array[String] = []
-	var inventories: Dictionary = summary["inventories"]
-	var markets: Dictionary = summary["markets"]
-	var production_rates: Dictionary = summary["production_rates"]
-	var consumption_rates: Dictionary = summary["consumption_rates"]
-	var shortages: Dictionary = summary["shortages"]
-
-	for good_id in inventories.keys():
-		var good: Dictionary = game_manager.get_economic_good_definition(
-			String(good_id)
-		)
-		var good_name: String = good.get("name", String(good_id))
-		goods_text.append("%s: %d" % [good_name, inventories[good_id]])
-		var market: Dictionary = markets[good_id]
-		markets_text.append(
-			"%s: %d (%s)" % [
-				good_name,
-				market["current_price_milli"],
-				market["status"],
-			]
-		)
-		rates_text.append(
-			"%s: %d/%d" % [
-				good_name,
-				production_rates[good_id],
-				consumption_rates[good_id],
-			]
-		)
-		if shortages[good_id] > 0:
-			shortage_text.append("%s: %d" % [good_id, shortages[good_id]])
-
-	var depot: Dictionary = game_manager.game_state.depots[game_manager.game_state.selected_country_id]
+	var table := page in ["Stock","Markets","Production"]
+	resources.visible = table
+	economic_industry_layout.get_parent().visible = not table
+	var state := game_manager.game_state
+	var depot: Dictionary = state.depots[state.selected_country_id]
+	var e: Dictionary = state.economic_state[state.selected_country_id]
+	if table:
+		var rows := [["Resource","Stock","Output","Use","Net","Short","Limit","Price"]]
+		for id in e.inventories:
+			var net: int = summary.production_rates[id]-summary.consumption_rates[id]
+			rows.append([game_manager.get_economic_good_definition(id).name,e.inventories[id],summary.production_rates[id],summary.consumption_rates[id],net,summary.shortages[id],e.storage_limits[id],summary.markets[id].current_price_milli])
+		var index := 0
+		for row in rows:
+			for col in 8:
+				if resources.get_child_count()<=index:
+					var cell := Label.new()
+					cell.add_theme_font_size_override("font_size",14)
+					cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if col else HORIZONTAL_ALIGNMENT_LEFT
+					cell.size_flags_horizontal = SIZE_EXPAND_FILL
+					resources.add_child(cell)
+				var cell := resources.get_child(index) as Label
+				cell.text = str(row[col]) if index<8 or col==0 else "%.2f" % (float(row[col])/1000.0)
+				cell.modulate = Color("7eeacb") if index<8 or (page=="Markets" and col==7) or (page=="Stock" and col==1) or (page=="Production" and col in [2,3,4]) else Color.WHITE
+				if index>=8 and ((col==4 and row[col]<0) or (col==5 and row[col]>0)):
+					cell.modulate = Color("ff9479")
+				index += 1
+		economy_summary_label.text = "%s   /   %d industries   /   Hourly flows   /   Prices in currency units" % [page,summary.industries.size()]
+		return
 	var pages := {
-		"Stock":"Warehouse   /   milli-units\n"+ "     /     ".join(goods_text),
-		"Markets":"Domestic prices   /   milli-units\n"+"     /     ".join(markets_text),
-		"Production":"%d industries   /   Output vs use\n" % summary.industries.size()+"     /     ".join(rates_text)+"\nShortages   "+(", ".join(shortage_text) if shortage_text else "None"),
 		"Government":"Treasury   $%d\nMilitary spending to date   $%d\nConstruction and procurement draw from the same public funds." % [summary.treasury,depot.spent],
 		"Employment":"Population   %d\nEmployed   %d\nUnemployed   %d" % [summary.population,summary.employed_workforce,summary.unemployment],
 		"Defense":"Military spending   $%d     /     Orders   %d\nTrained reserves   %d\nUse Forces on Earth to place orders and organize replacements." % [depot.spent,depot.queue.size(),depot.stock.personnel]}
@@ -674,7 +682,8 @@ func _on_construct_industry_pressed(industry_type_id: String) -> void:
 
 
 func _on_global_map_pressed() -> void:
-	map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL)
+	if map_view.map_mode!=StrategicMapView.MapMode.GLOBAL:
+		map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL)
 	_update_map_mode_controls()
 
 
@@ -727,6 +736,8 @@ func _on_game_error(message: String) -> void:
 
 
 func _on_simulation_advanced() -> void:
+	if context.visible:
+		_profile()
 	_update_date_label()
 	_update_controlled_country_label()
 	if economic_panel.visible:
@@ -742,6 +753,8 @@ func _on_pause_changed(_paused: bool) -> void:
 
 
 func _on_country_selected(_country_id: String) -> void:
+	if forces.visible or economic_panel.visible:
+		_show_panel(strategic_panel)
 	_update_selected_country_label()
 	_update_controlled_country_label()
 
@@ -785,6 +798,11 @@ func _on_territory_selected(territory_id: String) -> void:
 
 
 func _inspect_earth(label: String, coordinates: Vector2) -> void:
+	province = label
+	if not economic_panel.visible and not forces.visible:
+		context.visible = game_manager.game_state.economic_state.has(map_view.location.get("adm0",""))
+		if context.visible:
+			_profile()
 	var status := "Inspection only" if map_view.selected_region_id.is_empty() else "Campaign country"
 	var area: String = map_view.location.get("territory_id","")
 	if game_manager.game_state.occupations.has(area):
@@ -811,3 +829,41 @@ func _on_region_selected(region_id: String) -> void:
 		country.get("name", "Unknown"),
 		region["terrain"],
 	]
+
+func _layer_selected(index: int) -> void:
+	var key: String = overlay.get_item_text(index)
+	map_view.set_overlay(key)
+	_update_status(LAYERS[key])
+
+func _profile() -> void:
+	var state := game_manager.game_state
+	var id := state.selected_country_id
+	var e: Dictionary = state.economic_state[id]
+	var people := 0
+	for g in state.formations.values():
+		if g.owner==id:
+			people += int(g.personnel)
+	var d: Dictionary = state.depots[id]
+	profile.text = "%s   /   NATIONAL REPORT\n\nTreasury     $%d\nPopulation     %d\nEmployed     %d\nIndustries     %d\n\nPersonnel     %d\nReserves     %d\nOrders     %d\n\nCountry to close" % [id.to_upper(),e.treasury,e.population,e.employed_workforce,e.industries.size(),people,d.stock.personnel,d.queue.size()]
+	if not province.is_empty() and map_view.location.get("adm0")==id:
+		var region: String = map_view.location.get("territory_id","")
+		var holder: String = state.occupations.get(region,state.territorial_control.get(region,{}).get("controller_country_id",id))
+		profile.text += "\n\n"+province+"\nControl   "+holder.to_upper()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not visible or not strategic_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
+		return
+	match event.keycode:
+		KEY_ESCAPE:
+			_show_panel(strategic_panel)
+			context.hide()
+		KEY_SPACE: _on_pause_pressed()
+		KEY_E: _on_economy_pressed()
+		KEY_M:
+			_show_panel(forces)
+			forces.open()
+		KEY_TAB:
+			overlay.select((overlay.selected+1)%overlay.item_count)
+			_layer_selected(overlay.selected)
+		_: return
+	get_viewport().set_input_as_handled()
