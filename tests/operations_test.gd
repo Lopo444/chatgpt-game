@@ -62,10 +62,10 @@ func run() -> void:
 	check(not group.target.is_empty(),"move")
 	manager.set_paused(true)
 	var time := manager.game_state.simulation_unix_time
-	manager._process(3600)
+	manager._process(60.0)
 	check(manager.game_state.simulation_unix_time==time,"pause")
 	manager.set_paused(false)
-	manager._process(3600)
+	manager._process(60.0)
 	var pos := GameState.Forces.position(group,time+3600)
 	check(pos.x>a.x and pos.x<b.x,"progress")
 	check(manager.save_game(1),"save")
@@ -93,7 +93,7 @@ func run() -> void:
 		print("Regional frame median/p95 us ",timings[39],"/",timings[75])
 	manager.set_paused(false)
 	for i in 4:
-		manager._process(3600)
+		manager._process(60.0)
 	check(group.target.is_empty() and GameState.Forces.position(group,manager.game_state.simulation_unix_time).distance_to(b)<0.001,"arrival")
 	var site := manager.formation_location(ID)
 	check(site.get("name")=="Ohio","current location")

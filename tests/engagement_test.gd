@@ -21,7 +21,7 @@ func run() -> void:
 	check(game.order_formation(ID,Vector2(-121.49,38.58)),"deploy")
 	check(game.order_formation(ID,Vector2(-121.1,38.6)),"order")
 	game.set_paused(false)
-	game._process(60)
+	game._process(1.0)
 	var start := Time.get_ticks_usec()
 	check(game.intercept(ID),"interception")
 	print("create us ",Time.get_ticks_usec()-start)
@@ -50,7 +50,7 @@ func run() -> void:
 	host.focus_battle(false)
 	var elapsed: float = field.time_elapsed
 	var time := game.game_state.simulation_unix_time
-	game._process(3600)
+	game._process(60.0)
 	for i in 10:
 		await physics_frame
 	check(field.time_elapsed>elapsed and game.game_state.simulation_unix_time>=time+3600,"background clocks")

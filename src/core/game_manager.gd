@@ -93,6 +93,8 @@ func load_game(slot: int) -> bool:
 	_close_field()
 	game_state = loaded_state
 	simulation_clock.reset()
+	simulation_clock.speed_multiplier = int(game_state.playback.speed)
+	simulation_clock.pending_minutes = game_state.playback.pending
 	game_active = true
 	_contact_keys.clear()
 	for key in game_state.active_battle_refs:
@@ -106,6 +108,7 @@ func save_game(slot: int) -> bool:
 		game_error.emit("A game must be active before it can be saved.")
 		return false
 
+	game_state.playback = {"speed":simulation_clock.speed_multiplier,"pending":simulation_clock.pending_minutes}
 	for key in battle_hosts.keys():
 		var field = battle_hosts[key].field
 		if field.ended:
@@ -304,11 +307,11 @@ func _process(delta: float) -> void:
 		return
 
 	var seconds_per_step: int = simulation_clock.get_fixed_step_seconds()
-	var elapsed_seconds: int = step_count * seconds_per_step
-	game_state.advance_simulation(elapsed_seconds)
-	_arrivals()
-	if not economy_simulation.advance(game_state, elapsed_seconds):
-		game_error.emit("Economic simulation update failed.")
+	for minute in step_count:
+		game_state.advance_simulation(seconds_per_step)
+		_arrivals()
+		if not economy_simulation.advance(game_state, seconds_per_step):
+			game_error.emit("Economic simulation update failed.")
 	var active := {}
 	for candidate in contacts():
 		var key := "|".join(candidate.participants)

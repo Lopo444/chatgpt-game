@@ -16,6 +16,7 @@ var countries: Dictionary[String, Dictionary] = {}
 var player_controlled_country_ids: Array[String] = []
 var economic_state: Dictionary[String, Dictionary] = {}
 const Forces = preload("res://src/military/formations.gd")
+var playback := {"speed":1,"pending":0.0}
 var formations := {}
 var military_formation_refs: Array[String]:
 	get:
@@ -351,6 +352,7 @@ func to_dictionary() -> Dictionary:
 		"countries": countries.duplicate(true),
 		"player_controlled_country_ids": player_controlled_country_ids.duplicate(),
 		"economic_state": economic_state.duplicate(true),
+		"playback": playback.duplicate(),
 		"formations": formations.duplicate(true),
 		"military_formation_refs": military_formation_refs.duplicate(),
 		"territorial_control": territorial_control.duplicate(true),
@@ -366,7 +368,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(
 	data: Dictionary,
-	format_version: int = 7,
+	format_version: int = 8,
 	economy_definitions: Dictionary = {}
 ) -> bool:
 	if not is_valid_state_dictionary(data, format_version):
@@ -427,6 +429,7 @@ func from_dictionary(
 	countries = parsed_countries
 	player_controlled_country_ids = parsed_player_country_ids
 	economic_state = parsed_economic_state
+	playback = data.playback.duplicate() if format_version>=8 else {"speed":1,"pending":0.0}
 	formations = data.formations.duplicate(true) if format_version >= 4 else Forces.reserves(countries)
 	territorial_control = parsed_territorial_control
 	if format_version == 4:
@@ -462,7 +465,7 @@ static func is_valid_state_dictionary(
 	]
 	if format_version >= 2:
 		required_keys.append("selected_country_id")
-	if format_version not in [1,2,3,4,5,6,7]:
+	if format_version not in [1,2,3,4,5,6,7,8]:
 		return false
 	for key in required_keys:
 		if not data.has(key):
@@ -496,6 +499,12 @@ static func is_valid_state_dictionary(
 			return false
 	if not _is_reference_array(data["military_formation_refs"], "formation_"):
 		return false
+	if format_version >= 8:
+		var timing = data.get("playback")
+		if not timing is Dictionary or not Forces.whole(timing.get("speed")) or int(timing.speed) not in SimulationClock.SPEED_MULTIPLIERS:
+			return false
+		if typeof(timing.get("pending")) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(timing.pending) or timing.pending<0 or timing.pending>1e9:
+			return false
 	if format_version >= 4 and not Forces.valid(data,format_version):
 		return false
 	if not _is_territorial_control_map(
@@ -505,7 +514,7 @@ static func is_valid_state_dictionary(
 		return false
 	if not _is_reference_array(data["active_battle_refs"], "battle_"):
 		return false
-	if format_version==7 and not preload("res://src/military/engagement.gd").valid_all(data):
+	if format_version>=7 and not preload("res://src/military/engagement.gd").valid_all(data):
 		return false
 	if format_version==6 and not preload("res://src/military/engagement.gd").valid(data):
 		return false

@@ -31,7 +31,7 @@ func run() -> void:
 	stage(A,Vector2(-121.49,38.58))
 	stage(B,Vector2(-81.7,41.45))
 	game.set_paused(false)
-	game._process(60)
+	game._process(1.0)
 	var memory := OS.get_static_memory_usage()
 	check(game.intercept(A),"first encounter")
 	var first: String = game.battle_host.key
@@ -69,7 +69,7 @@ func run() -> void:
 	game.enter_battle(first)
 	var before := game.game_state.simulation_unix_time
 	var economy := JSON.stringify(game.game_state.economic_state)
-	game._process(3600)
+	game._process(60.0)
 	check(game.game_state.simulation_unix_time==before+3600 and JSON.stringify(game.game_state.economic_state)!=economy,"economy progression")
 	one.focus_battle(false)
 	game.set_paused(true)
@@ -101,7 +101,7 @@ func run() -> void:
 	stage(A,Vector2(-121.49,38.58))
 	check(game.order_formation(B,Vector2(-121.55,38.58)),"deploy support")
 	game.set_paused(false)
-	game._process(60)
+	game._process(1.0)
 	check(game.intercept(A),"support scenario")
 	var key: String = game.battle_host.key
 	game.battle_host.focus_battle(false)
@@ -116,7 +116,7 @@ func run() -> void:
 	check(game.withdraw(key) and game.game_state.formations[B].target.is_empty(),"support recall")
 	check(game.load_game(1),"pending load")
 	game.set_paused(false)
-	game._process(3600)
+	game._process(60.0)
 	check(game.game_state.battles[key].participants.has(B),"wave arrived")
 	check(game.save_game(1) and game.load_game(1),"wave reload")
 	var field = game.battle_hosts[key].field

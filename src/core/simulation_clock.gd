@@ -2,12 +2,13 @@ class_name SimulationClock
 extends RefCounted
 
 const FIXED_STEP_SECONDS: int = 60
+const MINUTES_PER_SECOND := 1.0
 const MAX_STEPS_PER_UPDATE: int = 64
 const SPEED_MULTIPLIERS: Array[int] = [1, 2, 4, 8]
 
 var speed_multiplier: int = 1
 var paused: bool = true
-var accumulated_real_seconds: float = 0.0
+var pending_minutes: float = 0.0
 
 
 func set_paused(value: bool) -> void:
@@ -42,7 +43,7 @@ func get_fixed_step_seconds() -> int:
 
 
 func reset() -> void:
-	accumulated_real_seconds = 0.0
+	pending_minutes = 0.0
 	paused = true
 	speed_multiplier = 1
 
@@ -51,11 +52,11 @@ func advance(real_delta_seconds: float) -> int:
 	if paused or real_delta_seconds <= 0.0:
 		return 0
 
-	accumulated_real_seconds += real_delta_seconds * float(speed_multiplier)
-	var step_count: int = int(floor(accumulated_real_seconds / float(FIXED_STEP_SECONDS)))
+	pending_minutes += real_delta_seconds * MINUTES_PER_SECOND * float(speed_multiplier)
+	var step_count: int = int(floor(pending_minutes + 1e-9))
 	if step_count == 0:
 		return 0
 
 	var processed_steps: int = mini(step_count, MAX_STEPS_PER_UPDATE)
-	accumulated_real_seconds -= float(processed_steps * FIXED_STEP_SECONDS)
+	pending_minutes = maxf(0.0, pending_minutes - processed_steps)
 	return processed_steps

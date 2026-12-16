@@ -42,25 +42,37 @@ func _test_state(failures: Array[String]) -> void:
 
 func _test_clock(failures: Array[String]) -> void:
 	var clock: SimulationClock = SimulationClock.new()
+	for speed in SimulationClock.SPEED_MULTIPLIERS:
+		clock.reset()
+		clock.set_speed_multiplier(speed)
+		var minutes := 0
+		for frame in 600:
+			minutes += clock.advance(1.0/60.0)
+		print("Playback ",speed,"x / 10 s = ",minutes," minutes")
+		if minutes != speed*10:
+			failures.append("Playback drift")
+	if clock.advance(10.0)!=64 or clock.advance(0.01)!=16:
+		failures.append("Lost catch-up minutes")
+	clock.reset()
 	clock.set_paused(false)
 	clock.set_speed_multiplier(1)
-	if clock.advance(59.0) != 0:
+	if clock.advance(59.0 / 60.0) != 0:
 		failures.append("Clock advanced before a fixed step.")
-	if clock.advance(1.0) != 1:
+	if clock.advance(1.0 / 60.0) != 1:
 		failures.append("Clock did not produce one fixed step.")
 
 	clock.reset()
 	clock.set_speed_multiplier(2)
-	if clock.advance(30.0) != 1:
+	if clock.advance(30.0 / 60.0) != 1:
 		failures.append("2x clock did not apply its speed multiplier.")
 
 	clock.reset()
 	clock.set_speed_multiplier(8)
-	if clock.advance(60.0) != 8:
+	if clock.advance(1.0) != 8:
 		failures.append("8x clock did not produce eight fixed steps.")
 
 	clock.set_paused(true)
-	if clock.advance(60.0) != 0:
+	if clock.advance(1.0) != 0:
 		failures.append("Paused clock advanced.")
 
 	clock.set_paused(false)
@@ -221,25 +233,25 @@ func _test_game_manager(failures: Array[String]) -> void:
 
 	manager.set_speed_multiplier(1)
 	var initial_time: int = manager.get_simulation_unix_time()
-	manager._process(60.0)
+	manager._process(1.0)
 	if manager.get_simulation_unix_time() != initial_time + 60:
 		failures.append("Game manager did not advance strategic time.")
 
 	manager.set_paused(true)
 	var paused_time: int = manager.get_simulation_unix_time()
-	manager._process(60.0)
+	manager._process(1.0)
 	if manager.get_simulation_unix_time() != paused_time:
 		failures.append("Game manager did not respect pause.")
 
 	manager.set_speed_multiplier(1)
-	manager._process(60.0)
+	manager._process(1.0)
 	var active_time: int = manager.get_simulation_unix_time()
 	manager.return_to_main_menu()
 	if manager.is_game_active():
 		failures.append("Main-menu lifecycle did not deactivate the game.")
 	if not manager.is_paused():
 		failures.append("Main-menu lifecycle did not pause the clock.")
-	manager._process(60.0)
+	manager._process(1.0)
 	if manager.get_simulation_unix_time() != active_time:
 		failures.append("Simulation advanced after returning to the main menu.")
 
@@ -256,7 +268,7 @@ func _test_game_manager(failures: Array[String]) -> void:
 	manager.save_system.delete_save(1)
 	manager.start_new_game()
 	manager.set_speed_multiplier(1)
-	manager._process(60.0)
+	manager._process(1.0)
 	var saved_time: int = manager.get_simulation_unix_time()
 	if not manager.save_game(1):
 		failures.append("Game manager could not save lifecycle test state.")

@@ -44,7 +44,7 @@ func _init() -> void:
 	var t0 := state.simulation_unix_time
 	game.set_speed_multiplier(8)
 	game.set_paused(false)
-	game._process(75)
+	game._process(75 / 60.0)
 	var now := state.simulation_unix_time
 	check(now-t0==600 and Forces.position(a,now)!=Forces.position(b,now),"parallel speed")
 	var stock := Forces.resources(a,now)
@@ -79,8 +79,8 @@ func _init() -> void:
 	var events := []
 	game.contact_started.connect(func(event): events.append(event))
 	game.set_paused(false)
-	game._process(60)
-	game._process(60)
+	game._process(1.0)
+	game._process(1.0)
 	check(events.size()==expected,"duplicate contact")
 	var copies := {}
 	for i in 1000:

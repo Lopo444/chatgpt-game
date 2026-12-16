@@ -596,7 +596,7 @@ func _test_timing_and_speeds(failures: Array[String]) -> void:
 	var manager_one: GameManager = GameManager.new()
 	manager_one.start_new_game("usa")
 	manager_one.set_speed_multiplier(1)
-	manager_one._process(3600.0)
+	manager_one._process(60.0)
 	var economy_one: Dictionary = manager_one.get_game_state().economic_state.duplicate(
 		true
 	)
@@ -604,7 +604,7 @@ func _test_timing_and_speeds(failures: Array[String]) -> void:
 	var manager_eight: GameManager = GameManager.new()
 	manager_eight.start_new_game("usa")
 	manager_eight.set_speed_multiplier(8)
-	manager_eight._process(450.0)
+	manager_eight._process(450.0 / 60.0)
 	var economy_eight: Dictionary = manager_eight.get_game_state().economic_state.duplicate(
 		true
 	)
@@ -615,7 +615,7 @@ func _test_timing_and_speeds(failures: Array[String]) -> void:
 	var paused_snapshot: Dictionary = manager_one.get_game_state().economic_state.duplicate(
 		true
 	)
-	manager_one._process(3600.0)
+	manager_one._process(60.0)
 	if manager_one.get_game_state().economic_state != paused_snapshot:
 		failures.append("Paused game advanced economic state.")
 	manager_one.free()
