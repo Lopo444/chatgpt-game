@@ -1,7 +1,7 @@
 class_name SaveSystem
 extends RefCounted
 
-const CURRENT_FORMAT_VERSION: int = 3
+const CURRENT_FORMAT_VERSION: int = 4
 const MIN_SAVE_SLOT: int = 1
 const MAX_SAVE_SLOT: int = 3
 
@@ -153,6 +153,7 @@ static func is_valid_save_data(
 		format_version_int != 1
 		and format_version_int != 2
 		and format_version_int != 3
+		and format_version_int != 4
 	):
 		return false
 	if data.get("saved_at") is not String:
@@ -165,7 +166,7 @@ static func is_valid_save_data(
 		format_version_int
 	):
 		return false
-	if format_version_int == 3 and not economy_definitions.is_empty():
+	if format_version_int >= 3 and not economy_definitions.is_empty():
 		var economy_data: EconomyData = EconomyData.new()
 		economy_data.goods = economy_definitions["goods"]
 		economy_data.industry_types = economy_definitions["industry_types"]

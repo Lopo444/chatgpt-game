@@ -311,3 +311,26 @@ func _on_industry_constructed(
 
 func _on_economy_error(message: String) -> void:
 	game_error.emit(message)
+
+func order_formation(id: String, point: Vector2) -> bool:
+	if not game_active or not game_state.formations.has(id):
+		return false
+	var group: Dictionary = game_state.formations[id]
+	if group.owner != game_state.selected_country_id:
+		return false
+	var area := world_simulation.subdivision_at(point)
+	if area.is_empty() or area.adm0 != group.owner:
+		return false
+	var control: Dictionary = game_state.territorial_control.get(area.territory_id, {})
+	if control.get("controller_country_id", group.owner) != group.owner:
+		return false
+	return game_state.Forces.order(group, area, game_state.simulation_unix_time)
+
+# Query the current location, never the order destination. Transit across
+# unmapped water returns no land engagement site.
+func formation_location(id: String) -> Dictionary:
+	var group: Dictionary = game_state.formations.get(id,{})
+	if group.is_empty() or group.origin.is_empty():
+		return {}
+	var point := GameState.Forces.position(group, game_state.simulation_unix_time)
+	return world_simulation.subdivision_at(point)

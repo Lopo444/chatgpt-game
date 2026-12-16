@@ -15,7 +15,13 @@ var selected_country_id: String = ""
 var countries: Dictionary[String, Dictionary] = {}
 var player_controlled_country_ids: Array[String] = []
 var economic_state: Dictionary[String, Dictionary] = {}
-var military_formation_refs: Array[String] = []
+const Forces = preload("res://src/military/formations.gd")
+var formations := {}
+var military_formation_refs: Array[String]:
+	get:
+		var ids: Array[String] = []
+		ids.assign(formations.keys())
+		return ids
 var territorial_control: Dictionary[String, Dictionary] = {}
 var active_battle_refs: Array[String] = []
 var settings: Dictionary = {}
@@ -58,7 +64,6 @@ func initialize_new_game(
 		}
 
 	var new_player_controlled_country_ids: Array[String] = [selected_country]
-	var new_military_formation_refs: Array[String] = ["formation_usa_1"]
 	var new_territorial_control: Dictionary[String, Dictionary] = {}
 	for territory_id in territory_data.keys():
 		var territory: Dictionary = territory_data[territory_id]
@@ -86,7 +91,7 @@ func initialize_new_game(
 	countries = new_countries
 	player_controlled_country_ids = new_player_controlled_country_ids
 	economic_state = new_economic_state
-	military_formation_refs = new_military_formation_refs
+	formations = Forces.reserves(countries)
 	territorial_control = new_territorial_control
 	active_battle_refs = new_active_battle_refs
 	settings = new_settings
@@ -241,6 +246,7 @@ func advance_simulation(seconds: int) -> void:
 		push_error("Simulation time cannot advance by a negative value.")
 		return
 	simulation_unix_time += seconds
+	Forces.advance(formations, simulation_unix_time)
 
 
 func get_simulation_datetime() -> Dictionary:
@@ -325,6 +331,7 @@ func to_dictionary() -> Dictionary:
 		"countries": countries.duplicate(true),
 		"player_controlled_country_ids": player_controlled_country_ids.duplicate(),
 		"economic_state": economic_state.duplicate(true),
+		"formations": formations.duplicate(true),
 		"military_formation_refs": military_formation_refs.duplicate(),
 		"territorial_control": territorial_control.duplicate(true),
 		"active_battle_refs": active_battle_refs.duplicate(),
@@ -334,7 +341,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(
 	data: Dictionary,
-	format_version: int = 3,
+	format_version: int = 4,
 	economy_definitions: Dictionary = {}
 ) -> bool:
 	if not is_valid_state_dictionary(data, format_version):
@@ -348,9 +355,6 @@ func from_dictionary(
 	)
 	var parsed_economic_state: Dictionary = _parse_dictionary(
 		data["economic_state"]
-	)
-	var parsed_military_refs: Array[String] = _parse_string_array(
-		data["military_formation_refs"]
 	)
 	var parsed_territorial_control: Dictionary[String, Dictionary] = (
 		_parse_dictionary(data["territorial_control"])
@@ -398,7 +402,7 @@ func from_dictionary(
 	countries = parsed_countries
 	player_controlled_country_ids = parsed_player_country_ids
 	economic_state = parsed_economic_state
-	military_formation_refs = parsed_military_refs
+	formations = data.formations.duplicate(true) if format_version >= 4 else Forces.reserves(countries)
 	territorial_control = parsed_territorial_control
 	active_battle_refs = parsed_active_battle_refs
 	settings = parsed_settings
@@ -423,7 +427,7 @@ static func is_valid_state_dictionary(
 	]
 	if format_version >= 2:
 		required_keys.append("selected_country_id")
-	if format_version != 1 and format_version != 2 and format_version != 3:
+	if format_version not in [1,2,3,4]:
 		return false
 	for key in required_keys:
 		if not data.has(key):
@@ -440,7 +444,7 @@ static func is_valid_state_dictionary(
 		return false
 	if format_version == 1 and data["player_controlled_country_ids"].is_empty():
 		return false
-	if format_version == 3:
+	if format_version >= 3:
 		if not _is_economic_state_map_v3(
 			data["economic_state"],
 			data["countries"]
@@ -456,6 +460,8 @@ static func is_valid_state_dictionary(
 		):
 			return false
 	if not _is_reference_array(data["military_formation_refs"], "formation_"):
+		return false
+	if format_version >= 4 and not Forces.valid(data):
 		return false
 	if not _is_territorial_control_map(
 		data["territorial_control"],

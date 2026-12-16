@@ -1,0 +1,4 @@
+{
+  "line": {"name":"Line Group", "personnel":600, "equipment":{"rifle_squad":60}, "speed_kmh":24},
+  "mobile": {"name":"Mobile Group", "personnel":320, "equipment":{"rifle_squad":24,"main_battle_tank":8}, "speed_kmh":40}
+}
