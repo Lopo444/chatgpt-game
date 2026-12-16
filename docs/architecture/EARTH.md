@@ -1,6 +1,18 @@
 # Campaign Earth
 
-The main scene uses StrategicMapView in Earth mode on new games and loads. Drag to pan, scroll to zoom at the pointer, click to inspect. Selecting a configured country calls the existing select_country command, which changes the controlled economy. Other features only change presentation. Regional markers and the six-subdivision view remain available. The separate globe scene is a visual experiment.
+The main scene uses StrategicMapView in Earth mode on new games and loads. Drag to pan, scroll to zoom at the pointer, click to inspect. Selecting a configured country calls the existing select_country command, which changes the controlled economy. Other features only change presentation. The player-facing selector now changes overlays on this projection. Older map-mode methods remain for compatibility. The separate globe scene is a visual experiment.
+
+## Phase 2H imagery
+
+NASA Earth Observatory Blue Marble Next Generation, February 2004 with topography. Credit NASA. Local source world.topo.200402.3x21600x10800_geo.tif, geographic extent -180..180 and -90..90. NASA imagery use guidelines apply. Retain attribution, avoid endorsement and verify source-specific rights before distribution. No NASA marks are included. The supplied Natural Earth physical directory was inspected. No new DEM or duplicate physical dataset was imported.
+
+Build with GDAL 3.13.3 from the checkout, supplying the local TIFF as input.
+
+```powershell
+gdal_translate -of JPEG -outsize 5400 2700 -r average -co QUALITY=90 --config GDAL_PAM_ENABLED NO $source assets/world/blue_marble.jpg
+```
+
+The 1.84 MB JPEG is a global color layer. The full TIFF is never loaded at runtime. Shader coordinates use the Earth camera and control size. High zoom exposes limited photographic detail. Political picking still uses the higher-resolution ID atlas. The road overlay reuses 120-cell route tiles in a separate 48-texture cache. These are simulation cells, not surveyed road centerlines. Economic labels use reporting-region bounds, not plant coordinates.
 
 ## Reproducible data build
 

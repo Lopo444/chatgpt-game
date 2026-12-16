@@ -1,5 +1,8 @@
 # Current State
 
+## Phase 2H
+Earth overlays, docked management, terrain picking, tactical HUD, scenario purchases, campaign support and occupancy are integrated. Format 8 remains active. Start at DEVELOPMENT_STATUS.md. Use src/ui/field_hud.gd and tests/field_play_test.gd for tactical controls. Phase notes below are historical.
+
 ## Phase 2G
 Start with [development status](../../DEVELOPMENT_STATUS.md) and [asset handoff](ASSET_HANDOFF.md). Format 8 supersedes older notes. Earth uses src/world/strategic_map_view.gd. Dynamic reserves, prepaid production, replacement delivery and military spending use GameState.depots. Use GameManager.save_game to capture running fields and playback. Earlier phase entries below are historical.
 

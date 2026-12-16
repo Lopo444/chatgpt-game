@@ -1,6 +1,14 @@
-# Phase 2G | Campaign prototype
+# Phase 2H | Campaign prototype
 
 Run `res://scenes/main.tscn` with Godot 4.4.1. Choose USA, United Kingdom or France. New games and loads open paused. Play resumes the selected speed. Each second at 1x, 2x, 4x or 8x advances that many strategic minutes. Tactical physics remains independent of that multiplier.
+
+## Earth and field controls
+
+The layer selector keeps the same latitude, longitude, zoom and selection. Hybrid combines NASA Blue Marble and Natural Earth. Political emphasizes sovereignty. Terrain suppresses border lines. Provinces and Control show boundaries above 18 pixels per degree. Roads shows route-grid roads and rivers above 64 pixels per degree. Economy counts plants by reporting region and Supply displays formation stock bars. World resets the camera. Country toggles the national report.
+
+Press E for the economy, M for forces, Space for pause and Escape to close the active drawer. The economic table converts stored thousandths to units and displays hourly net changes and shortages. Click a configured country to change the controlled economy. Other countries are inspection only.
+
+Standalone tactical play starts paused. Queue a soldier, squad or vehicle order in the right panel and press Space. Costs and delays are in data/tactical/purchases.json. In campaigns, use the support selector to dispatch an eligible deployed group through GameManager. Use B with selected infantry and right-click a marked building to request entry. X exits. Use the minimap to pan, drag to select, right-click to order, G to toggle attack move and H for stance.
 
 ## Play a campaign
 
@@ -19,9 +27,9 @@ The clock processes at most 64 minutes per update and carries remaining debt. Ea
 
 ## Local verification
 
-Run `pwsh -NoProfile -File tools/run_foundation_checks.ps1 -GodotPath <local-console-executable>`. The runner checks project resources, assets, paths, complexity, both scenes and 13 test suites. Use Godot with `--headless --path . --script res://tests/playback_benchmark.gd` for the optional wall clock probe. To inspect graphics use `--path . --script res://tests/interface_test.gd` and repeat with `-- large`. Images go under ignored `tools/reports/`.
+Run `pwsh -NoProfile -File tools/run_foundation_checks.ps1 -GodotPath <local-console-executable>`. The runner checks project resources, assets, paths, complexity, both scenes and 14 test suites. Use Godot with `--headless --path . --script res://tests/playback_benchmark.gd` for the optional wall clock probe. To inspect graphics use `--path . --script res://tests/interface_test.gd` and repeat with `-- large`. Images go under ignored `tools/reports/`.
 
-Representative Windows measurements from this phase, Godot 4.4.1, single runs, no performance thresholds
+Phase 2G baseline measurements, Godot 4.4.1, single runs, no performance thresholds
 
 | Scenario | Measurement |
 | --- | --- |
@@ -36,6 +44,22 @@ Representative Windows measurements from this phase, Godot 4.4.1, single runs, n
 
 Rendered and inspected six views at 1920x1080 and 2560x1440 on RTX 3070 using OpenGL compatibility. Other aspect ratios and operating systems remain unverified.
 
-## Next
+## Phase 2H verification
 
-Validate balance over extended campaigns and add connected supply routes before expanding the roster. Review the provisional campaign timer and background physics costs. Building occupancy currently exposes reservations and destruction state. Interior movement, window interaction and player garrison commands remain future work. See [asset handoff](docs/codex/ASSET_HANDOFF.md) and [known issues](docs/codex/KNOWN_ISSUES.md).
+Local RTX 3070, Godot 4.4.1 compatibility renderer, NVIDIA 616.56. Representative samples from the development machine. These measure engine frame intervals with vsync disabled, not guaranteed frame rates.
+
+| Probe | Result |
+| --- | --- |
+| Earth pan and zoom, 100 frames at default window | Median 0.67 ms, p95 6.62 ms, 85.1 MB texture memory reported |
+| Paused tactical scene and HUD at 1080p | Median 1.02 ms, p95 2.18 ms |
+| Paused tactical scene and HUD at 1440p | Median 1.30 ms, p95 2.90 ms |
+| Select all and update HUD 100 times, large field | 13.8 ms headless |
+| Nearby building order | 108 microseconds, 19 physics frames to enter |
+| Two campaign fields, headless | About 17.3 MB static memory delta, 90 background physics frames in 1.36 seconds including engine pacing |
+| Two live fields at 1440p | 20 focus switches in 1.42 ms, save 14 ms, restore 189 ms |
+
+Run the graphical interface_test, field_render and concurrent_test scripts with the same window arguments above. Allow concurrent_test to run to completion. field_render supports an optional diagnose argument to compare shadow and lighting settings. tests/field_play_test.gd checks delayed purchases, selection, terrain picking, large-map orders, building approach, exit and collapse, and play beyond 180 seconds. Concurrent coverage includes seated campaign save and reload.
+
+## Remaining work
+
+Test longer campaigns and higher concurrency before setting a supported battle count. Each hidden field still runs isolated physics. The current timing probe crosses 180 seconds by setting elapsed time directly. No hours-long soak or RTX 4070 validation was performed. Occupants use discrete positions with abstract exposure. Building interiors, detailed firing arcs, individual possession, full equipment categories and independent campaign purchases remain future work. See [asset handoff](docs/codex/ASSET_HANDOFF.md) and [known issues](docs/codex/KNOWN_ISSUES.md).
