@@ -37,7 +37,11 @@ func cycle() -> void:
 		clear_selection()
 		info.text = "Formation selection cleared"
 		return
-	selected = roster[next]
+	select_group(roster[next])
+
+func select_group(id: String) -> void:
+	var state := manager.game_state
+	selected = id
 	var group: Dictionary = state.formations[selected]
 	deploying = group.origin.is_empty()
 	if not deploying:
@@ -96,7 +100,7 @@ func update_status() -> void:
 	var equipment := PackedStringArray()
 	for item in g.equipment:
 		equipment.append("%d %s" % [g.equipment[item],item.replace("_"," ")])
-	info.text = "%s | %d personnel | %s | %s" % [Forces.templates[g.kind].name,g.personnel,", ".join(equipment),status]
+	info.text = "%s | %d personnel | %s | %s" % [Forces.templates[g.kind].name+" "+selected.get_slice("_",3),g.personnel,", ".join(equipment),status]
 
 func _draw() -> void:
 	if view.map_mode != 0 or not manager.game_active:

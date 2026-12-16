@@ -5,6 +5,11 @@ const SPEED_MULTIPLIERS: Array[int] = [1, 2, 4, 8]
 
 @onready var game_manager: GameManager = get_node("../GameManager") as GameManager
 
+var forces := preload("res://src/ui/forces_panel.gd").new()
+var resume_button := Button.new()
+var latest := 0
+var page := "Stock"
+var preferences := ConfigFile.new()
 var main_menu_panel: PanelContainer
 var strategic_panel: PanelContainer
 var economic_panel: PanelContainer
@@ -30,6 +35,7 @@ var slot_action: String = "load"
 
 
 func _ready() -> void:
+	preferences.load("user://display.cfg")
 	_build_ui()
 	_connect_signals()
 	game_manager.battle_view_changed.connect(func(active): visible = not active)
@@ -46,15 +52,28 @@ func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var background: ColorRect = ColorRect.new()
-	background.color = Color(0.06, 0.08, 0.11)
+	theme = Theme.new()
+	for key in ["normal","hover","pressed","hover_pressed","disabled","panel"]:
+		var style := StyleBoxFlat.new()
+		style.set_content_margin_all(9 if key=="panel" else 7)
+		style.set_corner_radius_all(4)
+		style.bg_color = Color({"panel":"0b1b29f7","normal":"20374b","hover":"305674","pressed":"086e71","hover_pressed":"087c7c","disabled":"162430"}[key])
+		style.border_color = Color("59d8c4") if "pressed" in key else Color("34516a")
+		style.border_width_bottom = 2
+		theme.set_stylebox(key,"PanelContainer" if key=="panel" else "Button",style)
+	theme.set_color("font_color","Label",Color("d8e7ef"))
+	var background := TextureRect.new()
+	background.texture = load("res://assets/world/political_earth.png")
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	background.modulate = Color(0.24,0.38,0.48)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(background)
 
 	main_menu_panel = _create_centered_panel(
-		"ChatGPT Game",
-		Vector2(520, 620)
+		"MERIDIAN   /   WORLD STRATEGY",
+		Vector2(540, 620)
 	)
 	_build_main_menu(main_menu_panel)
 	add_child(main_menu_panel)
@@ -74,6 +93,9 @@ func _build_ui() -> void:
 	)
 	_build_economic_screen(economic_panel)
 	add_child(economic_panel)
+	add_child(forces)
+	forces.setup(game_manager,map_view.operations)
+	forces.closed.connect(_on_economic_back_pressed)
 
 	settings_panel = _create_centered_panel("Settings")
 	_build_settings(settings_panel)
@@ -86,6 +108,7 @@ func _build_ui() -> void:
 	status_label = Label.new()
 	status_label.text = ""
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.clip_text = true
 	status_label.position = Vector2(0, 680)
 	status_label.size = Vector2(1280, 24)
 	add_child(status_label)
@@ -115,10 +138,10 @@ func _build_main_menu(panel: PanelContainer) -> void:
 		var country_id: String = country["id"]
 		var country_button: Button = _create_button(country["name"])
 		var country_color: Color = Color(country["color"])
-		country_button.add_theme_color_override("font_color", country_color)
+		country_button.add_theme_color_override("font_color", country_color.lightened(0.65))
 		country_button.add_theme_color_override(
 			"font_hover_color",
-			country_color.lightened(0.2)
+			country_color.lightened(0.85)
 		)
 		country_button.pressed.connect(_on_country_button_pressed.bind(country_id))
 		country_buttons[country_id] = country_button
@@ -127,6 +150,10 @@ func _build_main_menu(panel: PanelContainer) -> void:
 	var new_game_button: Button = _create_button("New Game")
 	new_game_button.pressed.connect(_on_new_game_pressed)
 	layout.add_child(new_game_button)
+	resume_button.custom_minimum_size = Vector2(240,44)
+	resume_button.size_flags_horizontal = SIZE_SHRINK_CENTER
+	resume_button.pressed.connect(func(): game_manager.load_game(latest))
+	layout.add_child(resume_button)
 
 	var load_game_button: Button = _create_button("Load Game")
 	load_game_button.pressed.connect(_on_load_game_pressed)
@@ -193,6 +220,7 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	layout.add_child(map_view)
 
 	territory_info_label = Label.new()
+	territory_info_label.clip_text = true
 	territory_info_label.text = "Drag to pan   |   Scroll to zoom   |   Click to inspect or select a campaign country"
 	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	layout.add_child(territory_info_label)
@@ -210,6 +238,7 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	for multiplier in SPEED_MULTIPLIERS:
 		var speed_button: Button = _create_button("%dx" % multiplier)
 		speed_button.toggle_mode = true
+		speed_button.tooltip_text = "%d strategic minutes per second" % multiplier
 		speed_button.pressed.connect(_on_speed_pressed.bind(multiplier))
 		speed_buttons[multiplier] = speed_button
 		speed_layout.add_child(speed_button)
@@ -229,7 +258,13 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	var economy_button: Button = _create_button("Economy")
 	economy_button.pressed.connect(_on_economy_pressed)
 	action_layout.add_child(economy_button)
-	var roster := _create_button("Formations")
+	var manage := _create_button("Forces")
+	manage.pressed.connect(func():
+		_on_global_map_pressed()
+		_show_panel(forces)
+		forces.open())
+	action_layout.add_child(manage)
+	var roster := _create_button("Cycle")
 	roster.tooltip_text = "Cycle line group, mobile group, then clear. Click home land to deploy. Right-click to move. Shift-right-click to halt."
 	roster.pressed.connect(func():
 		if map_view.map_mode != StrategicMapView.MapMode.GLOBAL:
@@ -255,11 +290,21 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	for row in [map_mode_layout, speed_layout, action_layout]:
 		for control in row.get_children():
 			if control is Button:
-				control.custom_minimum_size = Vector2(95, 36)
+				control.custom_minimum_size = Vector2(84 if control not in speed_buttons.values() else 54, 36)
 
 
 func _build_economic_screen(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
+	var tabs := HBoxContainer.new()
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_child(tabs)
+	for category in ["Stock","Production","Markets","Government","Employment","Defense"]:
+		var tab := Button.new()
+		tab.text = category
+		tab.pressed.connect(func():
+			page = category
+			_update_economy_summary())
+		tabs.add_child(tab)
 	economy_summary_label = Label.new()
 	economy_summary_label.text = "No economic data"
 	economy_summary_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -267,11 +312,12 @@ func _build_economic_screen(panel: PanelContainer) -> void:
 	layout.add_child(economy_summary_label)
 
 	var industry_scroll: ScrollContainer = ScrollContainer.new()
-	industry_scroll.custom_minimum_size = Vector2(760, 280)
+	industry_scroll.custom_minimum_size = Vector2(760, 220)
 	layout.add_child(industry_scroll)
 
 	economic_industry_layout = VBoxContainer.new()
 	economic_industry_layout.add_theme_constant_override("separation", 8)
+	economic_industry_layout.size_flags_horizontal = SIZE_EXPAND_FILL
 	industry_scroll.add_child(economic_industry_layout)
 
 	for industry_type in game_manager.get_available_industry_types():
@@ -292,10 +338,31 @@ func _build_economic_screen(panel: PanelContainer) -> void:
 
 func _build_settings(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
-	var no_settings_label: Label = Label.new()
-	no_settings_label.text = "No settings available"
-	no_settings_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(no_settings_label)
+	var fullscreen := CheckButton.new()
+	fullscreen.text = "Fullscreen"
+	fullscreen.button_pressed = preferences.get_value("display","fullscreen",false)
+	layout.add_child(fullscreen)
+	var mute := CheckButton.new()
+	mute.text = "Mute audio"
+	mute.button_pressed = preferences.get_value("display","mute",false)
+	layout.add_child(mute)
+	var pace := OptionButton.new()
+	for speed in SPEED_MULTIPLIERS:
+		pace.add_item("New campaign speed   /   %dx" % speed,speed)
+	pace.select(clampi(int(preferences.get_value("display","speed",0)),0,3))
+	layout.add_child(pace)
+	var apply := func():
+		get_window().mode = Window.MODE_FULLSCREEN if fullscreen.button_pressed else Window.MODE_WINDOWED
+		AudioServer.set_bus_mute(0,mute.button_pressed)
+	apply.call()
+	for control in [fullscreen,mute,pace]:
+		var changed: Signal = control.item_selected if control==pace else control.toggled
+		changed.connect(func(_value):
+			preferences.set_value("display","fullscreen",fullscreen.button_pressed)
+			preferences.set_value("display","mute",mute.button_pressed)
+			preferences.set_value("display","speed",pace.selected)
+			preferences.save("user://display.cfg")
+			apply.call())
 
 	var back_button: Button = _create_button("Back")
 	back_button.pressed.connect(_on_settings_back_pressed)
@@ -347,6 +414,7 @@ func _create_centered_panel(
 
 	var title_label: Label = Label.new()
 	title_label.text = title
+	title_label.add_theme_color_override("font_color",Color("79e1ce"))
 	title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title_label.add_theme_font_size_override("font_size", 28)
 	layout.add_child(title_label)
@@ -362,7 +430,18 @@ func _create_button(text: String) -> Button:
 
 
 func _show_panel(panel: PanelContainer) -> void:
+	forces.visible = panel==forces
 	main_menu_panel.visible = panel == main_menu_panel
+	if main_menu_panel.visible:
+		latest = 0
+		var stamp := ""
+		for slot in range(1,4):
+			var info := game_manager.get_save_slot_info(slot)
+			if info.valid and info.saved_at>=stamp:
+				latest = slot
+				stamp = info.saved_at
+		resume_button.disabled = latest==0
+		resume_button.text = "Continue   /   Slot %d" % latest if latest else "Continue   /   No saves"
 	strategic_panel.visible = panel == strategic_panel
 	economic_panel.visible = panel == economic_panel
 	settings_panel.visible = panel == settings_panel
@@ -377,11 +456,11 @@ func _open_slot_panel(action: String) -> void:
 		var slot_button: Button = slot_buttons[slot]
 		var slot_text: String = "Slot %d" % slot
 		if slot_info["exists"]:
-			slot_text += " - " + ("Valid" if slot_info["valid"] else "Invalid")
+			slot_text += " - " + (slot_info.saved_at.replace("T","  ") if slot_info["valid"] else "Invalid")
 		else:
 			slot_text += " - Empty"
 		slot_button.text = slot_text
-		slot_button.disabled = action == "load" and not slot_info["exists"]
+		slot_button.disabled = action == "load" and not slot_info["valid"]
 	slot_status_label.text = ""
 	_show_panel(slot_panel)
 
@@ -444,7 +523,7 @@ func _update_controlled_country_label() -> void:
 	if country.is_empty():
 		controlled_country_label.text = "Controlled country: None"
 	else:
-		controlled_country_label.text = "Controlled country: " + country["name"]
+		controlled_country_label.text = country["name"] + "   /   $%d" % game_manager.game_state.economic_state.get(country.id,{}).get("treasury",0)
 
 
 func _update_map_mode_controls() -> void:
@@ -454,7 +533,7 @@ func _update_map_mode_controls() -> void:
 
 
 func _configure_map() -> void:
-	territory_info_label.text = "Click land to inspect   |   Formations cycles your reserves   |   Right-click to move"
+	territory_info_label.text = "Click land to inspect   |   Forces manages reserves   |   Right-click to move"
 	map_view.configure(
 		game_manager.get_world_simulation(),
 		game_manager.get_game_state()
@@ -511,32 +590,21 @@ func _update_economy_summary() -> void:
 		if shortages[good_id] > 0:
 			shortage_text.append("%s: %d" % [good_id, shortages[good_id]])
 
-	var industry_count: int = summary["industries"].size()
-	economy_summary_label.text = (
-		"Treasury: %d\n"
-		+ "Population: %d | Workforce: %d employed / %d unemployed\n"
-		+ "Industries: %d\n"
-		+ "Inventories: %s\n"
-		+ "Market prices: %s\n"
-		+ "Production/consumption: %s\n"
-		+ "Shortages: %s"
-	) % [
-		summary["treasury"],
-		summary["population"],
-		summary["employed_workforce"],
-		summary["unemployment"],
-		industry_count,
-		", ".join(goods_text),
-		", ".join(markets_text),
-		", ".join(rates_text),
-		", ".join(shortage_text) if not shortage_text.is_empty() else "None",
-	]
+	var depot: Dictionary = game_manager.game_state.depots[game_manager.game_state.selected_country_id]
+	var pages := {
+		"Stock":"Warehouse   /   milli-units\n"+ "     /     ".join(goods_text),
+		"Markets":"Domestic prices   /   milli-units\n"+"     /     ".join(markets_text),
+		"Production":"%d industries   /   Output vs use\n" % summary.industries.size()+"     /     ".join(rates_text)+"\nShortages   "+(", ".join(shortage_text) if shortage_text else "None"),
+		"Government":"Treasury   $%d\nMilitary spending to date   $%d\nConstruction and procurement draw from the same public funds." % [summary.treasury,depot.spent],
+		"Employment":"Population   %d\nEmployed   %d\nUnemployed   %d" % [summary.population,summary.employed_workforce,summary.unemployment],
+		"Defense":"Military spending   $%d     /     Orders   %d\nTrained reserves   %d\nUse Forces on Earth to place orders and organize replacements." % [depot.spent,depot.queue.size(),depot.stock.personnel]}
+	economy_summary_label.text = pages[page]
 
 
 func _update_speed_controls() -> void:
 	var active_speed: int = game_manager.get_speed_multiplier()
 	for multiplier in speed_buttons.keys():
-		speed_buttons[multiplier].button_pressed = multiplier == active_speed
+		speed_buttons[multiplier].button_pressed = multiplier == active_speed and not game_manager.is_paused()
 	pause_button.text = "Resume" if game_manager.is_paused() else "Pause"
 
 
@@ -623,6 +691,8 @@ func _on_slot_back_pressed() -> void:
 
 
 func _on_game_started() -> void:
+	var index := clampi(int(preferences.get_value("display","speed",0)),0,3)
+	game_manager.simulation_clock.speed_multiplier = SPEED_MULTIPLIERS[index]
 	_show_panel(strategic_panel)
 	_update_date_label()
 	_update_controlled_country_label()
@@ -653,6 +723,9 @@ func _on_game_error(message: String) -> void:
 
 func _on_simulation_advanced() -> void:
 	_update_date_label()
+	_update_controlled_country_label()
+	if economic_panel.visible:
+		_update_economy_summary()
 
 
 func _on_speed_changed(_multiplier: int) -> void:

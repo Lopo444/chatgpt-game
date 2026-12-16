@@ -1,0 +1,176 @@
+extends PanelContainer
+const M = GameState.Mobilization
+var game: GameManager
+var layer: Control
+var roster := ItemList.new()
+var peer := OptionButton.new()
+var totals := Label.new()
+var details := Label.new()
+var notice := Label.new()
+var orders := Label.new()
+func display(id: String) -> String:
+	return id.get_slice("_",1).to_upper()+"  /  "+id.get_slice("_",2).capitalize()+" "+id.get_slice("_",3)
+
+var selected := ""
+var confirm := ""
+signal closed
+
+func row(parent: Control) -> HBoxContainer:
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation",8)
+	parent.add_child(box)
+	return box
+
+func button(parent: Control, title: String, callback: Callable, hint := "") -> Button:
+	var control := Button.new()
+	control.text = title
+	control.tooltip_text = hint
+	control.custom_minimum_size.y = 38
+	control.pressed.connect(callback)
+	parent.add_child(control)
+	return control
+
+func setup(manager: GameManager, operations: Control) -> void:
+	game = manager
+	layer = operations
+	custom_minimum_size = Vector2(1050,630)
+	set_anchors_preset(PRESET_CENTER)
+	position = (get_parent().size-custom_minimum_size)/2
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation",12)
+	add_child(layout)
+	var head := row(layout)
+	var title := Label.new()
+	title.text = "FORCES   /   National reserves"
+	title.add_theme_font_size_override("font_size",24)
+	title.size_flags_horizontal = SIZE_EXPAND_FILL
+	head.add_child(title)
+	button(head,"Return to Earth",func(): closed.emit())
+	layout.add_child(totals)
+	var programs := row(layout)
+	for item in M.definitions.programs:
+		var spec: Dictionary = M.definitions.programs[item]
+		button(programs,"%s +%d   /   $%d" % [spec.label,spec.batch,spec.cost],fund.bind(item),
+			"Base %d min   |   Inputs (milli-units) %s" % [spec.minutes,str(spec.inputs)])
+	layout.add_child(orders)
+	layout.add_child(HSeparator.new())
+	var columns := row(layout)
+	columns.size_flags_vertical = SIZE_EXPAND_FILL
+	roster.custom_minimum_size.x = 330
+	columns.add_child(roster)
+	roster.item_selected.connect(func(i):
+		selected = roster.get_item_metadata(i)
+		confirm = ""
+		rebuild())
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation",12)
+	columns.add_child(right)
+	var creation := row(right)
+	for kind in GameState.Forces.templates:
+		var spec: Dictionary = GameState.Forces.templates[kind]
+		button(creation,"Raise "+spec.name,raise_group.bind(kind),"%d trained, %s, $100 and 10 fuel" % [spec.personnel,str(spec.equipment)])
+	right.add_child(details)
+	var actions := row(right)
+	button(actions,"Select on Earth",focus_group)
+	button(actions,"Toggle replacements",change.bind("priority"),"Hourly delivery to idle home groups. Uses reserves, funds and fuel.")
+	button(actions,"Split",change.bind("split"))
+	button(actions,"Disband",change.bind("disband"))
+	var merge := row(right)
+	peer.custom_minimum_size.x = 260
+	merge.add_child(peer)
+	button(merge,"Merge reserves",change.bind("merge"))
+	var hint := Label.new()
+	hint.text = "Split, merge and disband in reserve only. Merge up to template strength."
+	right.add_child(hint)
+	notice.add_theme_color_override("font_color",Color("ffc982"))
+	layout.add_child(notice)
+	game.simulation_advanced.connect(func():
+		if visible:
+			refresh())
+
+func open() -> void:
+	selected = layer.selected
+	notice.text = "Select a group to inspect it. Deploy reserves by clicking home territory on Earth."
+	confirm = ""
+	rebuild()
+
+func rebuild() -> void:
+	var s := game.game_state
+	roster.clear()
+	peer.clear()
+	for id in s.formations:
+		var g: Dictionary = s.formations[id]
+		if g.owner!=s.selected_country_id:
+			continue
+		var i := roster.add_item(display(id))
+		roster.set_item_metadata(i,id)
+		if id==selected:
+			roster.select(i)
+		elif g.origin.is_empty() and s.formations.get(selected,{}).get("kind")==g.kind:
+			peer.add_item(display(id))
+			peer.set_item_metadata(peer.item_count-1,id)
+	refresh()
+
+func refresh() -> void:
+	var s := game.game_state
+	var d: Dictionary = s.depots[s.selected_country_id]
+	var e: Dictionary = s.economic_state[s.selected_country_id]
+	var b: Dictionary = d.stock
+	totals.text = "Treasury   $%d      /      Military spent   $%d      /      Fuel   %.1f      /      Components   %.1f\nEligible   %d      /      Recruits   %d      /      Trained   %d      /      Squad kits   %d      /      Armor   %d" % [
+		e.treasury,d.spent,e.inventories.refined_fuel/1000.0,e.inventories.military_components/1000.0,b.eligible,b.recruits,b.personnel,b.rifle_squad,b.main_battle_tank]
+	orders.text = "Production idle   /   Recruit first, then train. Manufacturing speed depends on staffed industry."
+	if not d.queue.is_empty():
+		var job: Dictionary = d.queue[0]
+		var speed := M.capacity(e,job.item)
+		var eta := "%d min left" % ceili(float(job.work)/speed) if speed else "Waiting for capacity"
+		orders.text = "Queue   %d   /   %s   /   %s" % [d.queue.size(),M.definitions.programs[job.item].label,eta]
+	details.text = "Choose a formation"
+	if not s.formations.has(selected):
+		return
+	var g: Dictionary = s.formations[selected]
+	var stock := GameState.Forces.resources(g,s.simulation_unix_time)
+	var location: String = g.origin.get("name","Reserve")
+	if s.engaged(selected):
+		location = "Engaged"
+	elif not g.target.is_empty():
+		location = "Moving to "+g.target.name
+	details.text = "%s    /    %s\n%d personnel    /    %d kits    /    %d armor\nReadiness %d%%    /    Supply %d%%    /    Replacements %s" % [
+		display(selected),location,g.personnel,g.equipment.rifle_squad,g.equipment.get("main_battle_tank",0),stock.y/100,stock.x/100,"ON" if g.get("priority",false) else "OFF"]
+
+func fund(item: String) -> void:
+	notice.text = M.commission(game.game_state,item)
+	refresh()
+
+func raise_group(kind: String) -> void:
+	var id := M.create(game.game_state,kind)
+	if id.is_empty():
+		notice.text = "Insufficient trained reserves, equipment, treasury or fuel. Hover for requirements."
+		return
+	selected = id
+	notice.text = "Raised "+display(id)
+	rebuild()
+
+func change(action: String) -> void:
+	if selected.is_empty():
+		return
+	if action=="disband" and confirm!=selected:
+		notice.text = "Press Disband again to return survivors and equipment to reserve."
+		confirm = selected
+		return
+	confirm = ""
+	var other := str(peer.get_item_metadata(peer.selected)) if peer.selected>=0 else ""
+	if not M.reorganize(game.game_state,selected,action,other):
+		notice.text = "Check reserve status, available strength and battle commitments."
+		return
+	layer.clear_selection()
+	if action=="disband":
+		selected = ""
+	notice.text = "Formation updated."
+	rebuild()
+
+func focus_group() -> void:
+	if game.game_state.formations.get(selected,{}).get("personnel",0)<=0:
+		notice.text = "Select a staffed formation."
+		return
+	layer.select_group(selected)
+	closed.emit()
