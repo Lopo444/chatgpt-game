@@ -27,6 +27,8 @@ func load_manifest(path: String = "res://data/assets/asset_manifest.json") -> Pa
             var asset_id := str(record.get("id", ""))
             if asset_id.is_empty():
                 errors.append("Asset record missing id in group %s" % group_name)
+            elif not record.get("scene") is String or not record.scene.begins_with("res://") or not record.get("required_sockets") is Array:
+                errors.append("Invalid visual contract: "+asset_id)
             elif by_id.has(asset_id):
                 errors.append("Duplicate asset id: %s" % asset_id)
             else:
@@ -48,8 +50,11 @@ func valid_sockets(scene: PackedScene, asset: Dictionary) -> bool:
     if visual == null:
         return false
     var valid := visual is Node3D and not visual is CollisionObject3D
+    if not visual.find_children("*","CollisionObject3D",true,false).is_empty():
+        push_error("Visual scene owns physics bodies: "+asset.id)
+        valid = false
     for socket in asset.required_sockets:
-        if not visual.find_child(socket, true, false) is Node3D:
+        if not socket is String or not socket.is_valid_identifier() or visual.find_children(socket,"Node3D",true,false).size()!=1:
             push_error("Missing socket %s on %s" % [socket, asset.id])
             valid = false
     visual.free()

@@ -74,9 +74,19 @@ func run() -> void:
 	one.focus_battle(false)
 	game.set_paused(true)
 	start = Time.get_ticks_usec()
+	var structure := -1
+	for i in one.field.obstacles.size():
+		if one.field.obstacles[i].has("garrison"):
+			structure = i
+			break
+	check(structure>=0 and one.field.reserve_slot(structure,0,0),"reserve live slot")
+	one.field.damage_structure(structure,30)
+	check(not GameState.Mobilization.reorganize(game.game_state,A,"disband"),"engagement lock")
 	check(game.save_game(2),"concurrent save")
 	var saved := Time.get_ticks_usec()
 	check(game.load_game(2),"concurrent load")
+	var restored = game.battle_hosts[first].field.obstacles[structure].garrison
+	check(restored.integrity==70 and restored.occupants.has(0),"persistent slots")
 	print("save us ",saved-start," reload us ",Time.get_ticks_usec()-saved)
 	check(game.battle_hosts.size()==2 and game.battle_hosts[first].field.time_elapsed>1,"restore")
 	var auto_start := Time.get_ticks_usec()
@@ -96,6 +106,7 @@ func run() -> void:
 	check(game.game_state.formations[A].origin.is_empty() and game.game_state.formations[A].personnel>0,"survivors")
 	check(game.battle_hosts.has(second) and not game.withdraw(first),"independent settlement")
 	check(game.withdraw(second) and game.game_state.battle_history.size()==2,"outcomes")
+	check(GameState.Mobilization.reorganize(game.game_state,A,"disband"),"retire veteran")
 	check(game.save_game(3) and game.load_game(3) and game.game_state.battle_history.size()==2,"archive")
 	game.start_new_game("usa")
 	stage(A,Vector2(-121.49,38.58))

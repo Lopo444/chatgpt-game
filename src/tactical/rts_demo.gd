@@ -111,6 +111,8 @@ func _on_objective_victory(winner: int) -> void:
 
 func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
+	if not campaign.is_empty() and not campaign.snapshot.is_empty():
+		battlefield_generator.legacy_layout = campaign.snapshot.get("legacy_layout",true)
 	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
 	obstacles = result.get("obstacles", [])
 	battlefield_half = float(result.get("half_extent", 100.0))
@@ -190,6 +192,7 @@ func _spawn_unit(team: int, kind: String, position: Vector3) -> void:
 	units.append(unit)
 
 func _unit_destroyed(unit: TacticalUnit) -> void:
+	release_slot(units.find(unit))
 	selected.erase(unit)
 	if statistics != null:
 		statistics.record_loss(unit.team, unit.kind)
@@ -414,10 +417,43 @@ func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 
 func release_route_reservation(unit_id: int) -> void:
 	navigation.release_unit(unit_id)
 
+func reserve_slot(index: int, id: int, entrance: int) -> bool:
+	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
+		return false
+	if id<0 or id>=units.size() or not units[id].alive or units[id].kind!="infantry":
+		return false
+	for obstacle in obstacles:
+		if obstacle.has("garrison") and obstacle.garrison.occupants.has(id):
+			return false
+	return obstacles[index].garrison.reserve(id,units[id].team,entrance)
+
+func release_slot(id: int) -> void:
+	for obstacle in obstacles:
+		if obstacle.has("garrison") and obstacle.garrison.release(id):
+			return
+
+func damage_structure(index: int, amount: int) -> Array:
+	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
+		return []
+	var slots = obstacles[index].garrison
+	var released: Array = slots.damage(amount)
+	if slots.integrity==0:
+		notify_structure_destroyed(index)
+	return released
+
 func notify_structure_destroyed(obstacle_index: int) -> void:
 	if obstacle_index < 0 or obstacle_index >= obstacles.size():
 		return
-	obstacles[obstacle_index]["destroyed"] = true
+	var obstacle: Dictionary = obstacles[obstacle_index]
+	if obstacle.get("destroyed",false):
+		return
+	obstacle.destroyed = true
+	if obstacle.has("garrison"):
+		obstacle.garrison.damage(100)
+		terrain_services.cover_features.erase(obstacle.cover)
+		obstacle.node.hide()
+		obstacle.node.set_deferred("collision_layer",0)
+		obstacle.node.set_deferred("collision_mask",0)
 	navigation.rebuild(obstacles)
 	for unit in units:
 		if unit.alive and unit.path_index < unit.path.size():
@@ -509,6 +545,13 @@ func snapshot_field() -> Dictionary:
 		snap.units.append({"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+	snap.legacy_layout = battlefield_generator.legacy_layout
+	snap.structures = []
+	for i in obstacles.size():
+		if obstacles[i].has("garrison"):
+			var slots = obstacles[i].garrison
+			if slots.integrity<100 or not slots.occupants.is_empty():
+				snap.structures.append([i,slots.integrity,slots.occupants.keys()])
 	return snap
 
 func restore_field(snap: Dictionary) -> void:
@@ -537,3 +580,8 @@ func restore_field(snap: Dictionary) -> void:
 		u.order_move(path,row.attack)
 		if row.target>=0:
 			u.target = units[int(row.target)]
+
+	for row in snap.get("structures",[]):
+		damage_structure(int(row[0]),100-int(row[1]))
+		for id in row[2]:
+			reserve_slot(int(row[0]),int(id),0)

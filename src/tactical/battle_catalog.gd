@@ -42,6 +42,13 @@ func initialize() -> bool:
 		elif not registry.valid_sockets(unit.visual, asset):
 			return false
 		pending[kind] = unit
+	# Campaign stock and tactical counters must resolve to the same definition.
+	var supply = preload("res://src/military/mobilization.gd").definitions
+	for spec in GameState.Forces.templates.values():
+		for item in spec.equipment:
+			var category: String = registry.record(item).get("category","")
+			if pending.get(category,{}).get("id")!=item or not supply.reserve.has(item) or not supply.programs.has(item):
+				return false
 	var config := loader.load_json("res://data/tactical/reinforcements.json", ["mixed_wave"])
 	if not config.get("mixed_wave") is Dictionary:
 		return false

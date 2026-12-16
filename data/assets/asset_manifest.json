@@ -29,6 +29,8 @@
       "id": "temperate_small_building",
       "scene": "res://assets/tactical/structures/temperate/small_building.tscn",
       "required_sockets": ["CoverPoints", "Entrances"],
+      "optional_sockets": ["Openings", "Damaged", "Ruins"],
+      "capacity": 4,
       "status": "optional_generator_override"
     }
   ]

@@ -153,6 +153,20 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 	var snap: Variant = record.get("snapshot")
 	if not snap is Dictionary or not snap.get("units") is Array or snap.units.size()!=expected.size():
 		return false
+	if not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
+		return false
+	var booked := {}
+	var seen := {}
+	for row in snap.get("structures",[]):
+		if not row is Array or row.size()!=3 or not GameState.Forces.whole(row[0]) or not GameState.Forces.whole(row[1]) or row[1]>100 or not row[2] is Array:
+			return false
+		if seen.has(int(row[0])) or (row[1]==0 and not row[2].is_empty()):
+			return false
+		seen[int(row[0])] = true
+		for id in row[2]:
+			if not GameState.Forces.whole(id) or id>=expected.size() or booked.has(int(id)) or expected[int(id)].kind!="infantry":
+				return false
+			booked[int(id)] = true
 	for unit in snap.units:
 		if not unit is Dictionary or not vector_ok(unit.get("pos")) or not unit.get("path") is Array:
 			return false

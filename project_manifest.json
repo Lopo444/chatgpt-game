@@ -50,6 +50,13 @@
       "status": "prototype"
     },
     {
+      "id": "mobilization",
+      "root": "res://src/military/mobilization.gd",
+      "definitions": "res://data/mobilization.json",
+      "panel": "res://src/ui/forces_panel.gd",
+      "status": "prototype"
+    },
+    {
       "id": "strategic_formations",
       "root": "res://src/military/formations.gd",
       "geography": "res://src/world/admin_index.gd",

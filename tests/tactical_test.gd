@@ -64,6 +64,24 @@ func run() -> void:
 			battle._on_objective_victory(0)
 			battle._physics_process(0.016)
 			check(battle.winner_team == 0, "objective result overwritten")
+		var found := false
+		for i in battle.obstacles.size():
+			var building: Dictionary = battle.obstacles[i]
+			if not building.has("garrison"):
+				continue
+			found = true
+			var slots = building.garrison
+			check(slots.reserve(10,0,0) and not slots.reserve(10,0,0),"duplicate booking")
+			check(not slots.reserve(11,1,0) and slots.release(10),"release")
+			for n in slots.capacity:
+				check(slots.reserve(n,0,0),"slot")
+			check(not slots.reserve(slots.capacity,0,0),"over capacity")
+			battle.damage_structure(i,25)
+			check(slots.integrity==75 and not building.destroyed,"partial")
+			check(battle.damage_structure(i,75).size()==slots.capacity and building.destroyed,"collapse")
+			check(not battle.terrain_services.cover_features.has(building.cover) and not slots.reserve(0,0,0),"stale cover or occupancy")
+			break
+		check(found,"building contract")
 		battle.free()
 	print("Tactical failures: ", failures)
 	quit(1 if failures else 0)

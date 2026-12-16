@@ -16,6 +16,9 @@ var report:BattlefieldGenerationReport
 var half_extent:=100.0
 var biome:="temperate"
 var seed_value:=1
+var legacy_layout := false
+var registry := AssetRegistry.new()
+var structure_scenes := {}
 var asset_root:="res://assets/tactical/"
 
 func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,metadata_path:String = "res://data/tactical/strategic_region.json", location:Dictionary = {})->Dictionary:
@@ -36,6 +39,12 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     terrain_services=TerrainServicesScript.new() as TacticalTerrainServices;root.add_child(terrain_services);terrain_services.configure(map_seed,half_extent,metadata.elevation_scale)
     report=ReportScript.new() as BattlefieldGenerationReport;report.seed=map_seed;report.size_name=size_name;report.biome=biome;report.region_id=metadata.region_id
     obstacles.clear();strategic_points.clear();objective_positions.clear()
+    structure_scenes.clear()
+    if registry.load_manifest().is_empty():
+        for entry in registry.manifest.structures:
+            var scene := registry.resolve_scene(entry.id)
+            if scene and registry.valid_sockets(scene,entry):
+                structure_scenes[entry.id] = scene
     _create_environment();_create_heightfield();_create_roads();_create_water_and_bridges();_create_structure_kits();_create_forest_multimesh();_create_rocks();_place_objectives()
     report.validate(half_extent,obstacles,objective_positions,terrain_services.bridge_features);report.elapsed_ms=Time.get_ticks_msec()-started
     report.save_to("user://last_battlefield_generation_report.json")
@@ -712,7 +721,16 @@ func _create_structure_kits()->void:
     for cluster in range(clusters):
         var center=_random_position(28);var buildings=rng.randi_range(5,10+int(metadata.urbanization*10.0));strategic_points.append({"position":center,"score":3.0+buildings*0.1,"kind":"settlement"})
         for i in range(buildings):
-            var pos=center+Vector3(rng.randf_range(-20,20),0,rng.randf_range(-20,20));if _near_spawn(pos,28):continue;_structure(pos,i)
+            var pos=center+Vector3(rng.randf_range(-20,20),0,rng.randf_range(-20,20))
+            if legacy_layout or _near_spawn(pos,28) or not _clear_site(pos,10.0):
+                continue
+            _structure(pos,i)
+
+func _clear_site(pos: Vector3, radius: float) -> bool:
+    for obstacle in obstacles:
+        if pos.distance_to(obstacle.position)<radius+float(obstacle.radius):
+            return false
+    return true
 
 func _structure(
     position: Vector3,
@@ -722,24 +740,9 @@ func _structure(
         position
     )
 
-    var biome_folder: String = (
-        asset_root
-        + "structures/"
-        + biome
-        + "/"
-    )
-
-    var variants: Array[String] = [
-        "small_building.tscn",
-        "medium_building.tscn",
-        "industrial.tscn"
-    ]
-
-    var chosen: String = (
-        biome_folder
-        + variants[index % variants.size()]
-    )
-
+    var variants := ["small_building","medium_building","industrial"]
+    var chosen := "%s_%s" % [biome,variants[index % variants.size()]]
+    var spec := registry.record(chosen)
     var body := StaticBody3D.new()
     body.name = "GeneratedBuilding_%d" % index
     body.position = position
@@ -752,13 +755,8 @@ func _structure(
         rng.randf_range(5.5, 10.0)
     )
 
-    if ResourceLoader.exists(chosen):
-        var packed := load(chosen) as PackedScene
-
-        if packed != null:
-            body.add_child(
-                packed.instantiate()
-            )
+    if structure_scenes.has(chosen):
+        body.add_child(structure_scenes[chosen].instantiate())
     else:
         #
         # Main building body
@@ -890,7 +888,8 @@ func _structure(
         "radius": radius,
         "destroyed": false,
         "node": body,
-        "kind": "building"
+        "kind": "building",
+        "garrison": preload("res://src/tactical/garrison.gd").new(body,size,int(spec.get("capacity",4)))
     })
 
     terrain_services.register_cover(
@@ -899,6 +898,7 @@ func _structure(
         0.62
     )
 
+    obstacles.back()["cover"] = terrain_services.cover_features.back()
     report.increment("structures")
 
 func _create_forest_multimesh() -> void:
@@ -1100,7 +1100,31 @@ func _create_forest_multimesh() -> void:
 
 func _create_rocks()->void:
     var count=mini(240,int(half_extent*metadata.forest_cover));for i in range(count):
-        var pos=_random_position(10);if _near_spawn(pos,22):continue;pos.y=terrain_services.elevation_at(pos);var size=Vector3.ONE*rng.randf_range(1.0,2.7);var body:=StaticBody3D.new();body.position=pos;body.collision_layer=1;root.add_child(body);var visual:=MeshInstance3D.new();var box:=BoxMesh.new();box.size=size;visual.mesh=box;var mat:=StandardMaterial3D.new();mat.albedo_color=Color(0.32,0.31,0.29);visual.material_override=mat;body.add_child(visual);var collision:=CollisionShape3D.new();var shape:=BoxShape3D.new();shape.size=size;collision.shape=shape;body.add_child(collision);obstacles.append({"position":pos,"radius":size.x*0.65,"destroyed":false,"node":body,"kind":"rock"});terrain_services.register_cover(pos,size.x+2.5,0.78);report.increment("rocks")
+        var pos=_random_position(10)
+        if legacy_layout or _near_spawn(pos,22) or not _clear_site(pos,2.0):
+            continue
+        pos.y=terrain_services.elevation_at(pos)
+        var size=Vector3.ONE*rng.randf_range(1.0,2.7)
+        var body:=StaticBody3D.new()
+        body.position=pos
+        body.collision_layer=1
+        root.add_child(body)
+        var visual:=MeshInstance3D.new()
+        var box:=BoxMesh.new()
+        box.size=size
+        visual.mesh=box
+        var mat:=StandardMaterial3D.new()
+        mat.albedo_color=Color(0.32,0.31,0.29)
+        visual.material_override=mat
+        body.add_child(visual)
+        var collision:=CollisionShape3D.new()
+        var shape:=BoxShape3D.new()
+        shape.size=size
+        collision.shape=shape
+        body.add_child(collision)
+        obstacles.append({"position":pos,"radius":size.x*0.65,"destroyed":false,"node":body,"kind":"rock"})
+        terrain_services.register_cover(pos,size.x+2.5,0.78)
+        report.increment("rocks")
 
 func _place_objectives()->void:
     strategic_points.sort_custom(func(a,b):return float(a["score"])>float(b["score"]))

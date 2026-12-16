@@ -186,6 +186,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         return
     direction = direction.normalized()
     for item in obstacles:
+        if item.get("destroyed", false):
+            continue
         var offset: Vector3 = global_position - item["position"]
         offset.y = 0.0
         var limit: float = float(item["radius"]) + (1.7 if kind == "vehicle" else 0.8)
@@ -297,6 +299,8 @@ func _clear_line(enemy: TacticalUnit, obstacles: Array) -> bool:
     var end := enemy.global_position
     var segment := end - start
     for item in obstacles:
+        if item.get("destroyed", false):
+            continue
         var center: Vector3 = item["position"]
         var ratio := clampf((center - start).dot(segment) / maxf(segment.length_squared(), 0.01), 0.0, 1.0)
         if center.distance_to(start + segment * ratio) < float(item["radius"]):
