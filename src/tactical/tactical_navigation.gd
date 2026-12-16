@@ -8,7 +8,10 @@ var reservations: Dictionary = {}
 var slot_duration := 0.45
 var reservation_horizon := 36
 
-func setup(obstacles: Array, requested_half_extent: float = 100.0) -> void:
+var definitions: Dictionary
+
+func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictionary) -> void:
+    definitions = catalog_units
     half_extent = requested_half_extent
     grid_size = maxi(24, int(ceil((half_extent * 2.0) / cell_size)))
     rebuild(obstacles)
@@ -16,8 +19,8 @@ func setup(obstacles: Array, requested_half_extent: float = 100.0) -> void:
 func rebuild(obstacles: Array) -> void:
     grids.clear()
     reservations.clear()
-    grids["infantry"] = _build_grid(obstacles, 1.0)
-    grids["vehicle"] = _build_grid(obstacles, 2.8)
+    for kind in definitions:
+        grids[kind] = _build_grid(obstacles, definitions[kind].navigation_clearance)
 
 func _build_grid(obstacles: Array, clearance: float) -> AStarGrid2D:
     var grid := AStarGrid2D.new()
@@ -25,15 +28,21 @@ func _build_grid(obstacles: Array, clearance: float) -> AStarGrid2D:
     grid.cell_size = Vector2(cell_size,cell_size)
     grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
     grid.update()
-    for y in range(grid_size):
-        for x in range(grid_size):
-            var position := to_world(Vector2i(x,y))
-            for item in obstacles:
-                if bool(item.get("destroyed",false)): continue
-                var center: Vector3 = item["position"]
-                if Vector2(position.x-center.x,position.z-center.z).length() < float(item["radius"])+clearance:
-                    grid.set_point_solid(Vector2i(x,y),true)
-                    break
+    # Only cells inside the expanded obstacle bounds can intersect its circle.
+    for item in obstacles:
+        if item.get("destroyed", false):
+            continue
+        var center: Vector3 = item.position
+        var radius := float(item.radius) + clearance
+        var extent := Vector3(radius, 0, radius)
+        var first := to_cell(center - extent)
+        var last := to_cell(center + extent)
+        for y in range(first.y, last.y + 1):
+            for x in range(first.x, last.x + 1):
+                var cell := Vector2i(x, y)
+                var delta := to_world(cell) - center
+                if Vector2(delta.x, delta.z).length() < radius:
+                    grid.set_point_solid(cell, true)
     return grid
 
 func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: int = 0, lane_count: int = 1) -> Array[Vector3]:

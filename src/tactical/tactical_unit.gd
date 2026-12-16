@@ -5,12 +5,13 @@ signal unit_destroyed(unit: TacticalUnit)
 
 var team: int = 0
 var kind: String = "infantry"
-var hp: float = 100.0
-var max_hp: float = 100.0
-var speed: float = 8.0
-var weapon_range: float = 24.0
-var weapon_damage: float = 12.0
-var cooldown: float = 1.2
+var hp: float
+var max_hp: float
+var speed: float
+var weapon_range: float
+var weapon_damage: float
+var cooldown: float
+var base_accuracy: float
 var cooldown_left: float = 0.0
 var suppression: float = 0.0
 var selected: bool = false
@@ -34,17 +35,17 @@ var indicator: MeshInstance3D
 var body_mesh: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 
-func setup(side: int, unit_kind: String, seed_value: int, identifier: int = 0) -> void:
+func setup(side: int, unit_kind: String, seed_value: int, identifier: int, definition: Dictionary) -> void:
     team = side
     kind = unit_kind
     tactical_id = identifier
     rng.seed = seed_value
-    if kind == "vehicle":
-        max_hp = 250.0
-        speed = 11.0
-        weapon_range = 38.0
-        weapon_damage = 34.0
-        cooldown = 2.5
+    max_hp = definition.max_health
+    speed = definition.movement_speed
+    weapon_range = definition.weapon.range
+    weapon_damage = definition.weapon.damage
+    cooldown = definition.weapon.cooldown
+    base_accuracy = definition.weapon.base_accuracy
     hp = max_hp
     move_goal = global_position
     last_position = global_position
@@ -57,22 +58,25 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int = 0) -
     shape.shape = capsule
     shape.position.y = 1.2 if kind == "infantry" else 1.5
     add_child(shape)
-    body_mesh = MeshInstance3D.new()
-    if kind == "infantry":
-        var m := CapsuleMesh.new()
-        m.radius = 0.55
-        m.height = 2.2
-        body_mesh.mesh = m
-        body_mesh.position.y = 1.2
+    if definition.visual != null:
+        add_child(definition.visual.instantiate())
     else:
-        var m := BoxMesh.new()
-        m.size = Vector3(2.8, 2.0, 4.3)
-        body_mesh.mesh = m
-        body_mesh.position.y = 1.5
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.22, 0.58, 0.93) if side == 0 else Color(0.9, 0.25, 0.21)
-    body_mesh.material_override = material
-    add_child(body_mesh)
+        body_mesh = MeshInstance3D.new()
+        if kind == "infantry":
+            var m := CapsuleMesh.new()
+            m.radius = 0.55
+            m.height = 2.2
+            body_mesh.mesh = m
+            body_mesh.position.y = 1.2
+        else:
+            var m := BoxMesh.new()
+            m.size = Vector3(2.8, 2.0, 4.3)
+            body_mesh.mesh = m
+            body_mesh.position.y = 1.5
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color(0.22, 0.58, 0.93) if side == 0 else Color(0.9, 0.25, 0.21)
+        body_mesh.material_override = material
+        add_child(body_mesh)
     indicator = MeshInstance3D.new()
     var ring := CylinderMesh.new()
     ring.top_radius = 1.35 if kind == "infantry" else 2.7
@@ -315,11 +319,7 @@ func _fire(
     #
     # Base weapon accuracy.
     #
-    var accuracy: float = (
-        0.80
-        if kind == "infantry"
-        else 0.72
-    )
+    var accuracy: float = base_accuracy
 
     #
     # Suppressed shooters are less accurate.

@@ -51,6 +51,10 @@ function Get-GodotExecutable {
         ).Path
     }
 
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
+        throw "Explicit Godot executable does not exist: $ExplicitPath"
+    }
+
     # 2. GODOT_PATH environment variable.
     if (
         -not [string]::IsNullOrWhiteSpace($env:GODOT_PATH) -and

@@ -14,7 +14,8 @@ function Invoke-SceneCheck([string]$name, [string[]]$parameters) {
     $output | Set-Content "$root/tools/reports/$name.log"
     $errors = 'SCRIPT ERROR|Parse Error|Failed to load|Assertion failed'
     if ($name -in 'main','tactical','tactical_test') { $errors += '|ERROR:' }
-    if ($LASTEXITCODE -ne 0 -or ($output -match $errors)) {
+    $incomplete = $name.EndsWith('_test') -and !($output -match 'tests passed\.|Tactical failures: 0')
+    if ($LASTEXITCODE -ne 0 -or $incomplete -or ($output -match $errors)) {
         $output | Select-Object -Last 20 | Out-Host
         throw "$name failed. See tools/reports/$name.log"
     }
@@ -23,6 +24,6 @@ function Invoke-SceneCheck([string]$name, [string[]]$parameters) {
 Invoke-SceneCheck main @('--quit-after','3')
 Invoke-SceneCheck tactical @('res://scenes/tactical/rts_demo.tscn','--quit-after','3')
 foreach ($test in Get-ChildItem "$root/tests" -Filter '*_test.gd') {
-    Invoke-SceneCheck $test.BaseName @('--script',"res://tests/$($test.Name)")
+    Invoke-SceneCheck $test.BaseName @('--quit-after','1200','--script',"res://tests/$($test.Name)")
 }
 exit 0

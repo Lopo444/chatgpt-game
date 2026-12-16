@@ -34,7 +34,7 @@ var ended := false
 var attack_move_enabled := false
 var reinforcement_waves := 3
 var time_elapsed := 0.0
-var seed := 442217
+var catalog := preload("res://src/tactical/battle_catalog.gd").new()
 var rng := RandomNumberGenerator.new()
 var label: Label
 var selection_box: ColorRect
@@ -47,10 +47,14 @@ var winner_team: int = -1
 var reinforcement_cooldown: float = 0.0
 
 func _ready() -> void:
-	rng.seed = seed
+	if not catalog.initialize():
+		push_error("Invalid tactical definitions or visual asset contract")
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	rng.seed = map_seed
 	_build_world()
 	navigation = NavigationScript.new()
-	navigation.setup(obstacles, battlefield_half)
+	navigation.setup(obstacles, battlefield_half, catalog.units)
 	_build_camera()
 	_build_ui()
 	_spawn_armies()
@@ -141,8 +145,9 @@ func _spawn_unit(team: int, kind: String, position: Vector3) -> void:
 		return
 	var unit := UnitScript.new() as TacticalUnit
 	add_child(unit)
+	position.y = terrain_services.elevation_at(position)
 	unit.global_position = position
-	unit.setup(team, kind, seed + units.size() * 19, units.size() + 1)
+	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.units[kind])
 	unit.unit_destroyed.connect(_unit_destroyed)
 	units.append(unit)
 
@@ -152,7 +157,6 @@ func _unit_destroyed(unit: TacticalUnit) -> void:
 		statistics.record_loss(unit.team, unit.kind)
 
 func _process(dt: float) -> void:
-	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	var forward := -camera.global_basis.z
 	forward.y = 0.0
 	forward = forward.normalized()
@@ -190,7 +194,7 @@ func _process(dt: float) -> void:
 			if u.team == 0: blue += 1
 			else: red += 1
 	var state := "PAUSED" if paused else "ACTIVE"
-	if ended: state = "VICTORY" if red == 0 else "DEFEAT"
+	if ended: state = "DRAW" if winner_team < 0 else ("VICTORY" if winner_team == 0 else "DEFEAT")
 	var operations := "OBJECTIVES INITIALIZING"
 	var resources := ""
 	var losses := ""
@@ -204,10 +208,13 @@ func _process(dt: float) -> void:
 func _physics_process(dt: float) -> void:
 	if paused or ended:
 		return
+	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	time_elapsed += dt
 	navigation.cleanup_reservations(time_elapsed)
 	if objectives != null:
 		objectives.tick(dt, units)
+		if ended:
+			return
 	for u in units:
 		if u.alive:
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
@@ -219,7 +226,7 @@ func _physics_process(dt: float) -> void:
 			if u.team == 0: blue += 1
 			else: red += 1
 	if blue == 0 or red == 0:
-		winner_team = 0 if red == 0 else 1
+		winner_team = -1 if blue == red else (0 if red == 0 else 1)
 		ended = true
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -347,7 +354,7 @@ func _set_stance(stance: int) -> void:
 
 func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 0, lane: int = 0) -> Array[Vector3]:
 	var route: Array[Vector3] = navigation.route(from, to, kind, lane, 1)
-	return navigation.reserve_route(unit_id, route, 8.0 if kind == "infantry" else 11.0, time_elapsed)
+	return navigation.reserve_route(unit_id, route, catalog.units[kind].movement_speed, time_elapsed)
 
 func release_route_reservation(unit_id: int) -> void:
 	navigation.release_unit(unit_id)
@@ -396,15 +403,19 @@ func target_cover_accuracy_multiplier(
 func battlefield_generation_summary() -> Dictionary:
 	return generation_report.duplicate(true)
 func _reinforce() -> void:
-	if ended or objectives == null or reinforcement_cooldown > 0.0:
+	if paused or ended or objectives == null or reinforcement_cooldown > 0.0:
 		return
-	if not objectives.spend(0, 150.0):
-		print("Insufficient command points for mixed reinforcement wave.")
+	var wave := catalog.wave
+	if units.size() + wave.infantry + wave.vehicles > MAX_UNITS:
 		return
-	reinforcement_cooldown = 25.0
-	for i in range(5):
-		_spawn_unit(0, "infantry", Vector3(-24 + i * 12, 0, 91))
-	_spawn_unit(0, "vehicle", Vector3(0, 0, 95))
+	if not objectives.spend(0, wave.cost):
+		return
+	reinforcement_cooldown = wave.cooldown
+	for kind in ["infantry", "vehicle"]:
+		var count := int(wave.infantry if kind == "infantry" else wave.vehicles)
+		for i in range(count):
+			var offset := (i - (count - 1) * 0.5) * 12.0
+			_spawn_unit(0, kind, blue_spawn + Vector3(offset, 0, 3 if kind == "infantry" else 7))
 	if statistics != null:
 		statistics.record_reinforcement(0)
 

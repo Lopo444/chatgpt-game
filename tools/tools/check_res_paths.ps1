@@ -7,7 +7,7 @@ $optional = @($manifest.units + $manifest.structures | Where-Object {
     $_.status -in 'external_asset_expected','placeholder_expected','optional_generator_override'
 } | Select-Object -ExpandProperty scene)
 $failed = $false
-foreach ($file in Get-ChildItem $root -Recurse -File -Include *.gd,*.tscn,*.tres,*.json) {
+foreach ($file in Get-ChildItem $root -Recurse -File -ErrorAction Stop | Where-Object { $_.Extension -in '.gd','.tscn','.tres','.json' }) {
     $source = $file.FullName.Substring($root.Length+1).Replace('\','/')
     if ($source -match '^(\.godot|tools/reports)/') { continue }
     foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName),'res://[A-Za-z0-9_./{}|+-]+')) {

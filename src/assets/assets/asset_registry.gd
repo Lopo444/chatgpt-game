@@ -22,6 +22,7 @@ func load_manifest(path: String = "res://data/assets/asset_manifest.json") -> Pa
             continue
         for record in group:
             if not (record is Dictionary):
+                errors.append("Malformed asset record")
                 continue
             var asset_id := str(record.get("id", ""))
             if asset_id.is_empty():
@@ -41,3 +42,15 @@ func resolve_scene(asset_id: String) -> PackedScene:
 
 func record(asset_id: String) -> Dictionary:
     return by_id.get(asset_id, {}).duplicate(true)
+
+func valid_sockets(scene: PackedScene, asset: Dictionary) -> bool:
+    var visual := scene.instantiate()
+    if visual == null:
+        return false
+    var valid := visual is Node3D and not visual is CollisionObject3D
+    for socket in asset.required_sockets:
+        if not visual.find_child(socket, true, false) is Node3D:
+            push_error("Missing socket %s on %s" % [socket, asset.id])
+            valid = false
+    visual.free()
+    return valid

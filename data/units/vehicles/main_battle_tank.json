@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "main_battle_tank",
   "category": "vehicle",
-  "max_health": 260,
+  "max_health": 250,
   "movement_speed": 11.0,
   "weapon_ids": [
     "tank_gun_120mm"
