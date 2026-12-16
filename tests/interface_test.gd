@@ -21,6 +21,8 @@ func capture(label: String, panel: Control) -> void:
 	picture.save_png(path+"-small.png")
 
 func run() -> void:
+	if DisplayServer.get_name()=="headless":
+		root.size = Vector2i(1280,720)
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	if DisplayServer.get_name()!="headless":
