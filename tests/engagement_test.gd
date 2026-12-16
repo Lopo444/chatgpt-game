@@ -70,8 +70,8 @@ func run() -> void:
 	field = game.battle_host.field
 	check(is_equal_approx(field.time_elapsed,elapsed) and field.units[0].hp==hp,"restored")
 	var invalid := game.game_state.to_dictionary()
-	invalid.engagement.snapshot.units[0].target=999
-	check(not GameState.is_valid_state_dictionary(invalid,6),"corrupt target")
+	invalid.battles.values()[0].snapshot.units[0].target=999
+	check(not GameState.is_valid_state_dictionary(invalid,7),"corrupt target")
 	game.set_paused(false)
 	for u in field.units:
 		if u.team==0:

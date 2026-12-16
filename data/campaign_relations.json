@@ -1,0 +1,5 @@
+{
+  "usa": {"allied":["can"], "hostile":["gbr","fra"]},
+  "gbr": {"allied":["irl"], "hostile":["usa","fra"]},
+  "fra": {"allied":["bel","deu"], "hostile":["gbr","usa"]}
+}

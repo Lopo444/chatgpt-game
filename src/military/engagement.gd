@@ -11,26 +11,32 @@ static func roster(group: Dictionary) -> Array:
 			count -= amount
 	return result
 
-static func begin(state: GameState, ids: Array, site: Dictionary) -> void:
+static func begin(state: GameState, ids: Array, site: Dictionary) -> String:
+	var key := "battle_field_%d" % state.next_battle
+	state.next_battle += 1
 	var counters := []
 	for id in ids:
 		counters.append_array(roster(state.formations[id]))
-	state.active_battle_refs.assign(["battle_campaign"])
-	state.engagement = {"participants":ids.duplicate(),"site":site.duplicate(),"seed":state.simulation_unix_time,
-		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size()}
+	state.active_battle_refs.append(key)
+	state.battles[key] = {"participants":ids.duplicate(),"site":site.duplicate(),"seed":state.simulation_unix_time,
+		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size(),"pending":""}
+	return key
 
-static func resolve(state: GameState, winner: int, units: Array) -> Dictionary:
-	var record := state.engagement
+static func resolve(state: GameState, key: String, winner: int, units: Array, withdrawn: bool) -> Dictionary:
+	var record: Dictionary = state.battles.get(key,{})
 	if record.is_empty() or record.counters.size()!=units.size():
 		return {}
-	var summary := {"winner":winner,"site":record.site,"participants":record.participants,
+	var summary := {"id":key,"winner":winner,"withdrawn":withdrawn,"site":record.site,"participants":record.participants,
 		"losses":[],"time":state.simulation_unix_time}
-	for team in 2:
-		var g: Dictionary = state.formations[record.participants[team]]
+	var offset := 0
+	for slot in record.participants.size():
+		var team := 1 if slot==1 else 0
+		var g: Dictionary = state.formations[record.participants[slot]]
+		var count_here := roster(g).size()
 		var lost := {}
 		var total := 0
 		var casualties := 0
-		for i in units.size():
+		for i in range(offset,offset+count_here):
 			if units[i].team!=team:
 				continue
 			var counter: Dictionary = record.counters[i]
@@ -40,25 +46,84 @@ static func resolve(state: GameState, winner: int, units: Array) -> Dictionary:
 				g.equipment[counter.item] -= count
 				lost[counter.item] = lost.get(counter.item,0)+count
 				casualties += count
+		offset += count_here
 		var people := roundi(float(g.personnel)*casualties/maxi(1,total))
 		g.personnel -= people
-		var stock := GameState.Forces.resources(g,int(record.seed))
+		var stock := GameState.Forces.resources(g,maxi(int(g.rest),int(record.seed)))
 		g.rest = state.simulation_unix_time
 		g.readiness = maxi(0,stock.y-(1200 if winner==team else 3000))
 		g.supply = maxi(0,stock.x-1500)
 		summary.losses.append({"personnel":people,"equipment":lost})
-	state.engagement = {}
-	state.active_battle_refs.clear()
+		if withdrawn and team==0:
+			g.origin = {}
+			g.readiness = maxi(0,g.readiness-2000)
+	state.battles.erase(key)
+	state.active_battle_refs.erase(key)
+	state.battle_history.append(summary)
+	if state.battle_history.size()>40:
+		state.battle_history.pop_front()
 	state.last_engagement = summary
 	return summary
 
-static func valid(data: Dictionary) -> bool:
+static func valid_all(data: Dictionary) -> bool:
+	if not data.get("battles") is Dictionary or not data.get("battle_history") is Array or not data.get("occupations") is Dictionary:
+		return false
+	if not GameState.Forces.whole(data.get("next_battle")) or data.next_battle<1 or data.battles.size()!=data.active_battle_refs.size():
+		return false
+	var used := {}
+	for key in data.active_battle_refs:
+		var record: Variant = data.battles.get(key)
+		if not record is Dictionary or record.is_empty() or not record.get("pending") is String:
+			return false
+		if key!="battle_campaign" and (not key.begins_with("battle_field_") or not key.trim_prefix("battle_field_").is_valid_int() or int(key.trim_prefix("battle_field_"))>=data.next_battle):
+			return false
+		if not valid({"engagement":record,"active_battle_refs":["battle_campaign"],"formations":data.formations,"last_engagement":{}},true):
+			return false
+		var ids: Array = record.participants.duplicate()
+		if ids.size()==3:
+			var expected_end := roster(data.formations[ids[0]]).size()+roster(data.formations[ids[1]]).size()
+			if record.get("red_end")!=expected_end or record.pending!="":
+				return false
+		elif record.has("red_end"):
+			return false
+		if record.pending!="":
+			var support: Dictionary = data.formations.get(record.pending,{})
+			if support.is_empty() or support.owner!=data.formations[ids[0]].owner or support.target.is_empty():
+				return false
+			if GameState.Forces.xy(support.target).distance_to(GameState.Forces.xy(record.site))>0.001:
+				return false
+			ids.append(record.pending)
+		for id in ids:
+			if used.has(id):
+				return false
+			used[id]=true
+	if data.battle_history.size()>40:
+		return false
+	for entry in data.battle_history:
+		if not entry is Dictionary or not entry.get("site") is Dictionary or not entry.site.get("name") is String or not entry.get("id") is String or not number(entry.get("winner")):
+			return false
+		if not entry.get("participants") is Array or not entry.get("losses") is Array or not entry.get("withdrawn") is bool:
+			return false
+		if entry.participants.size()<2 or entry.losses.size()!=entry.participants.size() or entry.winner not in [-1,0,1,-1.0,0.0,1.0]:
+			return false
+		for id in entry.participants:
+			if not data.formations.has(id):
+				return false
+		for loss in entry.losses:
+			if not loss is Dictionary or not GameState.Forces.whole(loss.get("personnel")):
+				return false
+	for id in data.occupations:
+		if not data.countries.has(data.occupations[id]):
+			return false
+	return data.get("last_engagement") is Dictionary
+
+static func valid(data: Dictionary, concurrent := false) -> bool:
 	var record: Variant = data.get("engagement")
 	if not record is Dictionary or not data.get("last_engagement") is Dictionary:
 		return false
 	if record.is_empty():
 		return data.active_battle_refs.is_empty()
-	if data.active_battle_refs!=["battle_campaign"] or not record.get("participants") is Array or record.participants.size()!=2:
+	if data.active_battle_refs!=["battle_campaign"] or not record.get("participants") is Array or record.participants.size()<2 or record.participants.size()>(3 if concurrent else 2):
 		return false
 	if not GameState.Forces.whole(record.get("seed")) or not record.get("site") is Dictionary:
 		return false
@@ -71,6 +136,8 @@ static func valid(data: Dictionary) -> bool:
 		if owner=="":
 			if g.origin.is_empty() or g.origin!=record.site or record.get("blue_count")!=roster(g).size():
 				return false
+		if expected.size()>int(record.blue_count) and g.owner!=data.formations[record.participants[0]].owner:
+			return false
 		owner = g.owner
 		expected.append_array(roster(g))
 	if not record.get("counters") is Array or expected.size()!=record.counters.size():

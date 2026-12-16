@@ -1,0 +1,127 @@
+extends SceneTree
+const A := "formation_usa_line"
+const B := "formation_usa_mobile"
+var failures := 0
+var game: GameManager
+
+func check(ok: bool, text: String) -> void:
+	if not ok:
+		failures+=1
+		push_error(text)
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func stage(id: String, point: Vector2) -> void:
+	check(game.order_formation(id,point),"deploy "+id)
+	check(game.order_formation(id,point+Vector2(0.4,0)),"order "+id)
+
+func run() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	game = main.get_node("GameManager")
+	game.save_system = SaveSystem.new("user://concurrent_test_saves")
+	game.start_new_game("usa")
+	await process_frame
+	await process_frame
+	check(game.order_formation(A,Vector2(-97.1,48.8)),"border deploy")
+	check(game.order_formation(A,Vector2(-97.1,49.2)),"allied crossing")
+	check(game.save_game(1) and game.load_game(1),"international save")
+	game.start_new_game("usa")
+	stage(A,Vector2(-121.49,38.58))
+	stage(B,Vector2(-81.7,41.45))
+	game.set_paused(false)
+	game._process(60)
+	var memory := OS.get_static_memory_usage()
+	check(game.intercept(A),"first encounter")
+	var first: String = game.battle_host.key
+	game.battle_host.focus_battle(false)
+	check(game.intercept(B),"second encounter")
+	var second: String = game.battle_host.key
+	check(first!=second and game.battle_hosts.size()==2,"two hosts")
+	check(not game.intercept(A),"duplicate participation")
+	var one = game.battle_hosts[first]
+	var two = game.battle_hosts[second]
+	check(one.field.campaign.site.territory_id!=two.field.campaign.site.territory_id,"separate regions")
+	var malformed := game.game_state.to_dictionary()
+	malformed.battles[second].participants = malformed.battles[first].participants
+	check(not GameState.is_valid_state_dictionary(malformed,7),"duplicate participants")
+	var start := Time.get_ticks_usec()
+	for i in 20:
+		game.enter_battle(first if i%2==0 else second)
+	print("20 focus switches us ",Time.get_ticks_usec()-start)
+	check(two.visible and not one.visible and not one.field.field_control,"exclusive focus")
+	two.focus_battle(false)
+	print("two fields static delta ",OS.get_static_memory_usage()-memory)
+	start = Time.get_ticks_usec()
+	for i in 90:
+		await physics_frame
+	print("90 background physics frames us ",Time.get_ticks_usec()-start)
+	check(one.field.time_elapsed>1 and two.field.time_elapsed>1,"background progression")
+	var board = main.get_node("MainUI/BattleBoard")
+	board.show_board()
+	await process_frame
+	check(board.labels.size()==2,"dashboard")
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("res://tools/reports/board.png")
+	board.hide()
+	game.enter_battle(first)
+	var before := game.game_state.simulation_unix_time
+	var economy := JSON.stringify(game.game_state.economic_state)
+	game._process(3600)
+	check(game.game_state.simulation_unix_time==before+3600 and JSON.stringify(game.game_state.economic_state)!=economy,"economy progression")
+	one.focus_battle(false)
+	game.set_paused(true)
+	start = Time.get_ticks_usec()
+	check(game.save_game(2),"concurrent save")
+	var saved := Time.get_ticks_usec()
+	check(game.load_game(2),"concurrent load")
+	print("save us ",saved-start," reload us ",Time.get_ticks_usec()-saved)
+	check(game.battle_hosts.size()==2 and game.battle_hosts[first].field.time_elapsed>1,"restore")
+	var auto_start := Time.get_ticks_usec()
+	if "--autoplay" in OS.get_cmdline_user_args():
+		game.set_paused(false)
+		var ticks := 0
+		while game.battle_hosts.size()>0 and ticks<11000:
+			await physics_frame
+			ticks+=1
+		check(game.battle_hosts.is_empty() and game.game_state.battle_history.size()==2,"two AI settlements")
+		print("two AI battles ticks ",ticks," wall ms ",(Time.get_ticks_usec()-auto_start)/1000)
+		check(game.load_game(2),"restore pair")
+	start = Time.get_ticks_usec()
+	check(game.withdraw(first),"withdraw")
+	print("settle us ",Time.get_ticks_usec()-start)
+	check(game.game_state.occupations.has("region_usa_california"),"occupation")
+	check(game.game_state.formations[A].origin.is_empty() and game.game_state.formations[A].personnel>0,"survivors")
+	check(game.battle_hosts.has(second) and not game.withdraw(first),"independent settlement")
+	check(game.withdraw(second) and game.game_state.battle_history.size()==2,"outcomes")
+	check(game.save_game(3) and game.load_game(3) and game.game_state.battle_history.size()==2,"archive")
+	game.start_new_game("usa")
+	stage(A,Vector2(-121.49,38.58))
+	check(game.order_formation(B,Vector2(-121.55,38.58)),"deploy support")
+	game.set_paused(false)
+	game._process(60)
+	check(game.intercept(A),"support scenario")
+	var key: String = game.battle_host.key
+	game.battle_host.focus_battle(false)
+	var legacy := game.game_state.to_dictionary()
+	legacy.engagement=legacy.battles[key]
+	legacy.engagement.erase("pending")
+	legacy.active_battle_refs=["battle_campaign"]
+	var migrated := GameState.new()
+	check(migrated.from_dictionary(legacy,6) and migrated.battles.has("battle_campaign"),"format 6 migration")
+	check(game.reinforce(key,B) and not game.cancel_movement(B),"support locked")
+	check(game.save_game(1) and game.load_game(1),"pending save")
+	game.set_paused(false)
+	game._process(3600)
+	check(game.game_state.battles[key].participants.has(B),"wave arrived")
+	check(game.save_game(1) and game.load_game(1),"wave reload")
+	var field = game.battle_hosts[key].field
+	check(field.units.size()==33 and field.units.back().team==0,"wave composition")
+	field.units.back().take_hit(10000)
+	check(game.withdraw(key) and game.game_state.formations[B].equipment.main_battle_tank==6,"support reconciliation")
+	main.free()
+	if failures==0:
+		print("Concurrent tests passed.")
+	quit(1 if failures else 0)

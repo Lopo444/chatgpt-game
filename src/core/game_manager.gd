@@ -4,6 +4,7 @@ extends Node
 const Engagement = preload("res://src/military/engagement.gd")
 signal battle_view_changed(visible: bool)
 signal battle_report(message: String)
+var battle_hosts := {}
 var battle_host
 signal contact_started(candidate: Dictionary)
 var _contact_keys := {}
@@ -94,8 +95,8 @@ func load_game(slot: int) -> bool:
 	simulation_clock.reset()
 	game_active = true
 	_contact_keys.clear()
-	if not game_state.engagement.is_empty():
-		_open_field()
+	for key in game_state.active_battle_refs:
+		_open_field(key)
 	game_loaded.emit(slot)
 	return true
 
@@ -105,11 +106,12 @@ func save_game(slot: int) -> bool:
 		game_error.emit("A game must be active before it can be saved.")
 		return false
 
-	if battle_host != null:
-		if battle_host.field.ended:
-			finish_engagement()
+	for key in battle_hosts.keys():
+		var field = battle_hosts[key].field
+		if field.ended:
+			finish_engagement(key)
 		else:
-			game_state.engagement.snapshot = battle_host.field.snapshot_field()
+			game_state.battles[key].snapshot = field.snapshot_field()
 	var result: Dictionary = save_system.save_game(slot, game_state)
 	if not result.get("ok", false):
 		game_error.emit(String(result.get("error", "Could not save the game.")))
@@ -304,6 +306,7 @@ func _process(delta: float) -> void:
 	var seconds_per_step: int = simulation_clock.get_fixed_step_seconds()
 	var elapsed_seconds: int = step_count * seconds_per_step
 	game_state.advance_simulation(elapsed_seconds)
+	_arrivals()
 	if not economy_simulation.advance(game_state, elapsed_seconds):
 		game_error.emit("Economic simulation update failed.")
 	var active := {}
@@ -318,13 +321,14 @@ func _process(delta: float) -> void:
 
 func _on_world_territorial_change(change: Dictionary) -> void:
 	# A changed controller can revoke access before arrival.
+	var access := movement_control()
 	for id in game_state.formations:
 		var group: Dictionary = game_state.formations[id]
 		for step in group.route:
 			if group.departure+step[2]<=game_state.simulation_unix_time:
 				continue
 			var value := routes.sample(routes.cell(Vector2(step[0],step[1])))
-			if not routes.allowed(value,group.owner,game_state.territorial_control):
+			if not routes.allowed(value,group.owner,access):
 				_halt(id,false)
 				break
 	territorial_change.emit(change)
@@ -351,14 +355,14 @@ func _on_economy_error(message: String) -> void:
 var routes := preload("res://src/world/land_routes.gd").new()
 
 func cancel_movement(id: String) -> bool:
-	return _halt(id,true)
+	return not game_state.engaged(id) and _halt(id,true)
 
 func _halt(id: String, player: bool) -> bool:
 	var g: Dictionary = game_state.formations.get(id,{})
 	if not game_active or g.is_empty() or (player and g.owner!=game_state.selected_country_id) or g.target.is_empty():
 		return false
 	var point := formation_location(id)
-	if point.get("adm0")!=g.owner:
+	if not routes.access(g.owner,point.get("adm0","")):
 		return false
 	point.road = bool(routes.sample(routes.cell(GameState.Forces.xy(point))) & routes.ROAD)
 	GameState.Forces.settle(g,point,game_state.simulation_unix_time)
@@ -368,17 +372,21 @@ func order_formation(id: String, point: Vector2) -> bool:
 	if not game_active or not game_state.formations.has(id):
 		return false
 	var group: Dictionary = game_state.formations[id]
-	if id in game_state.engagement.get("participants",[]) or group.personnel<=0:
+	if game_state.engaged(id) or group.personnel<=0:
 		return false
 	if group.owner != game_state.selected_country_id:
 		return false
 	var area := world_simulation.subdivision_at(point)
-	if area.is_empty() or area.adm0 != group.owner:
+	if area.is_empty() or not routes.access(group.owner,area.adm0):
 		return false
-	var control: Dictionary = game_state.territorial_control.get(area.territory_id, {})
-	if control.get("controller_country_id", group.owner) != group.owner:
-		return false
-	return game_state.Forces.order(group, area, game_state.simulation_unix_time,routes,game_state.territorial_control)
+	return game_state.Forces.order(group,area,game_state.simulation_unix_time,routes,movement_control())
+
+func movement_control() -> Dictionary:
+	var access := game_state.territorial_control.duplicate()
+	for territory in game_state.occupations:
+		if not access.has(territory):
+			access[territory] = {"controller_country_id":game_state.occupations[territory]}
+	return access
 
 # Query the current location, never the order destination. Transit across
 # unmapped water returns no land engagement site.
@@ -399,27 +407,90 @@ func contacts() -> Array:
 			continue
 		var p := GameState.Forces.position(g,game_state.simulation_unix_time)
 		for other in active:
-			if g.owner!=other.owner and GeographicProjection.distance_km(p,other.point)<=12.0:
+			if routes.relation(g.owner,other.owner)=="hostile" and GeographicProjection.distance_km(p,other.point)<=12.0:
 				result.append({"participants":[other.id,id],"location":world_simulation.subdivision_at(p)})
 		active.append({"id":id,"owner":g.owner,"point":p})
 	return result
 
-func _open_field() -> void:
-	battle_host = preload("res://src/tactical/campaign_field.gd").new()
-	add_child(battle_host)
-	battle_host.open(self,game_state.engagement)
-	game_state.engagement.snapshot = battle_host.field.snapshot_field()
+func _open_field(key: String) -> void:
+	var host = preload("res://src/tactical/campaign_field.gd").new()
+	host.key = key
+	battle_hosts[key] = host
+	battle_host = host
+	add_child(host)
+	host.open(self,game_state.battles[key])
+	game_state.battles[key].snapshot = host.field.snapshot_field()
 
-func _close_field() -> void:
-	if battle_host != null:
-		battle_host.hide()
-		battle_host.process_mode = Node.PROCESS_MODE_DISABLED
-		battle_host.queue_free()
-		battle_host = null
-		battle_view_changed.emit(false)
+func enter_battle(key: String) -> void:
+	if not battle_hosts.has(key):
+		return
+	for host in battle_hosts.values():
+		if host.visible:
+			host.focus_battle(false)
+	battle_host = battle_hosts[key]
+	battle_host.focus_battle(true)
+
+func _close_field(key := "") -> void:
+	for id in battle_hosts.keys():
+		if key!="" and id!=key:
+			continue
+		var host = battle_hosts[id]
+		host.hide()
+		host.process_mode = Node.PROCESS_MODE_DISABLED
+		host.queue_free()
+		battle_hosts.erase(id)
+		if host==battle_host:
+			battle_host = null
+	if battle_host==null and not battle_hosts.is_empty():
+		battle_host = battle_hosts.values()[0]
+	battle_view_changed.emit(battle_host!=null and battle_host.visible)
+
+func reinforce(key: String, id: String) -> bool:
+	var record: Dictionary = game_state.battles.get(key,{})
+	var g: Dictionary = game_state.formations.get(id,{})
+	if record.is_empty() or g.is_empty() or g.origin.is_empty() or game_state.engaged(id) or g.personnel<=0:
+		return false
+	if record.pending!="" or record.participants.size()!=2 or g.owner!=game_state.formations[record.participants[0]].owner:
+		return false
+	if not order_formation(id,GameState.Forces.xy(record.site)):
+		return false
+	record.pending=id
+	return true
+
+func _arrivals() -> void:
+	for key in game_state.active_battle_refs:
+		var record: Dictionary = game_state.battles[key]
+		if record.pending=="":
+			continue
+		var g: Dictionary = game_state.formations[record.pending]
+		if not g.target.is_empty():
+			continue
+		var id: String = record.pending
+		record.pending=""
+		if g.origin.is_empty() or GameState.Forces.xy(g.origin).distance_to(GameState.Forces.xy(record.site))>0.001:
+			continue
+		var field = battle_hosts[key].field
+		if field.ended:
+			continue
+		record.participants.append(id)
+		record.red_end = record.counters.size()
+		for counter in Engagement.roster(g):
+			record.counters.append(counter)
+			field.spawn_campaign_counter(record.counters.size()-1)
+		record.snapshot = field.snapshot_field()
+
+func withdraw(key: String) -> bool:
+	if not battle_hosts.has(key):
+		return false
+	var field = battle_hosts[key].field
+	if field.ended or game_state.formations[game_state.battles[key].participants[0]].owner!=game_state.selected_country_id:
+		return false
+	field._on_objective_victory(1)
+	finish_engagement(key,true)
+	return true
 
 func intercept(id: String) -> bool:
-	if not game_active or battle_host != null or not game_state.engagement.is_empty():
+	if not game_active or game_state.engaged(id):
 		return false
 	var group: Dictionary = game_state.formations.get(id,{})
 	if group.is_empty() or group.owner!=game_state.selected_country_id or group.personnel<=0:
@@ -429,18 +500,20 @@ func intercept(id: String) -> bool:
 		if id not in candidate.participants:
 			continue
 		var other_id: String = candidate.participants[1] if candidate.participants[0]==id else candidate.participants[0]
+		if game_state.engaged(other_id):
+			continue
 		var enemy: Dictionary = game_state.formations[other_id]
 		var site := formation_location(id)
 		var other_site := formation_location(other_id)
-		if site.get("adm0")!=group.owner or other_site.get("adm0")!=enemy.owner or enemy.personnel<=0:
+		if routes.relation(group.owner,enemy.owner)!="hostile" or not routes.access(group.owner,site.get("adm0","")) or not routes.access(enemy.owner,other_site.get("adm0","")) or enemy.personnel<=0:
 			continue
 		if not group.target.is_empty():
 			_halt(id,false)
 		if not enemy.target.is_empty():
 			_halt(other_id,false)
-		Engagement.begin(game_state,[id,other_id],group.origin)
-		_open_field()
-		battle_host.focus_battle(true)
+		var key := Engagement.begin(game_state,[id,other_id],group.origin)
+		_open_field(key)
+		enter_battle(key)
 		return true
 	if group.target.is_empty():
 		return false
@@ -448,21 +521,24 @@ func intercept(id: String) -> bool:
 		return false
 	for other in game_state.formations:
 		var opponent: Dictionary = game_state.formations[other]
-		if opponent.owner==group.owner or not opponent.origin.is_empty() or Engagement.roster(opponent).is_empty():
+		if game_state.engaged(other) or routes.relation(group.owner,opponent.owner)!="hostile" or not opponent.origin.is_empty() or Engagement.roster(opponent).is_empty():
 			continue
 		if not _halt(id,true):
 			return false
-		Engagement.begin(game_state,[id,other],group.origin)
-		_open_field()
-		battle_host.focus_battle(true)
+		var key := Engagement.begin(game_state,[id,other],group.origin)
+		_open_field(key)
+		enter_battle(key)
 		return true
 	return false
 
-func finish_engagement() -> void:
-	if battle_host==null or not battle_host.field.ended:
+func finish_engagement(key := "", withdrawn := false) -> void:
+	if key=="" and battle_host!=null:
+		key = battle_host.key
+	if not battle_hosts.has(key) or not battle_hosts[key].field.ended:
 		return
-	var result := Engagement.resolve(game_state,battle_host.field.winner_team,battle_host.field.units)
-	_close_field()
+	var field = battle_hosts[key].field
+	var result := Engagement.resolve(game_state,key,field.winner_team,field.units,withdrawn)
+	_close_field(key)
 	if result.is_empty():
 		return
 	var winner := int(result.winner)
@@ -471,6 +547,10 @@ func finish_engagement() -> void:
 	if winner>=0:
 		var country: String = game_state.formations[result.participants[winner]].owner
 		outcome = country.to_upper()+" victory"
+		if country==site.adm0:
+			game_state.occupations.erase(site.territory_id)
+		else:
+			game_state.occupations[site.territory_id]=country
 		if game_state.territorial_control.has(site.territory_id):
 			world_simulation.change_military_controller(game_state,site.territory_id,country)
 	battle_report.emit("%s | %s | Personnel lost %d / %d" % [site.name,outcome,result.losses[0].personnel,result.losses[1].personnel])

@@ -240,17 +240,22 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	battle.tooltip_text = "Engage nearby opposition or trigger a reserve interception after one minute of movement."
 	action_layout.add_child(battle)
 	battle.pressed.connect(func():
-		if game_manager.battle_host != null:
-			game_manager.battle_host.focus_battle(true)
-		elif not game_manager.intercept(map_view.operations.selected):
-			_update_status("Select a moving formation and resume for at least one strategic minute. An opposing reserve is required."))
+		if not game_manager.intercept(map_view.operations.selected):
+			_update_status("Select a free moving formation after one strategic minute, or open Battles to rejoin."))
+	var board := preload("res://src/ui/battle_board.gd").new()
+	board.name = "BattleBoard"
+	add_child(board)
+	board.setup(game_manager,map_view)
+	var battles := _create_button("Battles")
+	battles.pressed.connect(board.show_board)
+	action_layout.add_child(battles)
 	game_manager.battle_view_changed.connect(func(_active):
 		map_view.operations.update_status()
-		battle.text = "Rejoin battle" if game_manager.battle_host != null else "Intercept")
+		battles.text = "Battles (%d)" % game_manager.game_state.battles.size())
 	for row in [map_mode_layout, speed_layout, action_layout]:
 		for control in row.get_children():
 			if control is Button:
-				control.custom_minimum_size = Vector2(106, 36)
+				control.custom_minimum_size = Vector2(95, 36)
 
 
 func _build_economic_screen(panel: PanelContainer) -> void:
@@ -703,6 +708,11 @@ func _on_territory_selected(territory_id: String) -> void:
 
 func _inspect_earth(label: String, coordinates: Vector2) -> void:
 	var status := "Inspection only" if map_view.selected_region_id.is_empty() else "Campaign country"
+	var area: String = map_view.location.get("territory_id","")
+	if game_manager.game_state.occupations.has(area):
+		status = "Occupied by "+str(game_manager.game_state.occupations[area]).to_upper()
+	elif map_view.location.get("adm0","")!="":
+		status += " / "+game_manager.routes.relation(game_manager.game_state.selected_country_id,map_view.location.adm0)
 	territory_info_label.text = "%s   |   %.4f lat   %.4f lon   |   %s" % [label, coordinates.y, coordinates.x, status]
 
 

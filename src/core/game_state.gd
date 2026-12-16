@@ -23,7 +23,20 @@ var military_formation_refs: Array[String]:
 		ids.assign(formations.keys())
 		return ids
 var territorial_control: Dictionary[String, Dictionary] = {}
-var engagement := {}
+var battles := {}
+var next_battle := 1
+var battle_history := []
+var occupations := {}
+var engagement: Dictionary:
+	get:
+		return {} if active_battle_refs.is_empty() else battles[active_battle_refs[0]]
+
+func engaged(id: String) -> bool:
+	for battle in battles.values():
+		if id in battle.participants or id==battle.get("pending",""):
+			return true
+	return false
+
 var last_engagement := {}
 var active_battle_refs: Array[String] = []
 var settings: Dictionary = {}
@@ -95,7 +108,10 @@ func initialize_new_game(
 	economic_state = new_economic_state
 	formations = Forces.reserves(countries)
 	territorial_control = new_territorial_control
-	engagement = {}
+	battles = {}
+	next_battle = 1
+	battle_history = []
+	occupations = {}
 	last_engagement = {}
 	active_battle_refs = new_active_battle_refs
 	settings = new_settings
@@ -338,7 +354,10 @@ func to_dictionary() -> Dictionary:
 		"formations": formations.duplicate(true),
 		"military_formation_refs": military_formation_refs.duplicate(),
 		"territorial_control": territorial_control.duplicate(true),
-		"engagement": engagement.duplicate(true),
+		"battles": battles.duplicate(true),
+		"next_battle": next_battle,
+		"battle_history": battle_history.duplicate(true),
+		"occupations": occupations.duplicate(),
 		"last_engagement": last_engagement.duplicate(true),
 		"active_battle_refs": active_battle_refs.duplicate(),
 		"settings": settings.duplicate(true),
@@ -347,7 +366,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(
 	data: Dictionary,
-	format_version: int = 6,
+	format_version: int = 7,
 	economy_definitions: Dictionary = {}
 ) -> bool:
 	if not is_valid_state_dictionary(data, format_version):
@@ -412,7 +431,13 @@ func from_dictionary(
 	territorial_control = parsed_territorial_control
 	if format_version == 4:
 		Forces.migrate(formations,parsed_simulation_time,territorial_control)
-	engagement = data.engagement.duplicate(true) if format_version>=6 else {}
+	battles = data.battles.duplicate(true) if format_version>=7 else {}
+	next_battle = int(data.get("next_battle",1)) if format_version>=7 else 1
+	battle_history = data.battle_history.duplicate(true) if format_version>=7 else []
+	occupations = data.occupations.duplicate() if format_version>=7 else {}
+	if format_version==6 and not data.engagement.is_empty():
+		battles["battle_campaign"] = data.engagement.duplicate(true)
+		battles["battle_campaign"].pending = ""
 	last_engagement = data.last_engagement.duplicate(true) if format_version>=6 else {}
 	active_battle_refs.assign(parsed_active_battle_refs if format_version>=6 else [])
 	settings = parsed_settings
@@ -437,7 +462,7 @@ static func is_valid_state_dictionary(
 	]
 	if format_version >= 2:
 		required_keys.append("selected_country_id")
-	if format_version not in [1,2,3,4,5,6]:
+	if format_version not in [1,2,3,4,5,6,7]:
 		return false
 	for key in required_keys:
 		if not data.has(key):
@@ -480,7 +505,9 @@ static func is_valid_state_dictionary(
 		return false
 	if not _is_reference_array(data["active_battle_refs"], "battle_"):
 		return false
-	if format_version>=6 and not preload("res://src/military/engagement.gd").valid(data):
+	if format_version==7 and not preload("res://src/military/engagement.gd").valid_all(data):
+		return false
+	if format_version==6 and not preload("res://src/military/engagement.gd").valid(data):
 		return false
 	if not _is_settings_dictionary(data["settings"]):
 		return false

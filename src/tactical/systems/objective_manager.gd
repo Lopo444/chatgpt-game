@@ -49,5 +49,9 @@ func summary()->String:
         var side="NEUTRAL";side="BLUE" if int(objective["owner"])==0 else ("RED" if int(objective["owner"])==1 else side);states.append("%s:%s"%[objective["name"],side])
     return " | ".join(states)
 func _update_marker(index:int)->void:
-    var objective:=objectives[index];var material:=StandardMaterial3D.new();material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;var owner=int(objective["owner"])
+    var objective:=objectives[index]
+    if objective.get("displayed_owner",-2)==objective.owner:
+        return
+    objective.displayed_owner=objective.owner
+    var material:=StandardMaterial3D.new();material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;var owner=int(objective["owner"])
     material.albedo_color=Color(0.15,0.55,1,0.30) if owner==0 else (Color(1,0.18,0.15,0.30) if owner==1 else Color(0.7,0.65,0.35,0.25));objective["marker"].material_override=material

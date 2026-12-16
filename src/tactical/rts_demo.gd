@@ -81,14 +81,20 @@ func _ready() -> void:
 		_spawn_armies()
 	else:
 		for i in campaign.counters.size():
-			var team := 0 if i<int(campaign.blue_count) else 1
-			var slot: int = i if team==0 else i-int(campaign.blue_count)
-			var base := blue_spawn if team==0 else red_spawn
-			var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
-			_spawn_unit(team,campaign.counters[i].kind,base+offset)
+			spawn_campaign_counter(i)
 	_create_operations_systems()
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
+
+func spawn_campaign_counter(i: int) -> void:
+	var support := i>=int(campaign.get("red_end",campaign.counters.size()))
+	var team := 0 if i<int(campaign.blue_count) or support else 1
+	var slot := i if team==0 else i-int(campaign.blue_count)
+	if support:
+		slot = i-int(campaign.red_end)+12
+	var base := blue_spawn if team==0 else red_spawn
+	var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
+	_spawn_unit(team,campaign.counters[i].kind,base+offset)
 
 func _create_operations_systems() -> void:
 	objectives = ObjectiveScript.new() as TacticalObjectiveManager

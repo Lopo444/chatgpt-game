@@ -89,7 +89,7 @@ func update_status() -> void:
 		status = "To %s | %d min remaining" % [g.target.name, ceili((g.arrival-state.simulation_unix_time)/60.0)]
 	elif not deploying:
 		status = "%s | Right-click friendly land to move" % g.origin.name
-	if selected in state.engagement.get("participants",[]):
+	if state.engaged(selected):
 		status = "Engaged | Rejoin battle for tactical control"
 	var stock := Forces.resources(g,state.simulation_unix_time)
 	status += " | Supply %d%% | Ready %d%%" % [stock.x/100,stock.y/100]
@@ -119,7 +119,7 @@ func _draw() -> void:
 			continue
 		var pos := Forces.position(g,state.simulation_unix_time)
 		var center: Vector2 = view._map_to_screen(pos)
-		if id in state.engagement.get("participants",[]):
+		if state.engaged(id):
 			draw_circle(center,20,Color("#ff7750"),false,3,true)
 		var tint := Color("#ffcc60") if id == selected else Color.WHITE
 		if not g.target.is_empty():

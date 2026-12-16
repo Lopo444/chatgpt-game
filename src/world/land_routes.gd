@@ -1,5 +1,18 @@
 extends RefCounted
 ## North-positive cells. IDs occupy the low 13 bits, then road, river and summit.
+static var relations: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign_relations.json"))
+
+static func relation(actor: String, country: String) -> String:
+	if actor==country:
+		return "friendly"
+	for kind in ["allied","hostile"]:
+		if country in relations.get(actor,{}).get(kind,[]):
+			return kind
+	return "neutral"
+
+static func access(actor: String, country: String) -> bool:
+	return actor==country or country in relations.get(actor,{}).get("allied",[])
+
 const ROAD := 8192
 const RIVER := 16384
 const PEAK := 32768
@@ -43,9 +56,9 @@ static func cost(value: int) -> float:
 
 func allowed(value: int, owner: String, control: Dictionary) -> bool:
 	var code := value & 8191
-	if code==0 or index.owners[code]!=owner or not is_finite(cost(value)):
+	if code==0 or not access(owner,index.owners[code]) or not is_finite(cost(value)):
 		return false
-	return control.get(index.ids[code],{}).get("controller_country_id",owner)==owner
+	return access(owner,control.get(index.ids[code],{}).get("controller_country_id",index.owners[code]))
 
 func plan(a: Vector2,b: Vector2,owner: String,control: Dictionary) -> Array:
 	var start := cell(a)

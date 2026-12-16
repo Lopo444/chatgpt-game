@@ -64,7 +64,7 @@ static func settle(g: Dictionary, point: Dictionary, now: int) -> void:
 	g.arrival = 0
 
 static func order(g: Dictionary, destination: Dictionary, now: int, router: RefCounted, control: Dictionary) -> bool:
-	if destination.get("adm0") != g.owner:
+	if not Router.access(g.owner,destination.get("adm0","")) or (g.origin.is_empty() and destination.adm0!=g.owner):
 		return false
 	var end := xy(destination)
 	var cell_value: int = router.sample(Router.cell(end))
@@ -202,7 +202,7 @@ static func valid(data: Dictionary, version: int) -> bool:
 			if index == null:
 				index = preload("res://src/world/admin_index.gd").new()
 			var actual: Dictionary = index.lookup(xy(point))
-			if actual.is_empty() or actual.adm0 != g.owner:
+			if actual.is_empty() or not Router.access(g.owner,actual.adm0):
 				return false
 			for field in ["adm0","region_id","territory_id"]:
 				if actual[field]!=point.get(field):

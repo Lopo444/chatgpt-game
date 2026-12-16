@@ -1,5 +1,6 @@
 extends CanvasLayer
 ## One isolated physics world. Hiding it suspends presentation only.
+var key := ""
 var field
 var screen: SubViewportContainer
 var viewport_node: SubViewport
@@ -33,6 +34,16 @@ func open(game: GameManager, record: Dictionary) -> void:
 	clock.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	clock.position = back.position + Vector2(0,48)
 	clock.add_theme_color_override("font_shadow_color",Color.BLACK)
+	var switch := Button.new()
+	switch.text = "Next battle"
+	add_child(switch)
+	switch.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	switch.position = back.position + Vector2(0,80)
+	switch.custom_minimum_size = Vector2(175,36)
+	switch.pressed.connect(func():
+		var ids := manager.game_state.active_battle_refs
+		if ids.size()>1:
+			manager.enter_battle(ids[(ids.find(key)+1)%ids.size()]))
 	game.simulation_advanced.connect(refresh_clock)
 	refresh_clock()
 	back.pressed.connect(focus_battle.bind(false))
@@ -60,4 +71,4 @@ func focus_battle(show_field: bool) -> void:
 
 func _physics_process(_delta: float) -> void:
 	if field.ended:
-		manager.finish_engagement()
+		manager.finish_engagement(key)
