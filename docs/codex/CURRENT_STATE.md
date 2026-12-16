@@ -15,3 +15,8 @@ The project contains a strategic Earth prototype and one canonical tactical RTS 
 - Large/huge map costs are not benchmarked.
 - Tactical-to-strategic results are not authoritative yet.
 - Save migrations are scaffolded, not integrated into gameplay.
+
+## Stabilization baseline
+The canonical scene initializes battle_catalog.gd before spawning. Unit and primary weapon definitions own runtime health, movement speed, clearance, range, damage, cooldown and base accuracy. The vehicle definition preserves the original 250 HP. Suppression and penetration fields are not fully integrated. Mixed waves use reinforcements.json. Pause freezes cooldown and prevents purchase. Simultaneous elimination is a draw.
+
+Run the foundation checks under PowerShell 7. tests/tactical_test.gd reports synchronous startup and median of three grid rebuilds per size in microseconds. Compare on the same host. These timings exclude rendering and sustained simulation. The grid rasterizes obstacle bounds and preserves circular clearance. Test fixtures compare against exhaustive occupancy.

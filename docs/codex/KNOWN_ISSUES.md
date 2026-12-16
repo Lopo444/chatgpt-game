@@ -2,7 +2,10 @@
 
 - Validate terrain/road/unit vertical alignment across slopes.
 - Water avoidance is not fully integrated with A* bridge routing.
-- Objective and target scans are O(units × objectives/units) and need spatial indexing for 100+ units.
+- Objective and target scans are O(units x objectives/units) and need spatial indexing for 100+ units.
 - Forest navigation uses approximate blockers rather than per-tree collision.
 - Runtime class and source path renames require full headless validation.
 - Procedural terrain normals and chunk streaming need production implementation.
+
+- External visual scenes are pending. Verify imported scale and socket transforms in a rendered session. Optional generator overrides are reported separately.
+- Reinforcement positions use the team spawn and elevation but still need occupancy-aware placement.

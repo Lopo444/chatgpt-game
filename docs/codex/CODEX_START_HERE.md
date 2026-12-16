@@ -1,6 +1,6 @@
 # Codex Start Here
 
-1. Run `tools/validate_project.ps1` before editing. Save the report path.
+1. Run `pwsh -NoProfile -File tools/run_foundation_checks.ps1` before editing. Use Godot 4.4.1 via -GodotPath, GODOT_PATH or PATH. Logs and grid benchmarks are in tools/reports/. Generate the tracked repository snapshot only on explicit request.
 2. Read `project_manifest.json`, `docs/architecture/SYSTEM_MAP.md`, and only the subsystem files named by the task.
 3. Keep `res://scenes/tactical/rts_demo.tscn` as the single canonical tactical demo. Do not create another demo unless explicitly requested.
 4. Do not create final military unit meshes. Unit visual assets are externally managed; gameplay code should load scene paths from data.

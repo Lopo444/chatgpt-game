@@ -10,3 +10,8 @@
 | Contracts | `src/contracts/` | Stable request/result DTOs | Rendering |
 | Save | `src/save/` | Versioned persistence and migrations | Gameplay decisions |
 | Diagnostics | `src/diagnostics/` | Counters and reports | Balance authority |
+
+## Runtime wiring
+The canonical demo owns one battle catalog (src/tactical/battle_catalog.gd). It resolves definitions through DefinitionLoader and AssetRegistry before handing validated records to unit setup and navigation. Only declared placeholders can be absent. Present unit visuals require Node3D roots without root physics and named Node3D sockets. The tactical unit owns collision. The existing standalone aircraft scene has its own physics and is not a drop-in visual.
+
+GameManager uses src/core/save_system.gd for strategic persistence. src/save/ remains scaffolding. Battle results are local and do not mutate the campaign.

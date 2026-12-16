@@ -14,8 +14,14 @@
       "dependencies": [
         "tactical_unit",
         "tactical_navigation",
-        "procedural_battlefield"
+        "procedural_battlefield",
+        "battle_catalog"
       ]
+    },
+    {
+      "id": "battle_catalog",
+      "root": "res://src/tactical/battle_catalog.gd",
+      "status": "prototype"
     },
     {
       "id": "tactical_unit",
@@ -46,5 +52,5 @@
     "mega_unit.gd",
     "mega_navigation.gd"
   ],
-  "validation_command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/validate_project.ps1"
+  "validation_command": "pwsh -NoProfile -File tools/run_foundation_checks.ps1"
 }

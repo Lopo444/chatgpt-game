@@ -4,7 +4,7 @@ Use this repository as a constrained engineering environment, not a blank-code p
 
 ## Before work
 1. Run `tools/run_foundation_checks.ps1`.
-2. Generate a task packet with `tools/build_codex_context.ps1 -Task <name> -Include <exact relevant files>`.
+2. Generate a task packet with `tools/tools/build_codex_context.ps1 -Task <name> -Include <exact relevant files>`.
 3. Read the packet, not the whole repository.
 4. Check `project_manifest.json` for canonical ownership.
 
@@ -19,7 +19,7 @@ Use this repository as a constrained engineering environment, not a blank-code p
 
 ## After work
 - Run Godot headless validation.
-- Run `validate_assets.ps1`, `check_res_paths.ps1`, and source complexity audit.
+- Run `tools/run_foundation_checks.ps1` for asset, path, complexity, scene and test checks. New *_test.gd scripts must exit 0 and print a line ending in `tests passed.` on success.
 - Update CURRENT_STATE, KNOWN_ISSUES, SYSTEM_MAP, and the manifest if architecture changed.
 - Report exact files, commands, results, unresolved risks and rollback.
 
