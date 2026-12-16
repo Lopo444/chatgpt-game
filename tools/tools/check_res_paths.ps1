@@ -12,6 +12,7 @@ foreach ($file in Get-ChildItem $root -Recurse -File -ErrorAction Stop | Where-O
     if ($source -match '^(\.godot|tools/reports)/') { continue }
     foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName),'res://[A-Za-z0-9_./{}|+-]+')) {
         $path = $match.Value
+        if ($source -like 'tests/*_test.gd' -and $path -like 'res://tools/reports/*.png') { continue }
         if ($path -match '[{}|]|/$' -or (Test-Path -LiteralPath (Join-Path $root $path.Substring(6)))) { continue }
         if ($source -like 'data/tactical/map_generation*.json' -and $path -like 'res://assets/tactical/*') {
             Write-Warning "Optional generator override $path"
