@@ -1,176 +1,41 @@
-# Development Status
+# Phase 2G | Campaign prototype
 
-## Current state
+Run `res://scenes/main.tscn` with Godot 4.4.1. Choose USA, United Kingdom or France. New games and loads open paused. Play resumes the selected speed. Each second at 1x, 2x, 4x or 8x advances that many strategic minutes. Tactical physics remains independent of that multiplier.
 
-The repository contains a core framework, geographic world-simulation
-foundation, and economic simulation foundation.
+## Play a campaign
 
-Completed:
+- Earth offers global navigation, Admin-1 inspection and regional markers. The regional index contains 4,596 features. The campaign economy covers three countries.
+- Open Forces to raise a line or mobile group. Select on Earth, click home territory to deploy and right-click a destination to move. Intercept after a minute of movement or at contact. Battles supports manual control, delegation, switching, reinforcement, withdrawal and history. Each live battle hosts the canonical `res://scenes/tactical/rts_demo.tscn`.
+- Split, merge and disband idle reserves. A template sets authorized strength. Survivors and equipment go back to national stock on disbandment. Enable replacements for hourly delivery at home. Active participants, inbound support and moving groups are locked.
+- Recruit from finite eligibility, then train completed recruits. Order equipment against materials, energy, components and cash. A single prepaid queue holds 12 jobs per country. Manufacturing scales with staffed industrial capacity up to nominal speed. Open Economy for stock, output, prices, employment, government funds, defense spending and construction.
+- Idle groups incur hourly maintenance. Fuel and components replenish aggregate supply. Home roads improve throughput. Replacements consume fuel, funds and reserves. Combat and travel draw down supply. No separate ammunition ledger, physical depots, connected supply routes or international trade yet. Eligible pools are scenario allowances, independent of civilian employment.
+- Settings stores fullscreen, mute and initial speed locally. Continue loads the most recent valid slot by timestamp.
 
-- Godot 4.4-compatible project configuration.
-- Central authoritative `GameState` with placeholder countries, economy,
-  military formation references, territorial control, battle references, and
-  settings.
-- Fixed-step strategic simulation clock with pause and 1x/2x/4x/8x speeds.
-- Central `GameManager` lifecycle for new games, loading, saving, settings,
-  and simulation coordination.
-- Versioned save system with three slots, JSON validation, and atomic
-  temporary-file replacement.
-- Main menu, settings, save/load slot selection, and placeholder strategic
-  screen.
-- Simulation date display and strategic speed controls.
-- Focused core framework tests for state, clock, saves, invalid files, and
-  game manager initialization, time advancement, and pause behavior.
-- Concise AI task contract and repository-wide search limits.
-- Small-team Git, pull request, review, conflict, and commit conventions.
-- Lightweight validation matrix for project, GDScript, resources, saves, and
-  performance.
-- Blender-to-Godot asset directory and naming/export workflow.
-- Architecture invariants protecting authoritative state and module boundaries.
-- Fixed-step clock pause/unpause consistency and invalid-speed rejection.
-- Explicit return-to-main-menu lifecycle deactivation.
-- Explicit save-state schema validation.
-- Save overwrite round-trip test.
-- Godot source-script UID tracking policy.
-- Data-driven country and territory definitions for USA, GBR, and FRA.
-- Explicit political-owner and military-controller commands and queries.
-- Structured territorial-change events.
-- Country selection before new game and controlled-country display.
-- Schematic interactive strategic map with panning, zooming, territory
-  selection, political-color fills, and military-controller outlines.
-- Save format 2 with explicit version-1 compatibility.
-- Focused world initialization, command, event, selection, and save/load tests.
-- Natural Earth 1:110m USA/GBR/FRA geographic regions with source metadata.
-- Polygon/MultiPolygon parsing, holes, projection, inverse projection, and
-  longitude wrapping.
-- Global and regional strategic map modes with cached projected geometry.
-- Geographic data, projection, selection, and diagnostic tests.
-- Natural Earth 1:10m Admin-1 regional territories for USA, GBR, and FRA.
-- Reciprocal shared-boundary neighbor validation and regional data integrity
-  tests.
-- Regional political ownership and military-control commands.
-- Regional save/load preservation and format-1 compatibility tests.
-- Subdivision map mode with cached geometry and fit-to-country camera.
-- Regional benchmark for load, preparation, lookup, and selection.
-- Data-driven 12-good and 12-industry economic definitions.
-- Fixed-point hourly production, proportional input allocation, and workforce
-  allocation.
-- Daily market price updates and government finance updates.
-- Transactional industry construction with duplicate-request protection.
-- Economic management UI with inventories, markets, production, shortages,
-  employment, and construction.
-- Save format 3 with explicit format-1/2 economic migration.
-- Economic tests for production, labor, markets, finance, construction,
-  timing, save compatibility, malformed state, and benchmarks.
+## State and scheduling
 
-Not implemented:
+`GameState` owns formations, national depots, economies, campaign control, engagements and outcomes. `GameManager.save_game` refreshes live fields and clock debt. Format 8 includes speed, pending fractional and overdue minutes, serials, funded work, replacement flags and field structure changes. Older formats through 7 seed national stocks and default to 1x. Existing fields retain their earlier procedural layout. Keep a backup before overwriting old saves.
 
-- Detailed world simulation.
-- Advanced economy gameplay beyond the current production/market/finance
-  foundation.
-- Military simulation gameplay.
-- Tactical combat.
-- Multiplayer.
-- General-purpose data schema and loader framework.
-- Asset registry.
-- Production-grade save backup/recovery.
-- Automated CI and release automation.
-- Git LFS configuration.
-- Detailed Earth geography, political borders, and 3D globe rendering.
+The clock processes at most 64 minutes per update and carries remaining debt. Each minute advances movement, arrivals, economic schedules, mobilization and contacts. Economic transactions copy and validate on event boundaries. See `src/military/mobilization.gd`, `data/mobilization.json` and `data/formation_templates.json`.
 
-## Validation baseline
+## Local verification
 
-The project must open with Godot 4.4.1 and the main scene must start in
-headless mode.
+Run `pwsh -NoProfile -File tools/run_foundation_checks.ps1 -GodotPath <local-console-executable>`. The runner checks project resources, assets, paths, complexity, both scenes and 13 test suites. Use Godot with `--headless --path . --script res://tests/playback_benchmark.gd` for the optional wall clock probe. To inspect graphics use `--path . --script res://tests/interface_test.gd` and repeat with `-- large`. Images go under ignored `tools/reports/`.
 
-The project is validated with the official Godot 4.4.1 stable binary.
+Representative Windows measurements from this phase, Godot 4.4.1, single runs, no performance thresholds
 
-Validation performed:
+| Scenario | Measurement |
+| --- | --- |
+| Paused through 8x over 2.104 to 2.105 seconds per speed | 0, 2, 4, 8, 16 completed minutes plus fractional carry |
+| Synthetic 8x day with production, training and deliveries | 39 to 46 ms CPU-side elapsed vs 927 ms before skipping copies between events |
+| 100 raise, split, merge and disband cycles | 2.3 to 3.0 ms |
+| Strategic save and reload combined | 15 to 17 ms |
+| Two concurrent fields | 16.4 MB Godot static memory delta, 20 focus switches in 1.26 ms |
+| Two-field save, restore and withdrawal | 11.5 ms, 144 ms and 0.85 ms |
+| 90 delegated physics frames | 1.35 s wall time including engine pacing |
+| 200 Forces text refreshes | 2.3 ms excluding rendering |
 
-- Editor/project initialization: passed.
-- Main scene headless start: passed.
-- Core framework test script: passed.
-- World simulation test script: passed.
-- Geographic foundation test script: passed.
-- Regional geography test script: passed.
-- Economic simulation test script: passed.
-- Git whitespace check: passed.
+Rendered and inspected six views at 1920x1080 and 2560x1440 on RTX 3070 using OpenGL compatibility. Other aspect ratios and operating systems remain unverified.
 
-The test script is run with:
+## Next
 
-```bash
-godot --headless --path . --script res://tests/core_framework_test.gd
-godot --headless --path . --script res://tests/world_simulation_test.gd
-godot --headless --path . --script res://tests/geographic_foundation_test.gd
-godot --headless --path . --script res://tests/regional_geography_test.gd
-godot --headless --path . --script res://tests/economic_simulation_test.gd
-```
-
-One local regional diagnostic run measured:
-
-- Geographic data load: 83882 µs
-- Geometry preparation: 4550 µs
-- 10,000 region-ID lookups: 20500 µs
-- 1,000 point-in-region selections: 9457 µs
-
-These are one-machine measurements for the six-region fixture, not projections
-for a full Earth dataset.
-
-One local economic diagnostic run measured:
-
-- 100 industries: 3899 µs per 3600-second production tick
-- 500 industries: 22136 µs per 3600-second production tick
-- 1000 industries: 36302 µs per 3600-second production tick
-
-The static-memory monitor reported no measurable delta in this environment.
-These are synthetic fixture measurements, not full-world performance claims.
-
-## Known problems
-
-- Save migration is intentionally limited to explicit format-1 compatibility.
-  A general migration framework is not implemented.
-- Save recovery is basic: the system uses a temporary file and atomic rename,
-  but it does not keep a backup of an earlier valid save.
-- Extremely low frame rates may leave strategic simulation time behind because
-  the clock caps processed fixed steps per rendering frame.
-- The initial UI is functional and intentionally minimal.
-- Corrupted-save tests intentionally produce Godot error logs while verifying
-  that the system rejects the data safely.
-- Local validation is not automated by CI.
-- [F-22A aircraft](scenes/units/aircraft/f22a.tscn) is selectable in isolation, not spawned in the main scene.
-- Save overwrite behavior has only been validated on Linux; Windows behavior
-  remains unverified.
-- The UI settings panel contains no active setting until one has behavior.
-- The strategic map is schematic and has only been validated headlessly.
-- Country and territory values are provisional placeholders, not verified
-  real-world statistics.
-- The geographic map is a low-resolution 2D schematic and has only been
-  headlessly validated.
-- Natural Earth country boundaries are de facto boundaries and may not match
-  every user's political view.
-- Natural Earth Admin-1 is beta and may not reflect current administrative
-  changes in every country.
-- Regional terrain and population values are unknown; no statistics were
-  fabricated.
-- The regional dataset contains only six selected subdivisions and does not
-  provide complete Earth coverage.
-- The subdivision map has only been headlessly validated.
-- The economic interface has only been headlessly validated.
-- The economy is a national aggregate model; regional inventories,
-  transportation, trade, and private investment are not implemented.
-- Government debt, inflation, exchange rates, and advanced banking are future
-  integration points.
-- Government finance records unmet mandatory and discretionary obligations;
-  discretionary spending is rejected when unavailable funds are insufficient.
-
-## Recommended next task
-
-Implement the next focused military-production integration:
-
-1. Define military equipment recipes from existing economic goods.
-2. Add a minimal military-production command.
-3. Consume military components through explicit military interfaces.
-4. Preserve economy and save format compatibility.
-
-Do not add the full economy, military simulation, tactical combat, or
-multiplayer.
+Validate balance over extended campaigns and add connected supply routes before expanding the roster. Review the provisional campaign timer and background physics costs. Building occupancy currently exposes reservations and destruction state. Interior movement, window interaction and player garrison commands remain future work. See [asset handoff](docs/codex/ASSET_HANDOFF.md) and [known issues](docs/codex/KNOWN_ISSUES.md).

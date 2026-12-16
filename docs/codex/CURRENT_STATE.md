@@ -1,5 +1,8 @@
 # Current State
 
+## Phase 2G
+Start with [development status](../../DEVELOPMENT_STATUS.md) and [asset handoff](ASSET_HANDOFF.md). Format 8 supersedes older notes. Earth uses src/world/strategic_map_view.gd. Dynamic reserves, prepaid production, replacement delivery and military spending use GameState.depots. Use GameManager.save_game to capture running fields and playback. Earlier phase entries below are historical.
+
 The project contains a strategic Earth prototype and one canonical tactical RTS demo. Tactical systems include free camera, selection, movement, collision, A* routing, reservations, formation compression, auto-fire, fire stances, objectives, reinforcements, procedural battlefield generation, terrain services and directional accuracy cover. These are prototypes and require profiling and consolidation.
 
 ## Source of truth

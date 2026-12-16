@@ -37,3 +37,5 @@ Campaign relations in data/campaign_relations.json are fictional scenario settin
 ## Concurrent benchmark
 
 Run tests/concurrent_test.gd with --headless --fixed-fps 60 --quit-after 11500 -- --autoplay to finish both engagements and then reload the pair for withdrawal and wave tests. For the rendered board capture use --fixed-fps 60 --disable-vsync without --headless. Measurements include the static allocator delta from two fields, focus dispatch excluding first-frame rendering, and 90 physics frames with both fields delegated.
+
+Format 8 persists structure integrity and occupancy reservations by deterministic obstacle and unit index. Existing field snapshots without a layout flag use legacy generation. Fresh fields include building and rock blockers. Completed histories retain participant IDs after disbandment. New reserve IDs use monotonic national serials. Strategic minutes run independently of tactical physics. See DEVELOPMENT_STATUS.md.

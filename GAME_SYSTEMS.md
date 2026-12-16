@@ -1,6 +1,6 @@
 # Game Systems
 
-This document defines system responsibilities and interfaces. It is not a
+This document defines system responsibilities and interfaces. It is not an
 implementation checklist.
 
 ## Core simulation
@@ -26,13 +26,7 @@ The `territorial_change` event contains `territory_id`, `previous_value`,
 `new_value`, and `change_type`. `change_type` is `political_owner` or
 `military_controller`.
 
-**Current status:** Foundation implemented with data-driven country and
-territory definitions, explicit owner/controller commands, queries, typed
-territorial-change events, country selection, a schematic regional map,
-low-resolution Natural Earth country geometry, and verified Natural Earth
-Admin-1 subdivisions for California, Nevada, North Yorkshire, East Riding of
-Yorkshire, Paris, and Hauts-de-Seine. Detailed Earth region coverage and a 3D
-globe remain future work.
+**Current status:** Earth navigation, global Admin-1 picking, formation routes and separate occupation records are playable. Campaign economics cover three countries.
 
 ## Economic simulation
 
@@ -45,7 +39,7 @@ publication.
 **Current status:** Foundation implemented with data-driven goods and
 industry types, deterministic hourly production, daily market and government
 updates, workforce allocation, construction commands, economic UI queries,
-and save-format-3 integration. International trade and private investment
+and format 8 persistence. International trade and private investment
 remain future work.
 
 ## Military simulation
@@ -56,7 +50,7 @@ and strategic orders.
 **Interfaces:** Formation commands and queries, equipment changes, logistics
 queries, and military-event publication.
 
-**Current status:** Not implemented.
+**Current status:** Dynamic reserve groups, paid recruitment, training, production and home deliveries. See DEVELOPMENT_STATUS.md.
 
 ## Tactical combat
 
@@ -66,7 +60,7 @@ vehicle, reinforcement, reserve, and automatic-resolution behavior.
 **Interfaces:** Battlefield creation, tactical commands, unit queries, and
 tactical-event publication.
 
-**Current status:** Not implemented.
+**Current status:** Concurrent campaign fields support manual and AI control, reinforcement, withdrawal and strategic loss reconciliation.
 
 ## Multiplayer networking
 
