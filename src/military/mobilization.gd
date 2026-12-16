@@ -157,7 +157,7 @@ static func capacity(e: Dictionary, item: String) -> int:
 			available += floori(plant.capacity_milli*plant.efficiency_milli/1000.0)
 	return floori(minf(1000,available)*minf(1.0,float(e.available_workforce)/maxi(1,labor)))
 
-static func minute(state) -> void:
+static func minute(state, delivered: Callable) -> void:
 	for country in state.depots:
 		var d: Dictionary = state.depots[country]
 		if d.queue.is_empty():
@@ -167,6 +167,7 @@ static func minute(state) -> void:
 		if job.work<=0:
 			d.stock[job.item] += definitions.programs[job.item].batch
 			d.queue.pop_front()
+			delivered.call(country,job.item,int(definitions.programs[job.item].batch))
 	if state.simulation_unix_time%3600==0:
 		service(state)
 

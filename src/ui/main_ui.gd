@@ -115,6 +115,12 @@ func _build_ui() -> void:
 
 
 func _connect_signals() -> void:
+	game_manager.production_delivered.connect(func(country,item,amount):
+		if country==game_manager.game_state.selected_country_id:
+			var message := "Depot received   +%d   %s" % [amount,GameState.Mobilization.definitions.programs[item].label]
+			_update_status(message)
+			if forces.visible:
+				forces.notice.text = message)
 	game_manager.game_started.connect(_on_game_started)
 	game_manager.game_loaded.connect(_on_game_loaded)
 	game_manager.game_saved.connect(_on_game_saved)
@@ -605,11 +611,12 @@ func _update_speed_controls() -> void:
 	var active_speed: int = game_manager.get_speed_multiplier()
 	for multiplier in speed_buttons.keys():
 		speed_buttons[multiplier].button_pressed = multiplier == active_speed and not game_manager.is_paused()
-	pause_button.text = "Resume" if game_manager.is_paused() else "Pause"
+	pause_button.text = "Play %dx" % active_speed if game_manager.is_paused() else "Pause"
 
 
 func _on_new_game_pressed() -> void:
-	game_manager.start_new_game()
+	var index := clampi(int(preferences.get_value("display","speed",0)),0,3)
+	game_manager.start_new_game("",SPEED_MULTIPLIERS[index])
 
 
 func _on_economy_pressed() -> void:
@@ -691,8 +698,6 @@ func _on_slot_back_pressed() -> void:
 
 
 func _on_game_started() -> void:
-	var index := clampi(int(preferences.get_value("display","speed",0)),0,3)
-	game_manager.simulation_clock.speed_multiplier = SPEED_MULTIPLIERS[index]
 	_show_panel(strategic_panel)
 	_update_date_label()
 	_update_controlled_country_label()

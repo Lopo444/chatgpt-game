@@ -20,6 +20,13 @@ func run() -> void:
 	var s := game.game_state
 	var d: Dictionary = s.depots.usa
 	var e: Dictionary = s.economic_state.usa
+	var legacy := s.to_dictionary()
+	legacy.erase("depots")
+	legacy.erase("playback")
+	var migrated := GameState.new()
+	check(migrated.from_dictionary(legacy,7,game.economy_simulation.get_data_definitions()) and migrated.depots.size()==3,"v7 migration")
+	var deliveries := []
+	game.production_delivered.connect(func(country,item,amount): deliveries.append([country,item,amount]))
 	var initial: Dictionary = d.stock.duplicate()
 	var start := Time.get_ticks_usec()
 	for i in 100:
@@ -55,6 +62,7 @@ func run() -> void:
 	for i in 180:
 		game._process(1.0)
 	print("8x day including production us ",Time.get_ticks_usec()-start)
+	check(deliveries.size()==3,"one event per order")
 	check(d.queue.is_empty() and d.stock.main_battle_tank==4 and d.stock.personnel==920,"manufacturing")
 	s.formations[id].personnel -= 30
 	s.formations[id].equipment.main_battle_tank -= 2
@@ -67,6 +75,9 @@ func run() -> void:
 	M.commission(s,"recruits")
 	check(d.queue.is_empty() and before==e.inventories,"atomic rejection")
 	var bad := s.to_dictionary()
+	bad.depots.usa.queue.append({"item":"recruits","work":0})
+	check(not GameState.is_valid_state_dictionary(bad,8),"invalid work")
+	bad = s.to_dictionary()
 	bad.depots.usa.stock.personnel = -1
 	check(not GameState.is_valid_state_dictionary(bad,8),"invalid inventory")
 	game.free()

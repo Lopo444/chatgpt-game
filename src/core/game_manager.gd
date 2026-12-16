@@ -9,6 +9,7 @@ var battle_host
 signal contact_started(candidate: Dictionary)
 var _contact_keys := {}
 
+signal production_delivered(country: String, item: String, amount: int)
 signal game_started
 signal game_loaded(slot: int)
 signal game_saved(slot: int)
@@ -46,7 +47,7 @@ func _init() -> void:
 		game_error.emit("Could not initialize economic state.")
 
 
-func start_new_game(country_id: String = "") -> void:
+func start_new_game(country_id: String = "", preferred_speed := 1) -> void:
 	var selected_country_id: String = country_id
 	if selected_country_id.is_empty():
 		selected_country_id = game_state.get_selected_country_id()
@@ -71,6 +72,8 @@ func start_new_game(country_id: String = "") -> void:
 	_close_field()
 	game_state = new_state
 	simulation_clock.reset()
+	if preferred_speed in SimulationClock.SPEED_MULTIPLIERS:
+		simulation_clock.speed_multiplier = preferred_speed
 	game_active = true
 	_contact_keys.clear()
 	game_started.emit()
@@ -312,7 +315,7 @@ func _process(delta: float) -> void:
 		_arrivals()
 		if not economy_simulation.advance_clock(game_state, seconds_per_step):
 			game_error.emit("Economic simulation update failed.")
-		GameState.Mobilization.minute(game_state)
+		GameState.Mobilization.minute(game_state,production_delivered.emit)
 		_update_contacts()
 	simulation_advanced.emit()
 
