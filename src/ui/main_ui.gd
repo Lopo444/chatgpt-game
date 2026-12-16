@@ -225,7 +225,7 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	economy_button.pressed.connect(_on_economy_pressed)
 	action_layout.add_child(economy_button)
 	var roster := _create_button("Formations")
-	roster.tooltip_text = "Cycle line group, mobile group, then clear. Click home land to deploy. Right-click to move."
+	roster.tooltip_text = "Cycle line group, mobile group, then clear. Click home land to deploy. Right-click to move. Shift-right-click to halt."
 	roster.pressed.connect(func():
 		if map_view.map_mode != StrategicMapView.MapMode.GLOBAL:
 			_on_global_map_pressed()

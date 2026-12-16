@@ -74,7 +74,7 @@ func run() -> void:
 	check(GameState.Forces.position(group,manager.game_state.simulation_unix_time).distance_to(pos)<0.0001,"round trip")
 	var bad := manager.game_state.to_dictionary()
 	bad.formations[ID].target.territory_id="invalid"
-	check(not GameState.is_valid_state_dictionary(bad,4),"forged territory")
+	check(not GameState.is_valid_state_dictionary(bad,5),"forged territory")
 	view.operations.cycle()
 	view.zoom=180
 	view.camera_offset=(a+b)*0.5

@@ -1,6 +1,9 @@
 class_name GameManager
 extends Node
 
+signal contact_started(candidate: Dictionary)
+var _contact_keys := {}
+
 signal game_started
 signal game_loaded(slot: int)
 signal game_saved(slot: int)
@@ -63,6 +66,7 @@ func start_new_game(country_id: String = "") -> void:
 	game_state = new_state
 	simulation_clock.reset()
 	game_active = true
+	_contact_keys.clear()
 	game_started.emit()
 
 
@@ -83,6 +87,7 @@ func load_game(slot: int) -> bool:
 	game_state = loaded_state
 	simulation_clock.reset()
 	game_active = true
+	_contact_keys.clear()
 	game_loaded.emit(slot)
 	return true
 
@@ -287,10 +292,27 @@ func _process(delta: float) -> void:
 	game_state.advance_simulation(elapsed_seconds)
 	if not economy_simulation.advance(game_state, elapsed_seconds):
 		game_error.emit("Economic simulation update failed.")
+	var active := {}
+	for candidate in contacts():
+		var key := "|".join(candidate.participants)
+		active[key] = true
+		if not _contact_keys.has(key):
+			contact_started.emit(candidate)
+	_contact_keys = active
 	simulation_advanced.emit()
 
 
 func _on_world_territorial_change(change: Dictionary) -> void:
+	# A changed controller can revoke access before arrival.
+	for id in game_state.formations:
+		var group: Dictionary = game_state.formations[id]
+		for step in group.route:
+			if group.departure+step[2]<=game_state.simulation_unix_time:
+				continue
+			var value := routes.sample(routes.cell(Vector2(step[0],step[1])))
+			if not routes.allowed(value,group.owner,game_state.territorial_control):
+				_halt(id,false)
+				break
 	territorial_change.emit(change)
 
 
@@ -312,6 +334,22 @@ func _on_industry_constructed(
 func _on_economy_error(message: String) -> void:
 	game_error.emit(message)
 
+var routes := preload("res://src/world/land_routes.gd").new()
+
+func cancel_movement(id: String) -> bool:
+	return _halt(id,true)
+
+func _halt(id: String, player: bool) -> bool:
+	var g: Dictionary = game_state.formations.get(id,{})
+	if not game_active or g.is_empty() or (player and g.owner!=game_state.selected_country_id) or g.target.is_empty():
+		return false
+	var point := formation_location(id)
+	if point.get("adm0")!=g.owner:
+		return false
+	point.road = bool(routes.sample(routes.cell(GameState.Forces.xy(point))) & routes.ROAD)
+	GameState.Forces.settle(g,point,game_state.simulation_unix_time)
+	return true
+
 func order_formation(id: String, point: Vector2) -> bool:
 	if not game_active or not game_state.formations.has(id):
 		return false
@@ -324,7 +362,7 @@ func order_formation(id: String, point: Vector2) -> bool:
 	var control: Dictionary = game_state.territorial_control.get(area.territory_id, {})
 	if control.get("controller_country_id", group.owner) != group.owner:
 		return false
-	return game_state.Forces.order(group, area, game_state.simulation_unix_time)
+	return game_state.Forces.order(group, area, game_state.simulation_unix_time,routes,game_state.territorial_control)
 
 # Query the current location, never the order destination. Transit across
 # unmapped water returns no land engagement site.
@@ -334,3 +372,18 @@ func formation_location(id: String) -> Dictionary:
 		return {}
 	var point := GameState.Forces.position(group, game_state.simulation_unix_time)
 	return world_simulation.subdivision_at(point)
+
+# Proximity candidates only. Diplomacy determines hostility in a later layer.
+func contacts() -> Array:
+	var result := []
+	var active := []
+	for id in game_state.formations:
+		var g: Dictionary = game_state.formations[id]
+		if g.origin.is_empty():
+			continue
+		var p := GameState.Forces.position(g,game_state.simulation_unix_time)
+		for other in active:
+			if g.owner!=other.owner and GeographicProjection.distance_km(p,other.point)<=12.0:
+				result.append({"participants":[other.id,id],"location":world_simulation.subdivision_at(p)})
+		active.append({"id":id,"owner":g.owner,"point":p})
+	return result

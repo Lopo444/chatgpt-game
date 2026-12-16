@@ -65,8 +65,14 @@ func click(screen: Vector2, right: bool) -> bool:
 		return false
 	var point: Vector2 = view._screen_to_map(screen)
 	point.x = wrapf(point.x,-180,180)
+	if right and Input.is_key_pressed(KEY_SHIFT):
+		if manager.cancel_movement(selected):
+			update_status()
+		else:
+			info.text = "Cannot halt at this location."
+		return true
 	if not manager.order_formation(selected,point):
-		info.text = "Order declined. Choose friendly land and wait for current movement to finish."
+		info.text = "Order declined. Check land access, range and supply. Shift-right-click to halt."
 		return true
 	deploying = false
 	update_status()
@@ -83,6 +89,8 @@ func update_status() -> void:
 		status = "To %s | %d min remaining" % [g.target.name, ceili((g.arrival-state.simulation_unix_time)/60.0)]
 	elif not deploying:
 		status = "%s | Right-click friendly land to move" % g.origin.name
+	var stock := Forces.resources(g,state.simulation_unix_time)
+	status += " | Supply %d%% | Ready %d%%" % [stock.x/100,stock.y/100]
 	var equipment := PackedStringArray()
 	for item in g.equipment:
 		equipment.append("%d %s" % [g.equipment[item],item.replace("_"," ")])
@@ -112,9 +120,10 @@ func _draw() -> void:
 		var tint := Color("#ffcc60") if id == selected else Color.WHITE
 		if not g.target.is_empty():
 			var previous := center
-			for i in range(1,33):
-				var when := state.simulation_unix_time + ceili((g.arrival-state.simulation_unix_time)*i/32.0)
-				var point: Vector2 = view._map_to_screen(Forces.position(g,when))
+			for step in g.route:
+				if g.departure+step[2]<=state.simulation_unix_time:
+					continue
+				var point: Vector2 = view._map_to_screen(Vector2(step[0],step[1]))
 				if absf(point.x-previous.x)<180*view.zoom:
 					draw_line(previous,point,tint,2,true)
 				previous = point

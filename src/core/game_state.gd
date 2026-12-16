@@ -341,7 +341,7 @@ func to_dictionary() -> Dictionary:
 
 func from_dictionary(
 	data: Dictionary,
-	format_version: int = 4,
+	format_version: int = 5,
 	economy_definitions: Dictionary = {}
 ) -> bool:
 	if not is_valid_state_dictionary(data, format_version):
@@ -404,6 +404,8 @@ func from_dictionary(
 	economic_state = parsed_economic_state
 	formations = data.formations.duplicate(true) if format_version >= 4 else Forces.reserves(countries)
 	territorial_control = parsed_territorial_control
+	if format_version == 4:
+		Forces.migrate(formations,parsed_simulation_time,territorial_control)
 	active_battle_refs = parsed_active_battle_refs
 	settings = parsed_settings
 	simulation_unix_time = parsed_simulation_time
@@ -427,7 +429,7 @@ static func is_valid_state_dictionary(
 	]
 	if format_version >= 2:
 		required_keys.append("selected_country_id")
-	if format_version not in [1,2,3,4]:
+	if format_version not in [1,2,3,4,5]:
 		return false
 	for key in required_keys:
 		if not data.has(key):
@@ -461,7 +463,7 @@ static func is_valid_state_dictionary(
 			return false
 	if not _is_reference_array(data["military_formation_refs"], "formation_"):
 		return false
-	if format_version >= 4 and not Forces.valid(data):
+	if format_version >= 4 and not Forces.valid(data,format_version):
 		return false
 	if not _is_territorial_control_map(
 		data["territorial_control"],

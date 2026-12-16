@@ -1,5 +1,6 @@
 extends RefCounted
 ## Pure strategic records. Positions between endpoints derive from the campaign clock.
+const Router = preload("res://src/world/land_routes.gd")
 static var templates: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/formation_templates.json"))
 
 static func reserves(countries: Dictionary) -> Dictionary:
@@ -10,57 +11,167 @@ static func reserves(countries: Dictionary) -> Dictionary:
 			result["formation_%s_%s" % [owner,kind]] = {
 				"owner":owner, "kind":kind, "personnel":int(spec.personnel),
 				"equipment":spec.equipment.duplicate(), "origin":{}, "target":{},
-				"departure":0, "arrival":0}
+				"departure":0, "arrival":0, "route":[], "supply":10000, "readiness":10000, "rest":0}
 	return result
 
 static func xy(point: Dictionary) -> Vector2:
 	return Vector2(point.longitude,point.latitude)
 
-static func sphere(p: Vector2) -> Vector3:
-	var lon := deg_to_rad(p.x)
-	var lat := deg_to_rad(p.y)
-	return Vector3(cos(lat)*cos(lon), sin(lat), cos(lat)*sin(lon))
-
 static func position(group: Dictionary, now: int) -> Vector2:
 	if group.origin.is_empty():
 		return Vector2.INF
 	var a := xy(group.origin)
-	if group.target.is_empty() or now <= group.departure:
+	var elapsed := now-int(group.departure)
+	if group.target.is_empty() or elapsed<=0:
 		return a
-	var b := xy(group.target)
-	if now >= group.arrival:
-		return b
-	var fraction := float(now-group.departure)/float(group.arrival-group.departure)
-	var v := sphere(a).slerp(sphere(b),fraction).normalized()
-	return Vector2(rad_to_deg(atan2(v.z,v.x)),rad_to_deg(asin(clampf(v.y,-1,1))))
+	var previous := 0
+	for step in group.route:
+		var p := Vector2(step[0],step[1])
+		if elapsed<=step[2]:
+			var ratio := float(elapsed-previous)/float(step[2]-previous)
+			var lon := a.x+wrapf(p.x-a.x,-180,180)*ratio
+			return Vector2(wrapf(lon,-180,180),lerpf(a.y,p.y,ratio))
+		a = p
+		previous = int(step[2])
+	return xy(group.target)
 
-static func order(group: Dictionary, destination: Dictionary, now: int) -> bool:
-	if destination.get("adm0") != group.owner or not group.target.is_empty():
+static func resources(g: Dictionary, now: int) -> Vector2i:
+	var stock := Vector2i(g.supply,g.readiness)
+	if g.target.is_empty():
+		var minutes := maxi(0,floori((now-g.rest)/60.0))
+		var rate := 5 if g.origin.get("road",false) else 2
+		return (stock+Vector2i(rate,3)*minutes).min(Vector2i(10000,10000))
+	var elapsed := now-int(g.departure)
+	var previous := 0
+	var used := 0
+	for step in g.route:
+		if elapsed<=step[2]:
+			used += ceili((step[3]-used)*float(elapsed-previous)/(step[2]-previous))
+			break
+		previous = int(step[2])
+		used = int(step[3])
+	return stock-Vector2i(used,ceili(used*0.65))
+
+static func settle(g: Dictionary, point: Dictionary, now: int) -> void:
+	var stock := resources(g,now)
+	g.supply = stock.x
+	g.readiness = stock.y
+	g.rest = now
+	g.origin = point.duplicate()
+	g.target = {}
+	g.route = []
+	g.departure = 0
+	g.arrival = 0
+
+static func order(g: Dictionary, destination: Dictionary, now: int, router: RefCounted, control: Dictionary) -> bool:
+	if destination.get("adm0") != g.owner:
 		return false
-	if group.origin.is_empty():
-		group.origin = destination.duplicate()
+	var end := xy(destination)
+	var cell_value: int = router.sample(Router.cell(end))
+	if not router.allowed(cell_value,g.owner,control):
+		return false
+	destination.road = bool(cell_value & Router.ROAD)
+	if g.origin.is_empty():
+		settle(g,destination,now)
 		return true
-	var distance := GeographicProjection.distance_km(xy(group.origin),xy(destination))
-	if not is_finite(distance) or distance < 0.01:
+	if not g.target.is_empty():
 		return false
-	group.target = destination.duplicate()
-	group.departure = now
-	group.arrival = now + ceili(distance*3600.0/templates[group.kind].speed_kmh)
+	var a := xy(g.origin)
+	if GeographicProjection.distance_km(a,end)<0.01:
+		return false
+	var route: Array = router.plan(a,end,g.owner,control)
+	if route.is_empty():
+		return false
+	var stock := resources(g,now)
+	var speed := float(templates[g.kind].speed_kmh)*(0.55+0.45*stock.y/10000.0)
+	var seconds := 0
+	var used := 0.0
+	for step in route:
+		var b := Vector2(step[0],step[1])
+		var distance := GeographicProjection.distance_km(a,b)
+		var weight := Router.cost(int(step[2]))
+		seconds += maxi(1,ceili(distance*weight*3600/speed))
+		used += distance*weight*(3.0 if g.kind=="mobile" else 2.0)
+		step[2] = seconds
+		step.append(ceili(used))
+		a = b
+	if used>stock.x or ceili(used*0.65)>stock.y:
+		return false
+	g.supply = stock.x
+	g.readiness = stock.y
+	g.target = destination.duplicate()
+	g.departure = now
+	g.arrival = now+seconds
+	g.route = route
 	return true
 
 static func advance(groups: Dictionary, now: int) -> void:
-	for id in groups:
-		var g: Dictionary = groups[id]
-		if not g.target.is_empty() and now >= g.arrival:
-			g.origin = g.target
-			g.target = {}
-			g.departure = 0
-			g.arrival = 0
+	for g in groups.values():
+		if not g.target.is_empty() and now>=g.arrival:
+			settle(g,g.target,int(g.arrival))
+
+static func migrate(groups: Dictionary, now: int, control: Dictionary) -> void:
+	for g in groups.values():
+		var target: Dictionary = g.target
+		if not target.is_empty():
+			var a := xy(g.origin)
+			var b := xy(target)
+			var fraction := float(now-g.departure)/float(g.arrival-g.departure)
+			var lon := wrapf(a.x+wrapf(b.x-a.x,-180,180)*fraction,-180,180)
+			var point := Vector2(lon,lerpf(a.y,b.y,fraction))
+			var geo := preload("res://src/world/admin_index.gd").new()
+			var here := geo.lookup(point)
+			if here.get("adm0")==g.owner:
+				g.origin = here
+		g.merge({"supply":10000,"readiness":10000,"rest":now,"route":[]},true)
+		g.target = {}
+		g.departure = 0
+		g.arrival = 0
+		if not target.is_empty():
+			if not order(g,target,now,Router.new(),control):
+				push_warning("Legacy order held at origin because no supported route was found.")
+
+static func valid_route(g: Dictionary, now: int) -> bool:
+	if not g.get("route") is Array or not whole(g.get("rest")) or g.rest>now:
+		return false
+	for key in ["supply","readiness"]:
+		if not whole(g.get(key)) or g[key]>10000:
+			return false
+	if g.target.is_empty():
+		return g.route.is_empty()
+	var seconds := 0
+	var used := 0
+	var p := xy(g.origin)
+	var router := Router.new()
+	var previous := Router.cell(p)
+	for step in g.route:
+		if not step is Array or step.size()!=4:
+			return false
+		if typeof(step[0]) not in [TYPE_FLOAT,TYPE_INT] or typeof(step[1]) not in [TYPE_FLOAT,TYPE_INT]:
+			return false
+		p = Vector2(step[0],step[1])
+		if not GeographicProjection.is_valid_coordinate(p.x,p.y):
+			return false
+		if not whole(step[2]) or step[2]<=seconds or not whole(step[3]) or step[3]<used:
+			return false
+		var cell := Router.cell(p)
+		var dx := wrapi(cell.x-previous.x,-3600,3600)
+		var dy := cell.y-previous.y
+		if absi(dx)>1 or absi(dy)>1 or not router.allowed(router.sample(cell),g.owner,{}):
+			return false
+		if dx!=0 and dy!=0:
+			for side in [Vector2i(dx,0),Vector2i(0,dy)]:
+				if not router.allowed(router.sample(previous+side),g.owner,{}):
+					return false
+		previous = cell
+		seconds = int(step[2])
+		used = int(step[3])
+	return seconds>0 and g.arrival==g.departure+seconds and used<=g.supply and ceili(used*0.65)<=g.readiness and p==xy(g.target)
 
 static func whole(n: Variant) -> bool:
 	return typeof(n) in [TYPE_FLOAT,TYPE_INT] and is_finite(n) and n>=0 and n==floorf(n)
 
-static func valid(data: Dictionary) -> bool:
+static func valid(data: Dictionary, version: int) -> bool:
 	var groups: Variant = data.get("formations")
 	if not groups is Dictionary or groups.size()!=data.military_formation_refs.size() or groups.size()!=data.countries.size()*templates.size():
 		return false
@@ -96,6 +207,8 @@ static func valid(data: Dictionary) -> bool:
 			for field in ["adm0","region_id","territory_id"]:
 				if actual[field]!=point.get(field):
 					return false
+		if version>=5 and not valid_route(g,int(data.simulation_unix_time)):
+			return false
 		if g.target.is_empty():
 			if g.arrival!=0 or g.departure!=0:
 				return false
