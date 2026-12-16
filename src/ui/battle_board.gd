@@ -109,8 +109,10 @@ func refresh() -> void:
 		labels[key].text = "%s   /   %s   /   %ds   /   Tickets %d : %d%s\n%s" % [record.site.name,status,field.time_elapsed,field.objectives.tickets[0],field.objectives.tickets[1],support,"    /    ".join(participants)]
 
 func display_name(id: String) -> String:
+	if not game.game_state.formations.has(id):
+		return id+" (retired)"
 	var g: Dictionary = game.game_state.formations[id]
-	return g.owner.to_upper()+" "+GameState.Forces.templates[g.kind].name
+	return g.owner.to_upper()+" "+GameState.Forces.templates[g.kind].name+" "+id.get_slice("_",3)
 
 func add_battle(key: String) -> void:
 	var label := Label.new()

@@ -1,0 +1,9 @@
+{
+  "reserve":{"eligible":12000,"recruits":0,"personnel":920,"rifle_squad":84,"main_battle_tank":8},
+  "programs":{
+    "recruits":{"label":"Recruit","batch":320,"minutes":60,"cost":320,"from":"eligible","inputs":{"food":16000}},
+    "personnel":{"label":"Train","batch":320,"minutes":180,"cost":640,"from":"recruits","inputs":{"food":32000,"electricity":12000}},
+    "rifle_squad":{"label":"Squad kits","batch":12,"minutes":90,"cost":600,"inputs":{"military_components":12000,"steel":8000,"electricity":12000}},
+    "main_battle_tank":{"label":"Armor","batch":4,"minutes":240,"cost":2400,"inputs":{"military_components":32000,"steel":80000,"electricity":40000}}
+  }
+}

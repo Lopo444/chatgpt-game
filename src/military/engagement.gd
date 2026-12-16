@@ -111,7 +111,7 @@ static func valid_all(data: Dictionary) -> bool:
 		if entry.participants.size()<2 or entry.losses.size()!=entry.participants.size() or entry.winner not in [-1,0,1,-1.0,0.0,1.0]:
 			return false
 		for id in entry.participants:
-			if not data.formations.has(id):
+			if not id is String or not id.begins_with("formation_"):
 				return false
 		for loss in entry.losses:
 			if not loss is Dictionary or not GameState.Forces.whole(loss.get("personnel")):

@@ -310,8 +310,13 @@ func _process(delta: float) -> void:
 	for minute in step_count:
 		game_state.advance_simulation(seconds_per_step)
 		_arrivals()
-		if not economy_simulation.advance(game_state, seconds_per_step):
+		if not economy_simulation.advance_clock(game_state, seconds_per_step):
 			game_error.emit("Economic simulation update failed.")
+		GameState.Mobilization.minute(game_state)
+		_update_contacts()
+	simulation_advanced.emit()
+
+func _update_contacts() -> void:
 	var active := {}
 	for candidate in contacts():
 		var key := "|".join(candidate.participants)
@@ -319,7 +324,6 @@ func _process(delta: float) -> void:
 		if not _contact_keys.has(key):
 			contact_started.emit(candidate)
 	_contact_keys = active
-	simulation_advanced.emit()
 
 
 func _on_world_territorial_change(change: Dictionary) -> void:

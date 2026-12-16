@@ -16,6 +16,8 @@ var countries: Dictionary[String, Dictionary] = {}
 var player_controlled_country_ids: Array[String] = []
 var economic_state: Dictionary[String, Dictionary] = {}
 const Forces = preload("res://src/military/formations.gd")
+const Mobilization = preload("res://src/military/mobilization.gd")
+var depots := {}
 var playback := {"speed":1,"pending":0.0}
 var formations := {}
 var military_formation_refs: Array[String]:
@@ -108,6 +110,7 @@ func initialize_new_game(
 	player_controlled_country_ids = new_player_controlled_country_ids
 	economic_state = new_economic_state
 	formations = Forces.reserves(countries)
+	depots = Mobilization.initial(countries)
 	territorial_control = new_territorial_control
 	battles = {}
 	next_battle = 1
@@ -352,6 +355,7 @@ func to_dictionary() -> Dictionary:
 		"countries": countries.duplicate(true),
 		"player_controlled_country_ids": player_controlled_country_ids.duplicate(),
 		"economic_state": economic_state.duplicate(true),
+		"depots": depots.duplicate(true),
 		"playback": playback.duplicate(),
 		"formations": formations.duplicate(true),
 		"military_formation_refs": military_formation_refs.duplicate(),
@@ -429,6 +433,7 @@ func from_dictionary(
 	countries = parsed_countries
 	player_controlled_country_ids = parsed_player_country_ids
 	economic_state = parsed_economic_state
+	depots = data.depots.duplicate(true) if format_version>=8 else Mobilization.initial(countries)
 	playback = data.playback.duplicate() if format_version>=8 else {"speed":1,"pending":0.0}
 	formations = data.formations.duplicate(true) if format_version >= 4 else Forces.reserves(countries)
 	territorial_control = parsed_territorial_control
@@ -500,6 +505,8 @@ static func is_valid_state_dictionary(
 	if not _is_reference_array(data["military_formation_refs"], "formation_"):
 		return false
 	if format_version >= 8:
+		if not Mobilization.valid(data):
+			return false
 		var timing = data.get("playback")
 		if not timing is Dictionary or not Forces.whole(timing.get("speed")) or int(timing.speed) not in SimulationClock.SPEED_MULTIPLIERS:
 			return false

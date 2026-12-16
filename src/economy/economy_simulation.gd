@@ -71,6 +71,19 @@ func is_valid_runtime_state(state: GameState) -> bool:
 	)
 
 
+# GameManager holds validated records. Between events only the timers change.
+func advance_clock(state: GameState, seconds: int) -> bool:
+	for record in state.economic_state.values():
+		var tick: Dictionary = record.tick_schedule
+		if tick.production_accumulator_seconds + seconds >= PRODUCTION_INTERVAL_SECONDS or maxf(
+			tick.market_accumulator_seconds, tick.finance_accumulator_seconds
+		) + seconds >= DAILY_INTERVAL_SECONDS:
+			return advance(state, seconds)
+	for record in state.economic_state.values():
+		_advance_country(record, seconds)
+	return true
+
+
 func advance(state: GameState, elapsed_seconds: int) -> bool:
 	if not ready:
 		push_error("Economic definitions are not ready.")

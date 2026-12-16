@@ -39,8 +39,7 @@ static func resources(g: Dictionary, now: int) -> Vector2i:
 	var stock := Vector2i(g.supply,g.readiness)
 	if g.target.is_empty():
 		var minutes := maxi(0,floori((now-g.rest)/60.0))
-		var rate := 5 if g.origin.get("road",false) else 2
-		return (stock+Vector2i(rate,3)*minutes).min(Vector2i(10000,10000))
+		return Vector2i(stock.x,mini(10000,stock.y+3*minutes))
 	var elapsed := now-int(g.departure)
 	var previous := 0
 	var used := 0
@@ -173,14 +172,19 @@ static func whole(n: Variant) -> bool:
 
 static func valid(data: Dictionary, version: int) -> bool:
 	var groups: Variant = data.get("formations")
-	if not groups is Dictionary or groups.size()!=data.military_formation_refs.size() or groups.size()!=data.countries.size()*templates.size():
+	if not groups is Dictionary or groups.size()!=data.military_formation_refs.size() or (version<8 and groups.size()!=data.countries.size()*templates.size()):
 		return false
 	var index = null
 	for id in data.military_formation_refs:
 		var g: Variant = groups.get(id)
 		if not g is Dictionary or not data.countries.has(g.get("owner")) or not templates.has(g.get("kind")):
 			return false
-		if id != "formation_%s_%s" % [g.owner,g.kind] or not whole(g.get("personnel")):
+		var base := "formation_%s_%s" % [g.owner,g.kind]
+		if id != base:
+			var serial := int(String(id).trim_prefix(base+"_"))
+			if version<8 or serial<1 or id!=base+"_"+str(serial) or serial>=data.depots[g.owner].serial:
+				return false
+		if not g.get("priority",false) is bool or not whole(g.get("personnel")):
 			return false
 		if not g.get("equipment") is Dictionary or not whole(g.get("departure")) or not whole(g.get("arrival")):
 			return false
