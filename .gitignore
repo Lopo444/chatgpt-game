@@ -54,3 +54,4 @@ EfficiencyV2Backup_*/
 *.blend1
 *.blend2
 *.blend@
+/tools/reports/

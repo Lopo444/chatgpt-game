@@ -211,6 +211,7 @@ try {
         --quit `
         2>&1
 
+    if ($LASTEXITCODE -ne 0) { Add-Issue "Editor exited $LASTEXITCODE" }
     $godotOutput |
         Add-Content `
             -LiteralPath $report `
@@ -220,7 +221,7 @@ try {
         $godotOutput |
         Select-String `
             -Pattern `
-                "Parse Error",
+                "ERROR:", "Parse Error",
                 "SCRIPT ERROR",
                 "Failed to load script"
     )

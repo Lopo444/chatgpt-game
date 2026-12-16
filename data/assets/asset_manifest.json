@@ -15,6 +15,13 @@
       "scene": "res://assets/units/infantry/rifle_squad.tscn",
       "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
       "status": "placeholder_expected"
+    },
+    {
+      "id": "main_battle_tank",
+      "category": "vehicle",
+      "scene": "res://assets/units/vehicles/main_battle_tank.tscn",
+      "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
+      "status": "placeholder_expected"
     }
   ],
   "structures": [

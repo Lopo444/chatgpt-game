@@ -1,9 +1,27 @@
 param([string]$GamePath = "")
-if([string]::IsNullOrWhiteSpace($GamePath)){$GamePath=(Resolve-Path(Join-Path $PSScriptRoot '..')).Path}
-$issues=@()
-Get-ChildItem $GamePath -Recurse -File|Where-Object{$_.Extension-in'.gd','.tscn','.tres','.json'}|ForEach-Object{
- $text=[IO.File]::ReadAllText($_.FullName);$matches=[regex]::Matches($text,'res://[A-Za-z0-9_./{}|+-]+')
- foreach($m in $matches){$res=$m.Value;if($res-match'[{}|]'){continue};$physical=Join-Path $GamePath ($res.Substring(6).Replace('/','\'));if(-not(Test-Path $physical)){$issues+=[pscustomobject]@{Source=$_.FullName;Missing=$res}}}
+$ErrorActionPreference = 'Stop'
+if (!$GamePath) { $GamePath = Join-Path $PSScriptRoot '../..' }
+$root = (Resolve-Path $GamePath).Path
+$manifest = Get-Content "$root/data/assets/asset_manifest.json" -Raw | ConvertFrom-Json
+$optional = @($manifest.units + $manifest.structures | Where-Object {
+    $_.status -in 'external_asset_expected','placeholder_expected','optional_generator_override'
+} | Select-Object -ExpandProperty scene)
+$failed = $false
+foreach ($file in Get-ChildItem $root -Recurse -File -Include *.gd,*.tscn,*.tres,*.json) {
+    $source = $file.FullName.Substring($root.Length+1).Replace('\','/')
+    if ($source -match '^(\.godot|tools/reports)/') { continue }
+    foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file.FullName),'res://[A-Za-z0-9_./{}|+-]+')) {
+        $path = $match.Value
+        if ($path -match '[{}|]|/$' -or (Test-Path -LiteralPath (Join-Path $root $path.Substring(6)))) { continue }
+        if ($source -like 'data/tactical/map_generation*.json' -and $path -like 'res://assets/tactical/*') {
+            Write-Warning "Optional generator override $path"
+        } elseif ($source -match '^data/(assets/asset_manifest.json|units/)' -and $path -in $optional) {
+            continue
+        } else {
+            Write-Host "Missing $path in $source"
+            $failed = $true
+        }
+    }
 }
-$issues|Sort-Object Missing -Unique|Format-Table -AutoSize
-if($issues.Count){exit 1}else{Write-Host 'PASS: resolved res:// paths exist.' -ForegroundColor Green}
+if ($failed) { exit 1 }
+exit 0

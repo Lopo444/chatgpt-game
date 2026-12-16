@@ -1,6 +1,6 @@
 param([string]$GamePath = "")
 $ErrorActionPreference = 'Stop'
-if([string]::IsNullOrWhiteSpace($GamePath)){$GamePath=(Resolve-Path(Join-Path $PSScriptRoot '..')).Path}
+if([string]::IsNullOrWhiteSpace($GamePath)){$GamePath=(Resolve-Path(Join-Path $PSScriptRoot '../..')).Path}
 $manifestPath=Join-Path $GamePath 'data\assets\asset_manifest.json'
 if(-not(Test-Path $manifestPath)){throw "Missing asset manifest: $manifestPath"}
 $manifest=Get-Content $manifestPath -Raw|ConvertFrom-Json
