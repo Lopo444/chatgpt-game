@@ -32,3 +32,6 @@ Save format 5 supersedes format 4. See docs/architecture/ROUTING.md. Domestic or
 
 ## Phase 2E
 One active campaign battle can continue behind Earth and resume after a format 6 save. See docs/architecture/ENGAGEMENTS.md. Use GameManager.save_game to refresh the live snapshot.
+
+## Phase 2F
+Format 7 and concurrent field management supersede the single-battle limit. See docs/architecture/ENGAGEMENTS.md, tests/concurrent_test.gd and data/campaign_relations.json.

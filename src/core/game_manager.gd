@@ -366,6 +366,9 @@ func _halt(id: String, player: bool) -> bool:
 		return false
 	point.road = bool(routes.sample(routes.cell(GameState.Forces.xy(point))) & routes.ROAD)
 	GameState.Forces.settle(g,point,game_state.simulation_unix_time)
+	for record in game_state.battles.values():
+		if record.pending==id:
+			record.pending=""
 	return true
 
 func order_formation(id: String, point: Vector2) -> bool:
@@ -537,6 +540,9 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 	if not battle_hosts.has(key) or not battle_hosts[key].field.ended:
 		return
 	var field = battle_hosts[key].field
+	var pending: String = game_state.battles[key].pending
+	if pending!="":
+		_halt(pending,false)
 	var result := Engagement.resolve(game_state,key,field.winner_team,field.units,withdrawn)
 	_close_field(key)
 	if result.is_empty():
@@ -553,4 +559,6 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 			game_state.occupations[site.territory_id]=country
 		if game_state.territorial_control.has(site.territory_id):
 			world_simulation.change_military_controller(game_state,site.territory_id,country)
+		else:
+			_on_world_territorial_change({"territory_id":site.territory_id,"new_value":country,"change_type":"military_controller"})
 	battle_report.emit("%s | %s | Personnel lost %d / %d" % [site.name,outcome,result.losses[0].personnel,result.losses[1].personnel])

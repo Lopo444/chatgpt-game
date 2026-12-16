@@ -45,6 +45,8 @@
       "id": "campaign_engagement",
       "root": "res://src/military/engagement.gd",
       "host": "res://src/tactical/campaign_field.gd",
+      "board": "res://src/ui/battle_board.gd",
+      "relations": "res://data/campaign_relations.json",
       "status": "prototype"
     },
     {

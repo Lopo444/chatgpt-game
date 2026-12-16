@@ -21,3 +21,5 @@ StrategicMapView owns Earth interaction and EarthAtlas handles tile queries and 
 GameManager validates strategic orders through WorldSimulation.subdivision_at. GameState owns formations and settles arrivals. src/military/formations.gd computes progress. src/ui/formation_layer.gd presents the roster and routes. SaveSystem writes format 5. LandRoutes builds local A* grids. See ROUTING.md. AdminIndex reads local Natural Earth polygons independently of rendering.
 
 Phase 2E supersedes the local-only tactical outcome and format 5 notes. GameManager coordinates campaign_field.gd, engagement.gd and format 6 persistence. See ENGAGEMENTS.md.
+
+Phase 2F uses GameState.battles and GameManager.battle_hosts keyed by ID. BattleBoard is a read-only presentation with explicit manager commands. Format 7 persists pending support, occupation, active fields and recent results.

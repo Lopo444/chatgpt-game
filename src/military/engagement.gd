@@ -99,9 +99,13 @@ static func valid_all(data: Dictionary) -> bool:
 			used[id]=true
 	if data.battle_history.size()>40:
 		return false
+	var archived := {}
 	for entry in data.battle_history:
 		if not entry is Dictionary or not entry.get("site") is Dictionary or not entry.site.get("name") is String or not entry.get("id") is String or not number(entry.get("winner")):
 			return false
+		if archived.has(entry.id) or data.battles.has(entry.id) or (entry.id.begins_with("battle_field_") and int(entry.id.trim_prefix("battle_field_"))>=data.next_battle):
+			return false
+		archived[entry.id] = true
 		if not entry.get("participants") is Array or not entry.get("losses") is Array or not entry.get("withdrawn") is bool:
 			return false
 		if entry.participants.size()<2 or entry.losses.size()!=entry.participants.size() or entry.winner not in [-1,0,1,-1.0,0.0,1.0]:
