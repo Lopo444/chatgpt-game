@@ -35,8 +35,24 @@ func load_manifest(path: String = "res://data/assets/asset_manifest.json") -> Pa
                 by_id[asset_id] = record
     return errors
 
-func resolve_scene(asset_id: String) -> PackedScene:
+func local_scene(key: String) -> PackedScene:
+    if OS.get_environment("FIELD_PORTABLE") == "1" or not key.is_valid_identifier():
+        return null
+    var path := "res://assets/local_detail/" + key
+    if not ResourceLoader.exists(path + ".glb"):
+        return null
+    var wrapper := path + ".tscn"
+    if ResourceLoader.exists(wrapper):
+        return load(wrapper) as PackedScene
+    return load(path + ".glb") as PackedScene
+
+func resolve_scene(asset_id: String, variant: int = 0) -> PackedScene:
     var record: Dictionary = by_id.get(asset_id, {})
+    var options: Array = record.get("local_variants",[])
+    if not options.is_empty():
+        var detail := local_scene(options[posmod(variant,options.size())])
+        if detail and valid_sockets(detail,record):
+            return detail
     var path := str(record.get("scene", ""))
     if path.is_empty() or not ResourceLoader.exists(path):
         return null

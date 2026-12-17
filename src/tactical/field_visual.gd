@@ -5,6 +5,9 @@ var gun: Node3D
 var muzzle: Node3D
 var left: Node3D
 var right: Node3D
+var player: AnimationPlayer
+var flag: MeshInstance3D
+var recoil: Tween
 var phase := 0.0
 
 func configure(scene: PackedScene, team: int) -> void:
@@ -24,7 +27,13 @@ func configure(scene: PackedScene, team: int) -> void:
         mount.reparent(turret)
     if team == 1:
         rotation.y = PI
-    var flag := MeshInstance3D.new()
+    player = model.find_child("AnimationPlayer",true,false)
+    if player:
+        for clip in ["idle","walk","sprint"]:
+            if player.has_animation(clip):
+                player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+        play_motion("idle")
+    flag = MeshInstance3D.new()
     var band := CylinderMesh.new()
     band.height = 0.045
     band.radial_segments = 24
@@ -46,6 +55,8 @@ func advance(velocity: Vector3, dt: float) -> void:
         if turret:
             turret.rotation.y = move_toward(wrapf(turret.rotation.y + rotation.y - heading,-PI,PI),0,dt)
         rotation.y = heading
+    if player:
+        play_motion(("sprint" if velocity.length_squared() > 10.0 else "walk") if moving else "idle")
     if left and right:
         phase = fmod(phase + velocity.length() * dt * 4.0, TAU) if moving else 0.0
         left.rotation.x = 0.46 * sin(phase)
@@ -60,4 +71,30 @@ func shot_origin(destination: Vector3) -> Vector3:
             var offset := destination - gun.global_position
             var horizontal := Vector2(offset.x,offset.z).length()
             gun.rotation.x = clampf(atan2(offset.y,horizontal),-0.15,0.35)
-    return muzzle.global_position if muzzle else global_position + Vector3.UP * 1.5
+    var origin := muzzle.global_position if muzzle else global_position + Vector3.UP * 1.5
+    if is_inside_tree() and (gun or player):
+        if recoil:
+            recoil.kill()
+        var part: Node3D = gun if gun else get_child(0)
+        if not part.has_meta("rest"):
+            part.set_meta("rest",part.position)
+        var rest: Vector3 = part.get_meta("rest")
+        recoil = create_tween()
+        recoil.tween_property(part,"position",rest + Vector3.BACK * (0.13 if gun else 0.025),0.045)
+        recoil.tween_property(part,"position",rest,0.18)
+    return origin
+
+func play_motion(clip: String) -> void:
+    if player.current_animation != clip and player.has_animation(clip):
+        player.play(clip,0.13)
+
+func can_fall() -> bool:
+    return player != null and player.has_animation("fall")
+
+func fall() -> void:
+    flag.hide()
+    play_motion("fall")
+    var cleanup := create_tween()
+    cleanup.tween_interval(6.0)
+    cleanup.tween_property(self,"position:y",position.y - 0.6,1.0)
+    cleanup.tween_callback(queue_free)

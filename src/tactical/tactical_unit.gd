@@ -66,7 +66,10 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     if definition.visual != null:
         presentation = preload("res://src/tactical/field_visual.gd").new()
         add_child(presentation)
-        presentation.configure(definition.visual, team)
+        var chosen: PackedScene = definition.visual
+        if team == 1 and not definition.get("variants",[]).is_empty():
+            chosen = definition.variants[0]
+        presentation.configure(chosen, team)
     else:
         body_mesh = MeshInstance3D.new()
         if kind == "infantry":
@@ -128,6 +131,10 @@ func take_hit(amount: float) -> void:
     if hp <= 0.0:
         alive = false
         visible = false
+        if presentation and presentation.can_fall() and not seated and is_inside_tree():
+            presentation.reparent(get_parent())
+            presentation.fall()
+            presentation = null
         collision_layer = 0
         collision_mask = 0
         get_parent().call("release_route_reservation", tactical_id)

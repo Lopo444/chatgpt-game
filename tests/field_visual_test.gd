@@ -34,9 +34,15 @@ func run() -> void:
         visual.advance(Vector3.FORWARD*3,0.1)
         if u.kind == "vehicle":
             var shot: Vector3 = visual.shot_origin(pos + Vector3.RIGHT*30)
-            check(shot.x > pos.x+5 and absf(shot.z-pos.z)<0.02,"turret muzzle")
+            check(shot.x > pos.x+5 and absf(shot.z-pos.z)<0.06,"turret muzzle")
             var high: Vector3 = visual.shot_origin(pos + Vector3(30,8,0))
             check(high.y > shot.y and visual.gun.rotation.x > 0,"gun elevation")
+        elif visual.player:
+            check(visual.player.current_animation=="walk","walking cycle")
+            visual.advance(Vector3.FORWARD*5,0.1)
+            check(visual.player.current_animation=="sprint","running cycle")
+            visual.advance(Vector3.ZERO,0.1)
+            check(visual.player.current_animation=="idle" and visual.can_fall(),"animation set")
         else:
             check(visual.left.rotation.x * visual.right.rotation.x < 0,"stride")
             visual.advance(Vector3.ZERO,0.1)

@@ -26,7 +26,10 @@
         "SelectionAnchor",
         "CameraFocus"
       ],
-      "status": "active"
+      "status": "active",
+      "local_variants": [
+        "operator"
+      ]
     },
     {
       "id": "main_battle_tank",
@@ -37,7 +40,11 @@
         "SelectionAnchor",
         "CameraFocus"
       ],
-      "status": "active"
+      "status": "active",
+      "local_variants": [
+        "abrams",
+        "leopard"
+      ]
     },
     {
       "id": "tracked_ifv",
@@ -48,7 +55,10 @@
         "SelectionAnchor",
         "CameraFocus"
       ],
-      "status": "visual_only"
+      "status": "visual_only",
+      "local_variants": [
+        "dragoon"
+      ]
     },
     {
       "id": "utility_helicopter",
@@ -59,7 +69,10 @@
         "SelectionAnchor",
         "CameraFocus"
       ],
-      "status": "visual_only"
+      "status": "visual_only",
+      "local_variants": [
+        "gazelle"
+      ]
     }
   ],
   "structures": [
@@ -81,7 +94,16 @@
         8,
         5.46,
         8
+      ],
+      "local_variants": [
+        "block4",
+        "block2",
+        "block3"
       ]
     }
-  ]
+  ],
+  "local_catalog": {
+    "recon_vehicle": "scout",
+    "conifer": "spruce"
+  }
 }
