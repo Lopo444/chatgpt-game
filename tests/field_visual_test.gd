@@ -20,6 +20,11 @@ func run() -> void:
             var jet := scene.instantiate()
             check(not jet.get_node("Model/f22a/collision").visible,"visible collision hull")
             jet.free()
+    for group in registry.manifest.support_visuals.values():
+        for key in group:
+            var support := registry.local_scene(key)
+            if support:
+                check(registry.valid_sockets(support,{"id":key,"required_sockets":["Muzzle","CameraFocus","SelectionAnchor"]}),key)
     var field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
     root.add_child(field)
     field.set_physics_process(false)
@@ -34,7 +39,10 @@ func run() -> void:
         visual.advance(Vector3.FORWARD*3,0.1)
         if u.kind == "vehicle":
             var shot: Vector3 = visual.shot_origin(pos + Vector3.RIGHT*30)
-            check(shot.x > pos.x+5 and absf(shot.z-pos.z)<0.06,"turret muzzle")
+            var target := pos + Vector3.RIGHT*30
+            var aim: Vector3 = -visual.gun.global_basis.z.normalized()
+            check(shot.x > pos.x+5 and aim.dot(shot.direction_to(target)) > 0.9999,"turret muzzle")
+            check(shot.is_equal_approx(visual.muzzle.global_position),"tracer socket")
             var high: Vector3 = visual.shot_origin(pos + Vector3(30,8,0))
             check(high.y > shot.y and visual.gun.rotation.x > 0,"gun elevation")
         elif visual.player:
@@ -59,6 +67,16 @@ func run() -> void:
         check(slots.entrances[0].z > obstacle.node.find_children("*","CollisionShape3D",false,false)[0].shape.size.z/2,"door inside")
         break
     check(found,"missing generated house")
+    var rifle = field.units.filter(func(u): return u.kind=="infantry" and u.team==0)[0]
+    var enemy = field.units.filter(func(u): return u.team==1)[0]
+    rifle._fire(enemy,field)
+    check(not field.tracers.is_empty(),"missing tracer")
+    var view = rifle.presentation
+    var falls: bool = view.can_fall()
+    rifle.take_hit(rifle.max_hp+1)
+    check(not rifle.alive and rifle.collision_layer==0,"death collision")
+    if falls:
+        check(view.player.current_animation=="fall" and not view.flag.visible,"death animation")
     field.free()
     if not failed:
         print("Field visual tests passed.")

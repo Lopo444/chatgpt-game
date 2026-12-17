@@ -45,6 +45,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
             var scene := registry.resolve_scene(entry.id)
             if scene and registry.valid_sockets(scene,entry):
                 structure_scenes[entry.id] = scene
+                for slot in range(1,entry.get("local_variants",[]).size()):
+                    structure_scenes[entry.id+str(slot)] = registry.resolve_scene(entry.id,slot)
     _create_environment();_create_heightfield();_create_roads();_create_water_and_bridges();_create_structure_kits();_create_forest_multimesh();_create_rocks();_place_objectives()
     report.validate(half_extent,obstacles,objective_positions,terrain_services.bridge_features);report.elapsed_ms=Time.get_ticks_msec()-started
     report.save_to("user://last_battlefield_generation_report.json")
@@ -54,6 +56,16 @@ func _create_environment()->void:
     var world:=WorldEnvironment.new();var env:=Environment.new();env.background_mode=Environment.BG_COLOR
     var colors={"temperate":Color(0.48,0.66,0.82),"forest":Color(0.42,0.58,0.70),"desert":Color(0.76,0.70,0.59),"snow":Color(0.68,0.74,0.80),"coastal":Color(0.42,0.67,0.82),"urban":Color(0.43,0.48,0.53)}
     env.background_color=colors.get(biome,Color(0.48,0.66,0.82));env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=env.background_color.lightened(0.2);env.ambient_light_energy=0.85;world.environment=env;root.add_child(world)
+    var sky := ProceduralSkyMaterial.new()
+    sky.sky_top_color = env.background_color.darkened(0.27)
+    sky.sky_horizon_color = env.background_color.lightened(0.64)
+    sky.ground_horizon_color = sky.sky_horizon_color
+    env.sky = Sky.new()
+    env.sky.sky_material = sky
+    env.background_mode = Environment.BG_SKY
+    env.fog_enabled = true
+    env.fog_light_color = sky.sky_horizon_color
+    env.fog_density = 0.00065
     var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.5;sun.shadow_enabled=true;root.add_child(sun)
 
 func _create_heightfield() -> void:
@@ -182,6 +194,7 @@ func _create_heightfield() -> void:
     terrain_visual.material_override = _ground_material()
 
     terrain_body.add_child(terrain_visual)
+    preload("res://src/tactical/generation/field_backdrop.gd").build(root,half_extent,resolution,terrain_services,_ground_material())
 
     #
     # Generate collision from the same terrain triangles.
@@ -617,6 +630,8 @@ func _structure(
 
     var variants := ["small_building","medium_building","industrial"]
     var chosen := "%s_%s" % [biome,variants[index % variants.size()]]
+    if not structure_scenes.has(chosen):
+        chosen = ["field_house","temperate_small_building","field_depot"][index % 3]
     var spec := registry.record(chosen)
     var body := StaticBody3D.new()
     body.name = "GeneratedBuilding_%d" % index
@@ -631,7 +646,8 @@ func _structure(
     )
 
     if structure_scenes.has(chosen):
-        var building: Node3D = structure_scenes[chosen].instantiate()
+        var variant_key: String = chosen + str((absi(roundi(position.x)) + index) % 3)
+        var building: Node3D = structure_scenes.get(variant_key,structure_scenes[chosen]).instantiate()
         if spec.has("reference_size"):
             var ref: Array = spec.reference_size
             building.scale = size / Vector3(ref[0],ref[1],ref[2])
@@ -862,6 +878,25 @@ func _create_forest_multimesh() -> void:
     #
     # Trunks
     #
+    var spruce := registry.local_scene(registry.manifest.get("local_catalog",{}).get("conifer","spruce"))
+    if spruce and biome != "desert":
+        var tree := spruce.instantiate()
+        var branches := tree.find_child("Spruce",true,false) as MeshInstance3D
+        if branches and branches.mesh:
+            var stand := MultiMeshInstance3D.new()
+            stand.name = "ForestCanopies"
+            var batch := MultiMesh.new()
+            batch.transform_format = MultiMesh.TRANSFORM_3D
+            batch.mesh = branches.mesh
+            batch.instance_count = count
+            for i in count:
+                batch.set_instance_transform(i,tree_transforms[i])
+            stand.multimesh = batch
+            root.add_child(stand)
+            tree.free()
+            report.increment("trees",count)
+            return
+        tree.free()
     var trunk_mesh := CylinderMesh.new()
     trunk_mesh.top_radius = 0.24
     trunk_mesh.bottom_radius = 0.40
@@ -978,6 +1013,21 @@ func _create_forest_multimesh() -> void:
     )
 
 func _create_rocks()->void:
+    var stone := SphereMesh.new()
+    stone.radial_segments = 9
+    stone.rings = 4
+    var surface := StandardMaterial3D.new()
+    surface.albedo_color = Color(0.32,0.31,0.29)
+    surface.roughness = 1.0
+    var rock_mesh := ArrayMesh.new()
+    var buffers := stone.get_mesh_arrays()
+    var points: PackedVector3Array = buffers[Mesh.ARRAY_VERTEX]
+    for j in points.size():
+        var v := points[j]
+        points[j] = v*(1.01+0.16*sin(v.x*17+v.z*15+v.y*6))
+    buffers[Mesh.ARRAY_VERTEX] = points
+    rock_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,buffers)
+    rock_mesh.surface_set_material(0,surface)
     var count=mini(240,int(half_extent*metadata.forest_cover));for i in range(count):
         var pos=_random_position(10)
         if legacy_layout or _near_spawn(pos,22) or not _clear_site(pos,2.0):
@@ -989,12 +1039,9 @@ func _create_rocks()->void:
         body.collision_layer=1
         root.add_child(body)
         var visual:=MeshInstance3D.new()
-        var box:=BoxMesh.new()
-        box.size=size
-        visual.mesh=box
-        var mat:=StandardMaterial3D.new()
-        mat.albedo_color=Color(0.32,0.31,0.29)
-        visual.material_override=mat
+        visual.mesh=rock_mesh
+        visual.scale=size*Vector3(1.18,1.05,1.03)
+        visual.rotation.y=pos.x+pos.z
         body.add_child(visual)
         var collision:=CollisionShape3D.new()
         var shape:=BoxShape3D.new()

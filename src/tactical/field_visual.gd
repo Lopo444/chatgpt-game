@@ -1,5 +1,7 @@
 extends Node3D
 ## Presentation only. The unit owns orders, time, hit rolls and collision.
+static var colors: Dictionary = {}
+var flash: MeshInstance3D
 var turret: Node3D
 var gun: Node3D
 var muzzle: Node3D
@@ -33,6 +35,14 @@ func configure(scene: PackedScene, team: int) -> void:
             if player.has_animation(clip):
                 player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
         play_motion("idle")
+        if DisplayServer.get_name() != "headless":
+            var screen := VisibleOnScreenNotifier3D.new()
+            screen.aabb = AABB(Vector3(-1,-0.4,-1),Vector3(2,2.7,2))
+            screen.screen_entered.connect(func(): player.active = true)
+            screen.screen_exited.connect(func(): player.active = false)
+            add_child(screen)
+            player.advance(0)
+            player.active = false
     flag = MeshInstance3D.new()
     var band := CylinderMesh.new()
     band.height = 0.045
@@ -44,7 +54,9 @@ func configure(scene: PackedScene, team: int) -> void:
     paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     paint.albedo_color = Color(0.09,0.54,1,0.48) if team == 0 else Color(1,0.18,0.09,0.48)
     flag.mesh = band
-    flag.material_override = paint
+    if not colors.has(team):
+        colors[team] = paint
+    flag.material_override = colors[team]
     flag.position.y = 0.045
     add_child(flag)
 
@@ -63,15 +75,34 @@ func advance(velocity: Vector3, dt: float) -> void:
         right.rotation.x = -left.rotation.x
 
 func shot_origin(destination: Vector3) -> Vector3:
-    var delta := destination - global_position
+    var pivot := turret if turret else self
+    var delta := destination - pivot.global_position
     if delta.x * delta.x + delta.z * delta.z > 0.0001:
-        var pivot := turret if turret else self
         pivot.global_rotation.y = atan2(-delta.x,-delta.z)
         if gun:
             var offset := destination - gun.global_position
             var horizontal := Vector2(offset.x,offset.z).length()
             gun.rotation.x = clampf(atan2(offset.y,horizontal),-0.15,0.35)
     var origin := muzzle.global_position if muzzle else global_position + Vector3.UP * 1.5
+    if is_inside_tree() and muzzle and DisplayServer.get_name() != "headless":
+        if not flash:
+            flash = MeshInstance3D.new()
+            var flare := SphereMesh.new()
+            flare.radial_segments = 8
+            flare.rings = 4
+            flare.radius = 0.27 if gun else 0.055
+            flare.height = flare.radius*3.7
+            var glow := StandardMaterial3D.new()
+            glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+            glow.albedo_color = Color(1.0,0.71,0.26)
+            flare.material = glow
+            flash.mesh = flare
+            flash.rotation.x = PI/2
+            flash.position.z = -flare.radius
+            flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+            muzzle.add_child(flash)
+        flash.show()
+        flash.create_tween().tween_callback(flash.hide).set_delay(0.06)
     if is_inside_tree() and (gun or player):
         if recoil:
             recoil.kill()
@@ -93,6 +124,7 @@ func can_fall() -> bool:
 
 func fall() -> void:
     flag.hide()
+    player.active = true
     play_motion("fall")
     var cleanup := create_tween()
     cleanup.tween_interval(6.0)

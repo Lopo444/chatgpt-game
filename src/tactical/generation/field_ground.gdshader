@@ -23,8 +23,8 @@ void vertex() {
 void fragment() {
     float field = patch(ground*.087) * .58 + patch(ground*.54) * .29 + patch(ground*2.5)*.13;
     float grain = (patch(ground*9.)-.5) * (1.-smoothstep(.02,.16,length(fwidth(ground))));
-    vec3 straw = vec3(.40,.32,.18);
-    float wear = .39*smoothstep(.48,.84,field);
-    ALBEDO = mix(soil.rgb,straw,wear) * (.56 + .50*field + .25*grain);
+    vec3 straw = vec3(.43,.36,.23);
+    float wear = .55*smoothstep(.34,.84,field);
+    ALBEDO = mix(soil.rgb*vec3(.92,.83,.78),straw,wear) * (.55 + .53*field + .23*grain);
     ROUGHNESS = .97;
 }

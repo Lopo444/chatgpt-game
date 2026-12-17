@@ -14,6 +14,7 @@ void fragment() {
 	float edge = -1000.0;
 	float stripe = 0.0;
 	float rubber = 0.0;
+	float shoulder = 0.0;
 	for (int i=0; i<count; i++) {
 		vec2 p = ground - roads[i].xy;
 		vec2 axis = roads[i].zw;
@@ -24,7 +25,9 @@ void fragment() {
 		edge = max(edge,d);
 		if (d>0.0 && across<0.10 && fract(along/5.0)<0.5) stripe=0.22;
 	}
-	if (edge<0.0) discard;
-	ALBEDO = mix(vec3(0.62,0.58,0.45),vec3(0.22,0.23,0.23)-rubber*0.042,smoothstep(0.0,0.65,edge))+stripe;
+	float grit = fract(sin(dot(floor(ground*12.),vec2(12.9898,78.233))) * 43758.5453);
+	shoulder = 0.22*grit;
+	if (edge < -shoulder) discard;
+	ALBEDO = mix(vec3(0.62,0.58,0.45),vec3(0.22,0.23,0.23)-rubber*0.042,smoothstep(0.0,0.65,edge+shoulder))+stripe*(.76+.24*grit) + (grit-.5)*.026;
 	ROUGHNESS = 0.92;
 }

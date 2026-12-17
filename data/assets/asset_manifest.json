@@ -100,10 +100,66 @@
         "block2",
         "block3"
       ]
+    },
+    {
+      "id": "field_depot",
+      "scene": "res://assets/tactical/structures/field_depot.tscn",
+      "capacity": 4,
+      "reference_size": [
+        8,
+        5.46,
+        8
+      ],
+      "required_sockets": [
+        "Entrances",
+        "CoverPoints",
+        "Openings"
+      ],
+      "status": "active"
+    },
+    {
+      "id": "field_house",
+      "scene": "res://assets/tactical/structures/field_house.tscn",
+      "capacity": 4,
+      "reference_size": [
+        8,
+        5.46,
+        8
+      ],
+      "required_sockets": [
+        "Entrances",
+        "CoverPoints",
+        "Openings"
+      ],
+      "status": "active"
     }
   ],
   "local_catalog": {
     "recon_vehicle": "scout",
     "conifer": "spruce"
+  },
+  "support_visuals": {
+    "apc": [
+      "btr82at",
+      "btr82at_kornet"
+    ],
+    "air_defense": [
+      "buk_m3",
+      "stryker_shorad",
+      "ozelot",
+      "s350"
+    ],
+    "radar": [
+      "s400_radar"
+    ],
+    "missile_carrier": [
+      "iskander"
+    ],
+    "fighter": [
+      "f35a"
+    ],
+    "recon": [
+      "scout"
+    ]
   }
 }

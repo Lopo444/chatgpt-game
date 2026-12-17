@@ -34,6 +34,7 @@ var assigned_lane: int = 0
 var move_goal: Vector3
 var attack_move: bool = false
 var alive: bool = true
+static var selection_paint: StandardMaterial3D
 var indicator: MeshInstance3D
 const FieldVisual = preload("res://src/tactical/field_visual.gd")
 var presentation: FieldVisual
@@ -94,11 +95,12 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     ring.height = 0.06
     indicator.mesh = ring
     indicator.position.y = 0.08
-    var highlight := StandardMaterial3D.new()
-    highlight.albedo_color = Color(1.0, 0.85, 0.12, 0.6)
-    highlight.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    highlight.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    indicator.material_override = highlight
+    if not selection_paint:
+        selection_paint = StandardMaterial3D.new()
+        selection_paint.albedo_color = Color(1.0, 0.85, 0.12, 0.6)
+        selection_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        selection_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    indicator.material_override = selection_paint
     indicator.visible = false
     add_child(indicator)
 

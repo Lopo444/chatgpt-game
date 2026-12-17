@@ -58,3 +58,4 @@ EfficiencyV2Backup_*/
 
 # Owner-supplied local exports and derivatives
 /assets/local_detail/
+/tools/__pycache__/

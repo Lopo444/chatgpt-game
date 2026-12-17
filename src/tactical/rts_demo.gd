@@ -487,6 +487,9 @@ func _check_entry(u: TacticalUnit) -> void:
 		return
 	var slot: int = item.garrison.occupants.keys().find(u.tactical_id-1)
 	u.seated = true
+	if u.presentation:
+		u.presentation.position.y = -1.38
+		u.presentation.flag.hide()
 	u.collision_layer = 0
 	u.collision_mask = 0
 	u.position = item.position+item.garrison.openings[slot%item.garrison.openings.size()]
@@ -506,6 +509,9 @@ func _leave(id: int) -> void:
 	if u.alive:
 		if u.seated:
 			u.position = doorway_point(obstacles[u.shelter],u.doorway)
+			if u.presentation:
+				u.presentation.position.y = 0
+				u.presentation.flag.show()
 			u.collision_layer = 2 if u.team==0 else 4
 			u.collision_mask = 7
 		u.path.clear()
@@ -552,7 +558,14 @@ func notify_structure_destroyed(obstacle_index: int) -> void:
 		for id in obstacle.garrison.damage(100):
 			_leave(id)
 		terrain_services.cover_features.erase(obstacle.cover)
-		obstacle.node.hide()
+		var debris := preload("res://assets/models/buildings/bld_ruin_v02.glb").instantiate()
+		var shell: Node3D = obstacle.node
+		var bounds: BoxShape3D = shell.find_children("*","CollisionShape3D",false,false)[0].shape
+		debris.name = "Ruins"
+		debris.scale = Vector3(bounds.size.x/8,1,bounds.size.z/8)
+		shell.get_parent().add_child(debris,true)
+		debris.global_position = shell.global_position
+		shell.hide()
 		obstacle.node.set_deferred("collision_layer",0)
 		obstacle.node.set_deferred("collision_mask",0)
 	navigation.rebuild(obstacles)
