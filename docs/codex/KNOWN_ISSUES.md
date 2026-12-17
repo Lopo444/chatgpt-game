@@ -1,5 +1,7 @@
 # Known Issues
 
+Phase 2K keeps full physics worlds for hidden engagements. Crowded routes can still trigger repeated path recovery. The 500-actor benchmark is experimental. See docs/architecture/TACTICAL_SCALE.md.
+
 Phase 2I uses assisted target selection and approximate stance silhouettes. Actors still represent grouped campaign inventory. Hidden fields retain physics and memory. See docs/architecture/FIELD_CONTROL.md.
 
 - Validate terrain/road/unit vertical alignment across slopes.

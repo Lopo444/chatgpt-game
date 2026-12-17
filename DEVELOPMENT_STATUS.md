@@ -1,4 +1,6 @@
-# Phase 2J | Mechanized operations
+# Phase 2K | Tactical scale
+
+Phase 2K keeps the canonical tactical scene and format 8. See docs/architecture/TACTICAL_SCALE.md for simulation cadence, squad planning, profiling, measured limits and the local benchmark commands.
 
 Phase 2J adds transport, finite field supply, repairs, terrain routing and eye control. See docs/architecture/MECHANIZED_OPERATIONS.md for controls, compatibility and test results. Older phase entries below are historical.
 
