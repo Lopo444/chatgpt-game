@@ -8,7 +8,8 @@ const ObjectiveScript = preload("res://src/tactical/systems/objective_manager.gd
 const StatisticsScript = preload("res://src/tactical/systems/battle_statistics.gd")
 const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
 # PROCEDURAL_BATTLEFIELD_FLAGSHIP_V1
-@export_enum("small", "medium", "large", "huge") var map_size: String = "medium"
+static var requested_sector := ""
+@export_enum("small", "medium", "large", "huge","local","sector","region","theater","bavaria","ukraine") var map_size: String = "medium"
 @export_enum("temperate", "forest", "desert", "snow", "coastal", "urban") var map_biome: String = "temperate"
 @export var map_seed: int = 442217
 @export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
@@ -85,6 +86,14 @@ var winner_team: int = -1
 var reinforcement_cooldown: float = 0.0
 
 func _ready() -> void:
+	if campaign.is_empty() and get_tree().current_scene==self:
+		if map_size=="medium":
+			map_size = "sector"
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--sector=") and arg.get_slice("=",1) in BattlefieldGeneratorScript.SIZE_HALF:
+				map_size = arg.get_slice("=",1)
+		if not requested_sector.is_empty():
+			map_size = requested_sector
 	if not catalog.initialize():
 		push_error("Invalid tactical definitions or visual asset contract")
 		process_mode = Node.PROCESS_MODE_DISABLED
@@ -150,6 +159,7 @@ func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
 	battlefield_generator.clear_routes = clear_routes
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
+		battlefield_generator.coordinated = campaign.snapshot.get("district_version",0)==1
 		battlefield_generator.clear_routes = campaign.snapshot.get("clear_routes",false)
 		battlefield_generator.legacy_layout = campaign.snapshot.get("legacy_layout",true)
 	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
@@ -173,6 +183,11 @@ func _build_camera() -> void:
 func _update_camera() -> void:
 	camera.global_position = camera_position
 	camera.rotation = Vector3(camera_pitch, camera_yaw, 0.0)
+
+func switch_sector(key: String) -> void:
+	if campaign.is_empty() and get_tree().current_scene==self and time_elapsed==0 and paused and dispatch.is_empty():
+		requested_sector = key
+		get_tree().reload_current_scene()
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -260,10 +275,10 @@ func _process(dt: float) -> void:
 		if mouse.y < 18: movement += forward
 		if mouse.y > size.y - 18: movement -= forward
 	if movement.length_squared() > 0.0:
-		camera_position += movement.normalized() * pan_speed * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0) * dt
+		camera_position += movement.normalized() * maxf(pan_speed,camera_position.y*.97) * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0) * dt
 	if Input.is_key_pressed(KEY_Q): camera_yaw += dt
 	if Input.is_key_pressed(KEY_E): camera_yaw -= dt
-	camera_position.y = clampf(camera_position.y,18.0,minf(260,battlefield_half*2))
+	camera_position.y = clampf(camera_position.y,18.0,minf(1900,battlefield_half*2))
 	camera_position.x = clampf(camera_position.x, -battlefield_half-48, battlefield_half+48)
 	camera_position.z = clampf(camera_position.z, -battlefield_half-48, battlefield_half+48)
 	_update_camera()
@@ -284,6 +299,8 @@ func _clean_tracers(dt: float) -> void:
 			item.node.hide()
 			tracer_pool.append(item.node)
 			tracers.remove_at(i)
+		else:
+			_draw_streak(item)
 
 func purchase(category: String, title: String) -> bool:
 	var offer: Dictionary = purchases.get(category,{}).get(title,{})
@@ -401,10 +418,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			middle_drag = mouse.pressed
 			return
 		if mouse.button_index == MOUSE_BUTTON_WHEEL_UP and mouse.pressed:
-			camera_position += -camera.global_basis.z * 6.0
+			camera_position += -camera.global_basis.z * maxf(6,camera_position.y*.13)
 			return
 		if mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN and mouse.pressed:
-			camera_position += camera.global_basis.z * 6.0
+			camera_position += camera.global_basis.z * maxf(6,camera_position.y*.13)
 			return
 		if mouse.button_index == MOUSE_BUTTON_LEFT:
 			if mouse.pressed:
@@ -659,19 +676,7 @@ func damage_structure(index: int, amount: int, show_effect := true) -> Array:
 	var slots = obstacles[index].garrison
 	var released: Array = slots.damage(amount)
 	if amount>0 and slots.integrity>0:
-		var shell: Node3D = obstacles[index].node
-		for mesh in shell.find_children("*","MeshInstance3D",true,false):
-			if mesh.material_override is ShaderMaterial:
-				mesh.material_override.set_shader_parameter("damage",1.0-slots.integrity/100.0)
-			elif mesh.mesh:
-				for j in mesh.mesh.get_surface_count():
-					var original: Material = mesh.mesh.surface_get_material(j)
-					if original is StandardMaterial3D:
-						var paint: StandardMaterial3D = mesh.get_surface_override_material(j)
-						if not paint:
-							paint = original.duplicate()
-							mesh.set_surface_override_material(j,paint)
-						paint.albedo_color = original.albedo_color.darkened(0.45*(1.0-slots.integrity/100.0))
+		preload("res://src/tactical/structure_damage.gd").apply(obstacles[index],effects if show_effect and not paused else null)
 	if slots.integrity==0:
 		for id in released:
 			if units[id].seated:
@@ -762,8 +767,12 @@ func _show_order_marker(position: Vector3, color: Color) -> void:
 	marker.global_position = Vector3(position.x, 0.12, position.z)
 	marker.setup(color)
 
-func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
+func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot := 1) -> void:
 	if not campaign.is_empty() and not field_control:
+		return
+	var cannon := weapon=="tank_gun_120mm"
+	var rifle := weapon in ["service_rifle","sidearm"]
+	if rifle and shot%5!=1:
 		return
 	if tracers.size()>=96:
 		return
@@ -778,14 +787,25 @@ func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
 	else:
 		node = tracer_pool.pop_back()
 		node.show()
-	var line: ImmediateMesh = node.mesh
+	var delta := end-start
+	var duration := clampf(delta.length()/(530.0 if cannon else 410.0),.038,.17)
+	var item := {"node":node,"time":duration,"life":duration,"from":start,"delta":delta,
+		"fraction":minf(.24,(2.6 if cannon else (.8 if rifle else 1.5))/maxf(.1,delta.length()))}
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	node.material_override.albedo_color = Color(1.0,.71,.39,.84 if cannon else (.44 if rifle else .65))
+	tracers.append(item)
+	_draw_streak(item)
+
+func _draw_streak(item: Dictionary) -> void:
+	var head: float = lerpf(item.fraction,1.,1.-item.time/item.life)
+	var line: ImmediateMesh = item.node.mesh
 	line.clear_surfaces()
 	line.surface_begin(Mesh.PRIMITIVE_LINES)
-	line.surface_add_vertex(start)
-	line.surface_add_vertex(end)
+	line.surface_add_vertex(item.from+item.delta*(head-item.fraction))
+	line.surface_add_vertex(item.from+item.delta*head)
 	line.surface_end()
-	node.material_override.albedo_color = Color(1.0,0.9,0.2) if team==0 else Color(1.0,0.25,0.12)
-	tracers.append({"node": node, "time": 0.12})
+
 
 func snapshot_field() -> Dictionary:
 	var snap := {"step":field_step,"elapsed":time_elapsed,"tickets":objectives.tickets.duplicate(),"cp":objectives.command_points.duplicate(),"points":[],"units":[]}
@@ -803,6 +823,7 @@ func snapshot_field() -> Dictionary:
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.cohort = tactics.cohort
 	snap.next_ai = maxf(0,next_order-time_elapsed)
+	snap.district_version = 1 if battlefield_generator.coordinated else 0
 	snap.clear_routes = battlefield_generator.clear_routes
 	snap.legacy_layout = battlefield_generator.legacy_layout
 	snap.structures = []

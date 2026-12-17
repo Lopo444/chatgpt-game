@@ -1,6 +1,7 @@
 extends Node
 class_name TacticalTerrainServices
 
+var plan
 var half_extent := 100.0
 var elevation_scale := 8.0
 var noise := FastNoiseLite.new()
@@ -24,6 +25,13 @@ func elevation_at(position: Vector3) -> float:
     return noise.get_noise_2d(position.x, position.z) * elevation_scale * (0.35 + edge_falloff * 0.65)
 
 func route_weight(p: Vector3, vehicle: bool) -> float:
+    if plan:
+        var hit: Color = plan.sample(p)
+        if hit.r>.23:
+            return 1.0
+        if hit.a>.96:
+            return 0.0
+        return 1.35 if vehicle else 1.12
     if _inside_any(p, bridge_features):
         return 1.1
     if _inside_any(p, water_segments):
@@ -39,6 +47,11 @@ func clear_corridor(p: Vector3) -> bool:
     return true
 
 func movement_multiplier(position: Vector3, unit_kind: String) -> float:
+    if plan:
+        var hit: Color = plan.sample(position)
+        if hit.r>.23:
+            return 1.35 if unit_kind=="vehicle" else 1.12
+        return 0.0 if hit.a>.96 else clampf(1.0-_slope_at(position)*.3,.65,1.0)
     if _inside_any(position, bridge_features):
         return 0.82 if unit_kind == "vehicle" else 0.90
     if _inside_any(position, water_segments):

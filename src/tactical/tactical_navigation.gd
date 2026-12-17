@@ -22,6 +22,7 @@ func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictio
     costs.clear()
     definitions = catalog_units
     half_extent = requested_half_extent
+    cell_size = maxf(4.0,ceil(half_extent/192.0))
     grid_size = maxi(24, int(ceil((half_extent * 2.0) / cell_size)))
     rebuild(obstacles)
 

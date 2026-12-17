@@ -113,10 +113,23 @@ func burst(point: Vector3, large: bool) -> void:
         return
     var scale_factor := 3.0 if large else 0.55
     emit_piece(plume,point,Color(1,.59,.17,.98),scale_factor,Vector3.UP,0.18)
+    if large:
+        for i in 8:
+            var angle := i*TAU/8.
+            var outward := Vector3(cos(angle),.12,sin(angle))
+            emit_piece(plume,point+outward*.6,Color(.54,.45,.35,.36),1.3,outward*3.,.82)
+        for i in 3:
+            var wind := Vector3(.61,.86+.25*i,-.22)
+            emit_piece(plume,point+Vector3.UP*i*.51,Color(.15,.14,.13,.46),2.2+.55*i,wind,5.2+i)
     for i in (9 if large else 3):
         var dir := Vector3(random.randf_range(-1,1),random.randf_range(.4,1.4),random.randf_range(-1,1))
         emit_piece(chip,point,Color(.36,.31,.24),.05*scale_factor,dir*3.1,0.68)
         emit_piece(plume,point+dir*(scale_factor*.3),Color(.23,.21,.19,.62),scale_factor*.72,dir*.9,2.6 if large else .52)
+
+func surface_hit(point: Vector3, back: Vector3) -> void:
+    if nearby(point,120) and live.size()<LIMIT-24:
+        emit_piece(plume,point,Color(.66,.62,.54,.43),.35,back*.4+Vector3.UP*.43,.31)
+        emit_piece(chip,point,Color(.41,.38,.31),.036,back*1.6+Vector3.UP,.23)
 
 func dust(point: Vector3) -> void:
     if nearby(point,100) and live.size()<LIMIT-24:

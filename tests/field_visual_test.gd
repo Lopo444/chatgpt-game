@@ -46,11 +46,11 @@ func run() -> void:
             var high: Vector3 = visual.shot_origin(pos + Vector3(30,8,0))
             check(high.y > shot.y and visual.gun.rotation.x > 0,"gun elevation")
         elif visual.player:
-            check(visual.player.current_animation=="walk","walking cycle")
+            check(visual.player.current_animation==("ops/march" if visual.motion else "walk"),"walking cycle")
             visual.advance(Vector3.FORWARD*5,0.1)
-            check(visual.player.current_animation=="sprint","running cycle")
+            check(visual.player.current_animation==("ops/run" if visual.motion else "sprint"),"running cycle")
             visual.advance(Vector3.ZERO,0.1)
-            check(visual.player.current_animation=="idle" and visual.can_fall(),"animation set")
+            check(visual.player.current_animation==("ops/ready" if visual.motion else "idle") and visual.can_fall(),"animation set")
         else:
             check(visual.left.rotation.x * visual.right.rotation.x < 0,"stride")
             visual.advance(Vector3.ZERO,0.1)
@@ -64,7 +64,7 @@ func run() -> void:
         found = true
         var slots = obstacle.garrison
         check(slots.entrances.size()==2 and slots.openings.size()==4,"structure sockets")
-        check(slots.entrances[0].z > obstacle.node.find_children("*","CollisionShape3D",false,false)[0].shape.size.z/2,"door inside")
+        check((obstacle.node.basis.inverse()*slots.entrances[0]).z > obstacle.node.find_children("*","CollisionShape3D",false,false)[0].shape.size.z/2,"door inside")
         break
     check(found,"missing generated house")
     var rifle = field.units.filter(func(u): return u.kind=="infantry" and u.team==0)[0]

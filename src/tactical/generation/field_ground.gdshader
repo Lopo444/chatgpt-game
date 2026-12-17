@@ -1,6 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform vec4 soil : source_color;
+uniform sampler2D atlas : repeat_disable, filter_linear_mipmap;
+uniform sampler2D pavement : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D shoulder : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D paving_data : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform float span = 0.0;
 uniform bool mapped = false;
 uniform sampler2D base0 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D base1 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -38,6 +43,7 @@ void fragment() {
     ROUGHNESS = .97;
     if (mapped) {
     vec2 uv = ground*.20;
+    uv += vec2(patch(ground*.045),patch(ground*.059))*.54;
     vec2 extra = ground*.143;
     float dirt = smoothstep(.47,.70,field);
     float dry = smoothstep(.55,.83,patch(ground*.038+vec2(18.,42.))+.1*grain);
@@ -45,10 +51,41 @@ void fragment() {
     c = mix(c,texture(base2,ground*.247).rgb,dry);
     vec4 d = mix(texture(data0,uv),texture(data1,extra),dirt);
     d = mix(d,texture(data2,ground*.247),dry);
-    ALBEDO = c*(.79+.33*field);
+    float broad = patch(ground*.019+vec2(13.,-2.));
+    ALBEDO = c*(.75+.34*field)*mix(vec3(.88,.94,.83),vec3(1.08,1.03,.98),broad);
     vec2 xy = (d.rg*2.-1.)*.76;
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = clamp(d.b,.22,1.);
     METALLIC = 1.-d.a;
+    }
+    if(span>0.){
+        vec4 zone = texture(atlas,ground/span+.5);
+        vec2 crop = mat2(vec2(.95,.31),vec2(-.31,.95))*ground;
+        float rows = sin(crop.x*4.)*(1.-smoothstep(.12,.8,length(fwidth(crop))));
+        if(zone.a>.27 && zone.a<.45){
+            ALBEDO *= vec3(1.09,.86,.51)*(.86+.14*rows);
+        }else if(zone.a>.48 && zone.a<.95){
+            ALBEDO *= zone.a>.7 ? vec3(.52,.67,.53) : vec3(.71,1.,.64);
+        }
+        if(zone.a>.635 && zone.a<.698){ ALBEDO = mix(ALBEDO,vec3(.29,.245,.18)+grain*.044,.72); }
+        if(zone.a>.96){
+            ALBEDO = vec3(.035,.099,.108)+grain*.02;
+            ROUGHNESS = .27;
+        }
+        float edge = zone.r*6.-1.4;
+        float mask = smoothstep(-1.33,-.5,edge+grain*.46);
+        if(mask>.001){
+            float paved = smoothstep(-.52,.3,edge+grain*.24)*smoothstep(.3,.7,zone.g);
+            vec3 stones = mapped ? texture(shoulder,ground*.42).rgb : vec3(.36,.31,.21);
+            vec3 tar = mapped ? texture(pavement,ground*.17+vec2(.19,.14)*field).rgb : vec3(.125,.13,.131);
+            vec3 road = mix(stones*.79,tar*(.9+.1*field),paved);
+            road += vec3(.31,.295,.24)*zone.b*paved;
+            ALBEDO = mix(ALBEDO,road,mask);
+            ROUGHNESS = mix(ROUGHNESS,.83,mask);
+            if(mapped){
+                vec2 xy = (texture(paving_data,ground*.24).rg*2.-1.)*.52;
+                NORMAL_MAP = mix(NORMAL_MAP,vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5,mask);
+            }
+        }
     }
 }
