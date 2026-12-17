@@ -35,6 +35,8 @@ var move_goal: Vector3
 var attack_move: bool = false
 var alive: bool = true
 var indicator: MeshInstance3D
+const FieldVisual = preload("res://src/tactical/field_visual.gd")
+var presentation: FieldVisual
 var body_mesh: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 
@@ -62,7 +64,9 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     shape.position.y = 1.2 if kind == "infantry" else 1.5
     add_child(shape)
     if definition.visual != null:
-        add_child(definition.visual.instantiate())
+        presentation = preload("res://src/tactical/field_visual.gd").new()
+        add_child(presentation)
+        presentation.configure(definition.visual, team)
     else:
         body_mesh = MeshInstance3D.new()
         if kind == "infantry":
@@ -426,9 +430,12 @@ func _fire(
         #
         enemy.take_hit(weapon_damage)
 
+    var origin := global_position + Vector3.UP * 1.5
+    if presentation:
+        origin = presentation.shot_origin(enemy.global_position + Vector3.UP * 1.5)
     battle.call(
         "show_tracer",
-        global_position + Vector3.UP * 1.5,
+        origin,
         enemy.global_position + Vector3.UP * 1.5,
         team
     )

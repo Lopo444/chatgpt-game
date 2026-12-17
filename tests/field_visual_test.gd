@@ -1,0 +1,59 @@
+extends SceneTree
+
+var failed := false
+
+func _initialize() -> void:
+    run.call_deferred()
+
+func check(condition: bool, reason: String) -> void:
+    if not condition:
+        failed = true
+        printerr(reason)
+
+func run() -> void:
+    var registry := AssetRegistry.new()
+    check(registry.load_manifest().is_empty(), "invalid manifest")
+    for id in registry.by_id:
+        var scene := registry.resolve_scene(id)
+        check(scene != null and registry.valid_sockets(scene,registry.record(id)),str(id))
+        if id == "f22a":
+            var jet := scene.instantiate()
+            check(not jet.get_node("Model/f22a/collision").visible,"visible collision hull")
+            jet.free()
+    var field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
+    root.add_child(field)
+    field.set_physics_process(false)
+    var kinds := {}
+    for u in field.units:
+        var visual = u.presentation
+        check(visual != null,"missing visual")
+        if visual == null or u.kind in kinds:
+            continue
+        kinds[u.kind] = true
+        var pos: Vector3 = u.global_position
+        visual.advance(Vector3.FORWARD*3,0.1)
+        if u.kind == "vehicle":
+            var shot: Vector3 = visual.shot_origin(pos + Vector3.RIGHT*30)
+            check(shot.x > pos.x+5 and absf(shot.z-pos.z)<0.02,"turret muzzle")
+            var high: Vector3 = visual.shot_origin(pos + Vector3(30,8,0))
+            check(high.y > shot.y and visual.gun.rotation.x > 0,"gun elevation")
+        else:
+            check(visual.left.rotation.x * visual.right.rotation.x < 0,"stride")
+            visual.advance(Vector3.ZERO,0.1)
+            check(is_zero_approx(visual.left.rotation.x),"idle")
+        check(pos.is_equal_approx(u.global_position),"visual moved simulation")
+    check(kinds.size()==2,"missing ground class")
+    var found := false
+    for obstacle in field.obstacles:
+        if not obstacle.has("garrison") or not obstacle.node.has_node("temperate_small_building"):
+            continue
+        found = true
+        var slots = obstacle.garrison
+        check(slots.entrances.size()==2 and slots.openings.size()==4,"structure sockets")
+        check(slots.entrances[0].z > obstacle.node.find_children("*","CollisionShape3D",false,false)[0].shape.size.z/2,"door inside")
+        break
+    check(found,"missing generated house")
+    field.free()
+    if not failed:
+        print("Field visual tests passed.")
+    quit(int(failed))

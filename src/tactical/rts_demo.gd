@@ -271,6 +271,8 @@ func _physics_process(dt: float) -> void:
 		if u.alive:
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
+			if u.presentation and u.alive:
+				u.presentation.advance(u.velocity, dt)
 			if u.shelter>=0 and not u.seated:
 				_check_entry(u)
 	var blue := 0

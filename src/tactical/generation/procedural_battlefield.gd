@@ -53,7 +53,7 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
 func _create_environment()->void:
     var world:=WorldEnvironment.new();var env:=Environment.new();env.background_mode=Environment.BG_COLOR
     var colors={"temperate":Color(0.48,0.66,0.82),"forest":Color(0.42,0.58,0.70),"desert":Color(0.76,0.70,0.59),"snow":Color(0.68,0.74,0.80),"coastal":Color(0.42,0.67,0.82),"urban":Color(0.43,0.48,0.53)}
-    env.background_color=colors.get(biome,Color(0.48,0.66,0.82));env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=env.background_color.lightened(0.2);env.ambient_light_energy=0.52;world.environment=env;root.add_child(world)
+    env.background_color=colors.get(biome,Color(0.48,0.66,0.82));env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=env.background_color.lightened(0.2);env.ambient_light_energy=0.85;world.environment=env;root.add_child(world)
     var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.5;sun.shadow_enabled=true;root.add_child(sun)
 
 func _create_heightfield() -> void:
@@ -262,7 +262,10 @@ func _ground_material() -> Material:
                     0.32
                 )
 
-        material.albedo_color = fallback_color
+        var surface := ShaderMaterial.new()
+        surface.shader = preload("res://src/tactical/generation/field_ground.gdshader")
+        surface.set_shader_parameter("soil", fallback_color)
+        return surface
 
     material.roughness = 1.0
 
@@ -628,7 +631,11 @@ func _structure(
     )
 
     if structure_scenes.has(chosen):
-        body.add_child(structure_scenes[chosen].instantiate())
+        var building: Node3D = structure_scenes[chosen].instantiate()
+        if spec.has("reference_size"):
+            var ref: Array = spec.reference_size
+            building.scale = size / Vector3(ref[0],ref[1],ref[2])
+        body.add_child(building)
     else:
         #
         # Main building body
@@ -884,12 +891,10 @@ func _create_forest_multimesh() -> void:
     #
     # Canopies
     #
-    var canopy_mesh := SphereMesh.new()
-    canopy_mesh.radius = 1.65
-    canopy_mesh.height = 3.10
-    canopy_mesh.radial_segments = 10
-    canopy_mesh.rings = 6
-
+    var crown := preload("res://assets/models/terrain/ter_crown_v01.glb").instantiate()
+    var foliage: MeshInstance3D = crown.find_child("Crown",true,false)
+    var canopy_mesh := foliage.mesh
+    crown.free()
     var canopy_multimesh := MultiMesh.new()
     canopy_multimesh.transform_format = MultiMesh.TRANSFORM_3D
     canopy_multimesh.mesh = canopy_mesh
@@ -934,6 +939,8 @@ func _create_forest_multimesh() -> void:
                 0.10
             )
 
+    canopy_material.vertex_color_use_as_albedo = true
+    canopy_material.albedo_color = canopy_material.albedo_color.lightened(0.65)
     canopy_instance.material_override = canopy_material
     root.add_child(canopy_instance)
 
