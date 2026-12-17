@@ -48,14 +48,28 @@ func run() -> void:
     check(fx.live.size()<=96 and fx.live.size()>1,"Pool")
     fx.advance(60)
     check(fx.live.is_empty(),"Expiry")
+    fx.impact(pos,true,true,false)
+    check(fx.live.size()==(2 if detailed else 1),"Fatal decal availability")
+    fx.set_blood(0,false)
+    check(fx.live.is_empty(),"Remove existing blood")
+    var tested := false
     for i in battle.obstacles.size():
         var entry = battle.obstacles[i]
-        if entry.has("garrison"):
-            battle.damage_structure(i,30)
-            check(entry.garrison.integrity==70,"Damage")
-            battle.damage_structure(i,70)
-            check(entry.garrison.integrity==0,"Destruction")
-            break
+        if not entry.has("garrison"):
+            continue
+        var mapped = entry.node.find_children("*","MeshInstance3D",true,false).filter(func(mesh):return mesh.material_override is ShaderMaterial)
+        if detailed and mapped.is_empty():
+            continue
+        battle.damage_structure(i,30)
+        check(entry.garrison.integrity==70,"Damage")
+        if detailed:
+            check(is_equal_approx(mapped[0].material_override.get_shader_parameter("damage"),0.3),"Damage shader")
+        battle.damage_structure(i,70,false)
+        check(entry.garrison.integrity==0 and not entry.node.visible,"Destruction")
+        check(fx.live.is_empty(),"Silent restoration")
+        tested = true
+        break
+    check(tested,"Missing test structure")
     battle.free()
     if not failed:
         print("Surface tests passed.")
