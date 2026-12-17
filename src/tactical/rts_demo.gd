@@ -42,6 +42,10 @@ var procedural_objectives: Array[Vector3] = []
 var generation_report: Dictionary = {}
 const MAX_UNITS := 320
 var clear_routes := true
+var profile := false
+var tick_us := 0
+var reservation_us := 0
+var hud_us := 0
 var neighborhood := preload("res://src/tactical/field_neighborhood.gd").new()
 var camera: Camera3D
 var camera_position := Vector3(0, 94, 100)
@@ -231,7 +235,7 @@ func _process(dt: float) -> void:
 		return
 	if orders.actor:
 		orders.camera_step(dt)
-		hud.refresh(dt)
+		_refresh(dt)
 		_clean_tracers(dt)
 		return
 	var forward := -camera.global_basis.z
@@ -261,7 +265,13 @@ func _process(dt: float) -> void:
 	camera_position.z = clampf(camera_position.z, -battlefield_half-48, battlefield_half+48)
 	_update_camera()
 	_clean_tracers(dt)
+	_refresh(dt)
+
+func _refresh(dt: float) -> void:
+	var started := Time.get_ticks_usec() if profile else 0
 	hud.refresh(dt)
+	if profile:
+		hud_us += Time.get_ticks_usec()-started
 
 func _clean_tracers(dt: float) -> void:
 	for item in tracers.duplicate():
@@ -302,6 +312,12 @@ func _deliver(dt: float) -> void:
 	feedback = "Arrived at south deployment zone"
 
 func _physics_process(dt: float) -> void:
+	var started := Time.get_ticks_usec() if profile else 0
+	_step_field(dt)
+	if profile:
+		tick_us += Time.get_ticks_usec()-started
+
+func _step_field(dt: float) -> void:
 	if paused or ended:
 		return
 	if time_elapsed==0.0 and feedback.begins_with("Plan"):
@@ -320,7 +336,10 @@ func _physics_process(dt: float) -> void:
 		next_order = time_elapsed+0.5
 		tactics.advance(self)
 	var presenting := campaign.is_empty() or field_control
+	var cleanup := Time.get_ticks_usec() if profile else 0
 	navigation.cleanup_reservations(time_elapsed)
+	if profile:
+		reservation_us += Time.get_ticks_usec()-cleanup
 	if objectives != null:
 		objectives.tick(dt, units)
 		if ended:

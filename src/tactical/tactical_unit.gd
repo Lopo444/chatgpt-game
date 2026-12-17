@@ -9,6 +9,12 @@ var doorway := 0
 var seated := false
 const Kit = preload("res://src/tactical/loadout.gd")
 var kit
+var profile := false
+var scans_us := 0
+var los_us := 0
+var movement_us := 0
+var collision_us := 0
+var shots_fired := 0
 var vicinity
 var aim_point := Vector3.INF
 var carrier := 0
@@ -210,6 +216,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     var nearest: TacticalUnit = null
     if not possessed and (stance == 2 or (stance == 1 and retaliate_time > 0.0)):
         if scan_wait<=0:
+            var scan_start := Time.get_ticks_usec() if profile else 0
             scan_wait = 0.16 + (tactical_id%5)*0.025
             tracked = null
             var best := INF
@@ -225,6 +232,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 if cost<best and _clear_line(enemy,obstacles):
                     tracked = enemy
                     best = cost
+            if profile:
+                scans_us += Time.get_ticks_usec()-scan_start
         if tracked and tracked.deployed() and global_position.distance_to(tracked.position)<=weapon_range:
             nearest = tracked
     if possessed and not trigger:
@@ -263,6 +272,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         last_position = global_position
         velocity = Vector3.ZERO
         return
+    var move_start := Time.get_ticks_usec() if profile else 0
     direction = direction.normalized()
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
         if item.get("destroyed", false):
@@ -296,7 +306,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     elif kit.walking:
         pace *= 0.6
     velocity = direction.normalized() * speed * pace * slowdown * terrain_speed * (1.0 - suppression * 0.35)
+    var collision_start := Time.get_ticks_usec() if profile else 0
     move_and_slide()
+    if profile:
+        collision_us += Time.get_ticks_usec()-collision_start
 
     var terrain_y: float = float(
         battle.call(
@@ -314,6 +327,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         + ground_clearance
     )
 
+    if profile:
+        movement_us += Time.get_ticks_usec()-move_start
     var moved_distance: float = global_position.distance_to(
         last_position
     )
@@ -382,6 +397,14 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     )
 
 func _clear_line(enemy: TacticalUnit, obstacles: Array) -> bool:
+    if not profile:
+        return _visible_to(enemy,obstacles)
+    var start := Time.get_ticks_usec()
+    var result := _visible_to(enemy,obstacles)
+    los_us += Time.get_ticks_usec()-start
+    return result
+
+func _visible_to(enemy: TacticalUnit, obstacles: Array) -> bool:
     var start := global_position
     var end := enemy.global_position
     var segment := end - start
@@ -526,6 +549,7 @@ func impact_against(enemy: TacticalUnit) -> float:
 func begin_shot() -> bool:
     if cooldown_left>0 or not kit.spend():
         return false
+    shots_fired += 1
     cooldown_left = cooldown*(Kit.data.components.cycle if kit.sight_fault else 1.0)
     return true
 

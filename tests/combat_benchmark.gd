@@ -1,10 +1,14 @@
 extends SceneTree
 var scenario := ""
+var quick := false
 
 func _initialize() -> void:
 	run.call_deferred()
 
 func capture(label: String) -> void:
+	if quick:
+		await RenderingServer.frame_post_draw
+		return
 	for i in 5:
 		await RenderingServer.frame_post_draw
 	var img := root.get_texture().get_image()
@@ -19,7 +23,8 @@ func run() -> void:
 	var f = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	f.map_size = "huge"
 	var args := OS.get_cmdline_user_args()
-	var actors := 300 if "infantry" in args else (150 if "armor" in args else 72)
+	quick = "fast" in args
+	var actors := 300 if "infantry" in args else (150 if "armor" in args or "mixed" in args else 72)
 	var seconds := 60 if "extended" in args else 15
 	if actors>72:
 		scenario = "mass"+str(actors)
@@ -30,7 +35,14 @@ func run() -> void:
 		f.strategic_region_metadata = "res://tests/urban_region.json"
 	root.add_child(f)
 	for i in range(f.units.size(),actors):
-		f._spawn_unit(i%2,"infantry" if actors==300 else "vehicle",Vector3.ZERO)
+		f._spawn_unit(i%2,"infantry" if actors==300 or ("mixed" in args and i%6<4) else "vehicle",Vector3.ZERO)
+	f.profile = true
+	for u in f.units:
+		u.profile = true
+	var selection := Time.get_ticks_usec()
+	for i in 50:
+		f.hud.select_all(f.units[i])
+	print("50 selections us=",Time.get_ticks_usec()-selection)
 	print("actors=",f.units.size()," buildings=",f.obstacles.filter(func(o):return o.has("garrison")).size())
 	f.hud.select_all(f.units[0])
 	f.orders.command(KEY_T)
@@ -55,22 +67,50 @@ func run() -> void:
 	f.paused = false
 	await capture("contact")
 	var times := []
+	var physics_samples := 0.0
+	var process_samples := 0.0
+	var setup := 0.0
+	var calls := 0.0
+	var mem := OS.get_static_memory_usage()
+	var initial: float = f.time_elapsed
 	var start := Time.get_ticks_usec()
 	var prev := start
-	while Time.get_ticks_usec()-start<seconds*1000000:
+	while (f.time_elapsed-initial<180 and not f.ended) if "endurance" in args else Time.get_ticks_usec()-start<seconds*1000000:
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
+		physics_samples += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+		process_samples += Performance.get_monitor(Performance.TIME_PROCESS)
+		setup += RenderingServer.get_frame_setup_time_cpu()
+		calls += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+		if "dense" in args and times.size()==100:
+			for i in f.obstacles.size():
+				if f.obstacles[i].has("garrison"):
+					f.damage_structure(i,100)
+					break
 		times.append(now-prev)
 		prev = now
 	times.sort()
 	var alive := 0
 	var fired := 0
+	var scan := 0
+	var los := 0
+	var motion := 0
+	var collision := 0
 	for unit in f.units:
 		alive += int(unit.alive)
-		var rule: Dictionary = unit.kit.rule()
-		fired += int(rule.mag+rule.reserve-unit.kit.rounds()[0]-unit.kit.rounds()[1])
+		fired += unit.shots_fired
+		scan += unit.scans_us
+		los += unit.los_us
+		motion += unit.movement_us
+		collision += unit.collision_us
+	print("tick_us=",f.tick_us," cleanup=",f.reservation_us," scan=",scan," los=",los," motion=",motion," collision=",collision," hud=",f.hud_us)
+	print("max_us=",times.back()," process_ms=",1000*process_samples/times.size()," physics_ms=",1000*physics_samples/times.size()," setup_ms=",setup/times.size()," draws=",calls/times.size()," net_bytes=",OS.get_static_memory_usage()-mem," decisions=",f.tactics.decisions," size=",f.units.size()," progress=",f.time_elapsed-initial)
 	print("frames=",times.size()," mean_us=",(prev-start)/float(times.size())," p95_us=",times[floori(times.size()*0.95)]," alive=",alive," shots=",fired," elapsed=",f.time_elapsed)
 	print("orders_us=",f.tactics.elapsed_us," navigation_us=",f.tactics.navigation_us," visual_update_us=",f.animation_us," static=",OS.get_static_memory_usage()," textures=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED))
+	if quick:
+		f.free()
+		quit()
+		return
 	await capture("combined")
 	f.paused = true
 	var vehicle = f.units.back()
