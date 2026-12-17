@@ -106,7 +106,7 @@ func run() -> void:
 	print("tick_us=",f.tick_us," cleanup=",f.reservation_us," scan=",scan," los=",los," motion=",motion," collision=",collision," hud=",f.hud_us)
 	print("max_us=",times.back()," process_ms=",1000*process_samples/times.size()," physics_ms=",1000*physics_samples/times.size()," setup_ms=",setup/times.size()," draws=",calls/times.size()," net_bytes=",OS.get_static_memory_usage()-mem," decisions=",f.tactics.decisions," size=",f.units.size()," progress=",f.time_elapsed-initial)
 	print("frames=",times.size()," mean_us=",(prev-start)/float(times.size())," p95_us=",times[floori(times.size()*0.95)]," alive=",alive," shots=",fired," elapsed=",f.time_elapsed)
-	print("orders_us=",f.tactics.elapsed_us," navigation_us=",f.tactics.navigation_us," visual_update_us=",f.animation_us," static=",OS.get_static_memory_usage()," textures=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED))
+	print("squads_us=",f.tactics.squad_us," paths_reused=",f.navigation.path_hits," orders_us=",f.tactics.elapsed_us," navigation_us=",f.tactics.navigation_us," visual_update_us=",f.animation_us," static=",OS.get_static_memory_usage()," textures=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED))
 	if quick:
 		f.free()
 		quit()

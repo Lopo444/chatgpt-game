@@ -4,6 +4,11 @@ var half_extent := 100.0
 var cell_size := 4.0
 var grid_size := 50
 var grids: Dictionary = {}
+var by_unit := {}
+var last_expiry := -3
+var expired: Array[Vector3i] = []
+var paths := {}
+var path_hits := 0
 var reservations: Dictionary = {}
 var slot_duration := 0.45
 var reservation_horizon := 36
@@ -23,7 +28,11 @@ func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictio
 func rebuild(obstacles: Array) -> void:
     grids.clear()
     reservations.clear()
+    by_unit.clear()
+    paths.clear()
+    last_expiry = -3
     for kind in definitions:
+        paths[kind] = {}
         grids[kind] = _build_grid(obstacles, definitions[kind].navigation_clearance)
         if terrain:
             _apply_costs(kind)
@@ -76,7 +85,15 @@ func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: in
     var start := nearest_open(grid,to_cell(from))
     var finish := nearest_open(grid,to_cell(to))
     if start.x < 0 or finish.x < 0: return result
-    var cells := grid.get_id_path(start,finish)
+    var cache: Dictionary = paths.get(kind,{})
+    var pair := Vector4i(start.x,start.y,finish.x,finish.y)
+    if not cache.has(pair):
+        if cache.size()>=1024:
+            cache.clear()
+        cache[pair] = grid.get_id_path(start,finish)
+    else:
+        path_hits += 1
+    var cells: Array[Vector2i] = cache[pair]
     var offset := (float(lane_index)-float(maxi(lane_count-1,0))*0.5)*(2.0 if kind=="infantry" else 3.8)
     for i in range(cells.size()):
         var point := to_world(cells[i])
@@ -93,30 +110,42 @@ func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: in
 
 func reserve_route(unit_id: int, points: Array[Vector3], speed: float, now: float) -> Array[Vector3]:
     release_unit(unit_id)
-    var accepted: Array[Vector3]=[]
-    var elapsed:=0.0
-    var previous:=points[0] if not points.is_empty() else Vector3.ZERO
-    for point in points:
-        elapsed += previous.distance_to(point)/maxf(speed,0.1)
-        var slot:=int(floor((now+elapsed)/slot_duration))
-        var cell:=to_cell(point)
-        var key:=_key(cell,slot)
-        var attempts:=0
-        while reservations.has(key) and int(reservations[key])!=unit_id and attempts<5:
-            slot+=1; key=_key(cell,slot); attempts+=1
-        reservations[key]=unit_id; accepted.append(point); previous=point
-        if accepted.size()>=reservation_horizon: break
-    return accepted
+    var claims: Array[Vector3i] = []
+    var elapsed := 0.0
+    for i in mini(points.size(), reservation_horizon):
+        if i>0:
+            elapsed += points[i-1].distance_to(points[i])/maxf(speed,0.1)
+        var cell := to_cell(points[i])
+        var key := Vector3i(cell.x,cell.y,floori((now+elapsed)/slot_duration))
+        for attempt in 6:
+            if not reservations.has(key):
+                reservations[key] = unit_id
+                claims.append(key)
+                break
+            key.z += 1
+    if not claims.is_empty():
+        by_unit[unit_id] = claims
+    # Only the near horizon is reserved. Never cut off the actual destination.
+    return points
 
-func release_unit(unit_id:int)->void:
-    for key in reservations.keys():
-        if int(reservations[key])==unit_id: reservations.erase(key)
+func release_unit(unit_id: int) -> void:
+    if by_unit.has(unit_id):
+        for key in by_unit[unit_id]:
+            if reservations.get(key)==unit_id:
+                reservations.erase(key)
+        by_unit.erase(unit_id)
 
-func cleanup_reservations(now:float)->void:
-    var minimum:=int(floor(now/slot_duration))-2
-    for key in reservations.keys():
-        var parts:=str(key).split(":")
-        if parts.size()==3 and int(parts[2])<minimum: reservations.erase(key)
+func cleanup_reservations(now: float) -> void:
+    var minimum := floori(now/slot_duration)-2
+    if minimum<=last_expiry:
+        return
+    last_expiry = minimum
+    for key: Vector3i in reservations:
+        if key.z<minimum:
+            expired.append(key)
+    for key in expired:
+        reservations.erase(key)
+    expired.clear()
 
 func corridor_width(points:Array[Vector3],kind:String)->float:
     if points.is_empty(): return 0.0
@@ -147,4 +176,29 @@ func nearest_open(grid:AStarGrid2D,cell:Vector2i)->Vector2i:
                 var test:=Vector2i(x,y)
                 if not grid.is_point_solid(test): return test
     return Vector2i(-1,-1)
-func _key(cell:Vector2i,slot:int)->String: return "%d:%d:%d"%[cell.x,cell.y,slot]
+
+# Removing a blocker cannot invalidate a traversable path. Keep issued orders,
+# drop cached plans (a shorter route may now exist) and update the footprint.
+func remove_blocker(item: Dictionary, obstacles: Array) -> void:
+    for kind in grids:
+        var clearance: float = definitions[kind].navigation_clearance
+        var radius: float = item.radius+clearance
+        var first := to_cell(item.position-Vector3.ONE*radius)
+        var last := to_cell(item.position+Vector3.ONE*radius)
+        paths[kind].clear()
+        for y in range(first.y,last.y+1):
+            for x in range(first.x,last.x+1):
+                var cell := Vector2i(x,y)
+                var center := to_world(cell)
+                if Vector2(center.x-item.position.x,center.z-item.position.z).length_squared()>=radius*radius:
+                    continue
+                var solid: bool = costs.has(kind) and costs[kind][y*grid_size+x]<=0
+                for other in obstacles:
+                    if other.get("destroyed",false):
+                        continue
+                    var gap: Vector3 = center-other.position
+                    var extent: float = other.radius+clearance
+                    if gap.x*gap.x+gap.z*gap.z<extent*extent:
+                        solid = true
+                        break
+                grids[kind].set_point_solid(cell,solid)

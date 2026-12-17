@@ -40,6 +40,8 @@ static func exit_point(field, truck: TacticalUnit, id: int) -> Vector3:
 		var p := truck.position+Vector3.BACK.rotated(Vector3.UP,(i+id*3)*TAU/16)*(5 if i<16 else 8)
 		if maxf(absf(p.x),absf(p.z))>field.battlefield_half-2:
 			continue
+		if field.terrain_movement_multiplier(p,"infantry")<=0:
+			continue
 		p.y = field.terrain_height_at(p)+0.08
 		var blocked := false
 		for obj in field.obstacles:
@@ -66,6 +68,8 @@ static func unload(field, truck: TacticalUnit, emergency := false) -> int:
 				continue
 			p = truck.position
 		u.carrier = 0
+		u.retry_motion = 0
+		u.scan_wait = 0
 		u.position = p
 		u.move_goal = p
 		u.collision_layer = 2 if u.team==0 else 4

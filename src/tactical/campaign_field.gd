@@ -61,11 +61,13 @@ func set_paused(value: bool) -> void:
 func focus_battle(show_field: bool) -> void:
 	if not show_field:
 		field.orders.leave()
+		field._clean_tracers(1.0)
 	for unit in field.units:
 		if unit.presentation and unit.presentation.player:
 			unit.presentation.player.process_mode = Node.PROCESS_MODE_INHERIT if show_field else Node.PROCESS_MODE_DISABLED
 		if show_field and unit.kind=="vehicle" and unit.presentation:
 			unit.presentation.rotation.y = unit.kit.facing
+	field.set_process(show_field)
 	field.field_control = show_field
 	field.selecting = false
 	field.middle_drag = false

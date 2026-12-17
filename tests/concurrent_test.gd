@@ -64,11 +64,16 @@ func run() -> void:
 		img.resize(720,405,Image.INTERPOLATE_LANCZOS)
 		img.save_png(path+"-small.png")
 	two.focus_battle(false)
+	check(not one.field.is_processing() and not two.field.is_processing(),"background presentation sleeps")
+	one.field.profile = true
+	two.field.profile = true
+	var sim_start: float = one.field.time_elapsed
 	print("two fields static delta ",OS.get_static_memory_usage()-memory)
 	start = Time.get_ticks_usec()
 	for i in 90:
 		await physics_frame
 	print("90 background physics frames us ",Time.get_ticks_usec()-start)
+	print("background script us ",one.field.tick_us+two.field.tick_us," sim seconds ",one.field.time_elapsed-sim_start)
 	check(one.field.time_elapsed>1 and two.field.time_elapsed>1,"background progression")
 	var board = main.get_node("MainUI/BattleBoard")
 	board.show_board()
@@ -79,6 +84,7 @@ func run() -> void:
 		root.get_texture().get_image().save_png("res://tools/reports/board.png")
 	board.hide()
 	game.enter_battle(first)
+	check(one.field.is_processing() and not two.field.is_processing(),"focus restoration")
 	var before := game.game_state.simulation_unix_time
 	var economy := JSON.stringify(game.game_state.economic_state)
 	game._process(60.0)

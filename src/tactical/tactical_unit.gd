@@ -26,6 +26,7 @@ var primary: Dictionary
 var penetration := 0.0
 var possessed := false
 var trigger := false
+var retry_motion := 0.0
 var scan_wait := 0.0
 var tracked: TacticalUnit
 var team: int = 0
@@ -56,6 +57,7 @@ var assigned_lane: int = 0
 var move_goal: Vector3
 var attack_move: bool = false
 var alive: bool = true
+static var rings := {}
 static var selection_paint: StandardMaterial3D
 var indicator: MeshInstance3D
 const FieldVisual = preload("res://src/tactical/field_visual.gd")
@@ -64,6 +66,7 @@ var body_mesh: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 
 func setup(side: int, unit_kind: String, seed_value: int, identifier: int, definition: Dictionary) -> void:
+    motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
     team = side
     kind = unit_kind
     tactical_id = identifier
@@ -116,11 +119,14 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
         body_mesh.material_override = material
         add_child(body_mesh)
     indicator = MeshInstance3D.new()
-    var ring := CylinderMesh.new()
-    ring.top_radius = 1.35 if kind == "infantry" else 2.7
-    ring.bottom_radius = ring.top_radius
-    ring.height = 0.06
-    indicator.mesh = ring
+    if not rings.has(kind):
+        var ring := CylinderMesh.new()
+        ring.top_radius = 1.35 if kind=="infantry" else 2.7
+        ring.bottom_radius = ring.top_radius
+        ring.height = 0.06
+        rings[kind] = ring
+    indicator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    indicator.mesh = rings[kind]
     indicator.position.y = 0.08
     if not selection_paint:
         selection_paint = StandardMaterial3D.new()
@@ -154,6 +160,7 @@ func select(value: bool) -> void:
     indicator.visible = value
 
 func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
+    retry_motion = 0.0
     path = points
     path_index = 0
     attack_move = is_attack_move
@@ -165,6 +172,7 @@ func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
         move_goal = points[points.size() - 1]
 
 func order_attack(enemy: TacticalUnit) -> void:
+    retry_motion = 0.0
     target = enemy
     path.clear()
     path_index = 0
@@ -220,16 +228,18 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             scan_wait = 0.16 + (tactical_id%5)*0.025
             tracked = null
             var best := INF
-            for enemy in enemies:
-                if not enemy.deployed() or enemy.team==team:
+            var origin := position
+            var range_sq := weapon_range*weapon_range
+            for enemy: TacticalUnit in (neighborhood.candidates(origin,weapon_range,neighborhood.threats) if neighborhood else enemies):
+                if enemy.team==team or not enemy.deployed():
                     continue
-                var distance := global_position.distance_squared_to(enemy.global_position)
-                if distance>weapon_range*weapon_range:
+                var distance := origin.distance_squared_to(enemy.position)
+                if distance>range_sq:
                     continue
                 var cost := sqrt(distance)
                 if enemy.kind=="vehicle":
                     cost *= 0.55 if penetration>=enemy.kit.spec.armor else 2.0
-                if cost<best and _clear_line(enemy,obstacles):
+                if (cost<best or (cost==best and enemy.tactical_id<tracked.tactical_id)) and _clear_line(enemy,obstacles):
                     tracked = enemy
                     best = cost
             if profile:
@@ -256,6 +266,11 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             move_goal = target.global_position
     if possessed and trigger and target==null and aim_point.is_finite():
         fire_at_point(aim_point,battle,obstacles)
+    if retry_motion>0 and not possessed:
+        retry_motion -= dt
+        stuck_seconds += dt
+        velocity = Vector3.ZERO
+        return
     if seated:
         velocity = Vector3.ZERO
         return
@@ -274,7 +289,9 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         return
     var move_start := Time.get_ticks_usec() if profile else 0
     direction = direction.normalized()
+    var close := vicinity==null or dt>0.03
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
+        close = true
         if item.get("destroyed", false):
             continue
         var offset: Vector3 = global_position - item["position"]
@@ -285,11 +302,17 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Priority/yield: same-team units temporarily yield to the nearer unit's progress.
     # Collision remains enabled for both teams. No permanent collision-mask changes.
     var neighbor_pressure := 0
-    for other in (neighborhood.neighbors(position) if neighborhood else enemies):
-        if other == self or not other.deployed() or other.team != team:
+    var gap_limit := 4.2 if kind=="vehicle" else 2.5
+    var here := position
+    for other: TacticalUnit in (neighborhood.candidates(here,gap_limit,neighborhood.nearby) if neighborhood else enemies):
+        if other==self or not other.deployed():
             continue
-        var gap := global_position.distance_to(other.global_position)
-        if gap < (4.2 if kind == "vehicle" else 2.5):
+        var gap := here.distance_squared_to(other.position)
+        # Capsules have radii .55 and 1.4. Retain a full step of clearance.
+        var reach := (1.4 if kind=="vehicle" else 0.55)+(1.4 if other.kind=="vehicle" else 0.55)+0.51
+        if gap<=reach*reach:
+            close = true
+        if other.team==team and gap<gap_limit*gap_limit:
             neighbor_pressure += 1
             if other.path_index > path_index and yield_seconds <= 0.0:
                 yield_seconds = 0.18
@@ -307,7 +330,17 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         pace *= 0.6
     velocity = direction.normalized() * speed * pace * slowdown * terrain_speed * (1.0 - suppression * 0.35)
     var collision_start := Time.get_ticks_usec() if profile else 0
-    move_and_slide()
+    # Swept bounds are clear only on the canonical indexed field. Resolve all
+    # potential contacts (including opponents and buildings) with Godot.
+    var stride := velocity.length_squared()*dt*dt
+    if close or stride>0.25:
+        move_and_slide()
+        if not possessed and stride>0.00001 and position.distance_squared_to(here)<stride*0.09:
+            # Yield a short staggered interval on a blocked slide. Combat, timers
+            # and path recovery still run. Direct input and orders bypass this.
+            retry_motion = 0.09+0.015*(tactical_id%5)
+    else:
+        position += velocity*dt
     if profile:
         collision_us += Time.get_ticks_usec()-collision_start
 
@@ -322,10 +355,11 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Keep the unit slightly above the generated heightfield.
     var ground_clearance: float = 0.08
 
-    global_position.y = (
-        terrain_y
-        + ground_clearance
-    )
+    var next := position
+    next.y = terrain_y+ground_clearance
+    next.x = clampf(next.x,2.0-bounds,bounds-2.0)
+    next.z = clampf(next.z,2.0-bounds,bounds-2.0)
+    position = next
 
     if profile:
         movement_us += Time.get_ticks_usec()-move_start
@@ -337,15 +371,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         global_position.distance_to(goal) > 3.0
     )
 
-    var intended_to_move: bool = (
-        velocity.length() > 0.4
-    )
-
-    if (
-        moved_distance < 0.08
-        and has_active_destination
-        and intended_to_move
-    ):
+    if has_active_destination and (retry_motion>0 or (stride>0.00001 and moved_distance*moved_distance<stride*0.16)):
         stuck_seconds += dt
     else:
         stuck_seconds = maxf(
@@ -383,18 +409,6 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                     path.append(waypoint)
 
             path_index = 0
-
-    global_position.x = clampf(
-        global_position.x,
-        -bounds + 2.0,
-        bounds - 2.0
-    )
-
-    global_position.z = clampf(
-        global_position.z,
-        -bounds + 2.0,
-        bounds - 2.0
-    )
 
 func _clear_line(enemy: TacticalUnit, obstacles: Array) -> bool:
     if not profile:

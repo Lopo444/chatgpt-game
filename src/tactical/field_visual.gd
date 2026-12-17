@@ -1,6 +1,7 @@
 extends Node3D
 ## Presentation only. The unit owns orders, time, hit rolls and collision.
 static var colors: Dictionary = {}
+static var bands := {}
 var flash: MeshInstance3D
 var turret: Node3D
 var gun: Node3D
@@ -10,6 +11,7 @@ var right: Node3D
 var player: AnimationPlayer
 var flag: MeshInstance3D
 var recoil: Tween
+var was_idle := false
 var phase := 0.0
 
 func configure(scene: PackedScene, team: int) -> void:
@@ -44,11 +46,16 @@ func configure(scene: PackedScene, team: int) -> void:
             player.advance(0)
             player.active = false
     flag = MeshInstance3D.new()
-    var band := CylinderMesh.new()
-    band.height = 0.045
-    band.radial_segments = 24
-    band.top_radius = 1.91 if turret else 0.74
-    band.bottom_radius = band.top_radius
+    var large := turret!=null
+    if not bands.has(large):
+        var marker := CylinderMesh.new()
+        marker.height = 0.045
+        marker.radial_segments = 24
+        marker.top_radius = 1.91 if large else 0.74
+        marker.bottom_radius = marker.top_radius
+        bands[large] = marker
+    flag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    var band: CylinderMesh = bands[large]
     var paint := StandardMaterial3D.new()
     paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -62,6 +69,9 @@ func configure(scene: PackedScene, team: int) -> void:
 
 func advance(velocity: Vector3, dt: float) -> void:
     var moving := velocity.length_squared() > 0.01
+    if not moving and was_idle:
+        return
+    was_idle = not moving
     if moving:
         var heading := atan2(-velocity.x,-velocity.z)
         if turret:

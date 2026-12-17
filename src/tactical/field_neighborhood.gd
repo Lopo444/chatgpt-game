@@ -3,6 +3,7 @@ extends RefCounted
 const CELL := 10.0
 var cells := {}
 var nearby := []
+var threats := []
 
 func key(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
@@ -29,6 +30,19 @@ func neighbors(p: Vector3) -> Array:
 
 var obstacles_by_cell := {}
 var sight_lines := {}
+
+# A one-tick margin covers motion across cell edges. Callers check exact range.
+func candidates(p: Vector3, radius: float, output: Array) -> Array:
+	var r := Vector3.ONE*(radius+1.0)
+	var a := key(p-r)
+	var b := key(p+r)
+	output.clear()
+	for x in range(a.x,b.x+1):
+		for z in range(a.y,b.y+1):
+			var bucket = cells.get(Vector2i(x,z))
+			if bucket:
+				output.append_array(bucket)
+	return output
 
 func index_obstacles(obstacles: Array) -> void:
 	obstacles_by_cell.clear()

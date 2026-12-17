@@ -3,6 +3,30 @@ extends RefCounted
 var cohort := 0
 var elapsed_us := 0
 var decisions := 0
+var squad_us := 0
+var plans := {}
+var cover_claims := {}
+
+# Rebuild from live units each decision pass. No persistent second roster.
+func coordinate(field) -> void:
+	var before := Time.get_ticks_usec()
+	plans.clear()
+	cover_claims.clear()
+	for u: TacticalUnit in field.units:
+		if not u.deployed() or u.kind!="infantry" or u.kit.detached:
+			continue
+		var key := Vector2i(u.team,u.kit.squad)
+		if not plans.has(key):
+			plans[key] = {"lead":u,"threat":null,"pressure":0.0,"count":0,"goal":Vector3.INF}
+		var plan: Dictionary = plans[key]
+		if plan.lead.shelter>=0 and u.shelter<0:
+			plan.lead = u
+		plan.count += 1
+		plan.pressure += u.suppression
+		if u.tracked and u.tracked.deployed() and u.tracked.team!=u.team:
+			if not plan.threat or u.tracked.hp<plan.threat.hp:
+				plan.threat = u.tracked
+	squad_us += Time.get_ticks_usec()-before
 var navigation_us := 0
 
 func leader(field, unit: TacticalUnit) -> TacticalUnit:
@@ -15,6 +39,7 @@ func leader(field, unit: TacticalUnit) -> TacticalUnit:
 func cover(field, u: TacticalUnit, threat: Vector3) -> Vector3:
 	var best := 22.0
 	var goal := u.position
+	var chosen := Vector3.INF
 	for feature in field.terrain_services.cover_features:
 		var center: Vector3 = feature.position
 		var distance := u.position.distance_to(center)
@@ -23,12 +48,18 @@ func cover(field, u: TacticalUnit, threat: Vector3) -> Vector3:
 		var away := center-threat
 		away.y = 0
 		var p: Vector3 = center+away.normalized()*maxf(1.0,feature.influence-1.0)
+		if cover_claims.get(center,0)>=2:
+			continue
 		if field.target_cover_accuracy_multiplier(p,threat)<1.0:
 			goal = p
+			chosen = center
 			best = distance
+	if chosen.is_finite():
+		cover_claims[chosen] = cover_claims.get(chosen,0)+1
 	return goal
 
 func choose(field, u: TacticalUnit) -> Vector3:
+	var plan: Dictionary = plans.get(Vector2i(u.team,u.kit.squad),{}) if u.kind=="infantry" and not u.kit.detached else {}
 	var base: Vector3 = field.blue_spawn if u.team==0 else field.red_spawn
 	if u.kit.rounds()[0]+u.kit.rounds()[1]==0:
 		if not u.kit.pools.values().any(func(a): return a[0]+a[1]>0) or not u.kit.cycle():
@@ -39,14 +70,17 @@ func choose(field, u: TacticalUnit) -> Vector3:
 	if u.kind=="infantry" and u.suppression>=0.48:
 		u.set_posture(2 if u.suppression>0.75 else 1)
 		var threat: Vector3 = u.tracked.position if u.tracked and u.tracked.deployed() else -base
+		if not u.tracked and plan.get("threat"):
+			threat = plan.threat.position
 		return cover(field,u,threat)
 	if u.kind=="infantry" and u.suppression<0.18:
 		u.set_posture(0)
-	var lead := leader(field,u)
+	var lead: TacticalUnit = plan.lead if plan else leader(field,u)
+	if plan and plan.pressure>0.55*plan.count and not u.tracked:
+		return lead.position+(base-lead.position).normalized()*7
 	if lead!=u and lead.shelter<0 and lead.position.distance_to(u.position)>12:
-		return lead.position
+		return lead.position+Vector3.BACK.rotated(Vector3.UP,u.tactical_id*TAU/7)*4
 	var goal := base
-	var score := INF
 	var guard: bool = lead.kit.squad%3==1
 	var weakest := 1.0
 	for unit in (field.units if u.kind=="vehicle" else []):
@@ -54,15 +88,12 @@ func choose(field, u: TacticalUnit) -> Vector3:
 			weakest = minf(weakest,unit.hp/unit.max_hp)
 	if u.kind=="vehicle" and weakest<0.5 and u.tracked and u.tracked.deployed():
 		return u.position
-	for point in field.objectives.objectives:
-		var cost: float = lead.position.distance_to(point.position)
-		if point.owner==u.team:
-			cost += 60 if not guard or cost>32 else -24
-		elif point.owner>=0:
-			cost -= 14
-		if cost<score:
-			goal = point.position
-			score = cost
+	if plan and plan.goal.is_finite():
+		goal = plan.goal
+	else:
+		goal = objective(field,lead,base,guard)
+		if plan:
+			plan.goal = goal
 	var lane := float(u.tactical_id%5-2)
 	if u.kind=="vehicle":
 		goal += (base-goal).normalized()*minf(15,u.weapon_range*0.4)
@@ -73,14 +104,31 @@ func choose(field, u: TacticalUnit) -> Vector3:
 			goal += (goal-base).normalized().cross(Vector3.UP)*14
 	return goal
 
+func objective(field, lead: TacticalUnit, base: Vector3, guard: bool) -> Vector3:
+	var goal := base
+	var score := INF
+	for point in field.objectives.objectives:
+		var cost: float = lead.position.distance_to(point.position)
+		if point.owner==lead.team:
+			cost += 60 if not guard or cost>32 else -24
+		elif point.owner>=0:
+			cost -= 14
+		if cost<score:
+			goal = point.position
+			score = cost
+	return goal
+
 func advance(field) -> void:
 	var start := Time.get_ticks_usec()
+	coordinate(field)
 	for unit in field.units:
 		if not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
 			continue
 		var automatic: bool = unit.team==1 or (not field.campaign.is_empty() and not field.field_control)
 		var follow: bool = field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
 		if not automatic and not follow:
+			continue
+		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow):
 			continue
 		if unit.shelter>=0:
 			if automatic and field.obstacles[unit.shelter].garrison.integrity<=25:

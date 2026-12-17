@@ -125,6 +125,14 @@ func stop_units() -> void:
 			unit.target = null
 
 func select_all(only = null) -> void:
+	if only!=null:
+		for previous in field.selected:
+			previous.select(false)
+		field.selected.clear()
+		if only.deployed() and only.team==0:
+			only.select(true)
+			field.selected.append(only)
+		return
 	field.selected.clear()
 	for unit in field.units:
 		var active: bool = unit.deployed() and unit.team==0 and (only==null or unit==only)

@@ -74,6 +74,7 @@ var selection_box: ColorRect
 var drag_start := Vector2.ZERO
 var selecting := false
 var tracers: Array = []
+var tracer_pool: Array[MeshInstance3D] = []
 var effects := preload("res://src/tactical/field_effects.gd").new()
 var dust_timer := 0.0
 var objectives: TacticalObjectiveManager
@@ -274,11 +275,13 @@ func _refresh(dt: float) -> void:
 		hud_us += Time.get_ticks_usec()-started
 
 func _clean_tracers(dt: float) -> void:
-	for item in tracers.duplicate():
-		item["time"] -= dt
-		if item["time"] <= 0.0:
-			item["node"].queue_free()
-			tracers.erase(item)
+	for i in range(tracers.size()-1,-1,-1):
+		var item: Dictionary = tracers[i]
+		item.time -= dt
+		if item.time<=0:
+			item.node.hide()
+			tracer_pool.append(item.node)
+			tracers.remove_at(i)
 
 func purchase(category: String, title: String) -> bool:
 	var offer: Dictionary = purchases.get(category,{}).get(title,{})
@@ -692,11 +695,7 @@ func notify_structure_destroyed(obstacle_index: int, show_effect := true) -> voi
 		shell.hide()
 		obstacle.node.set_deferred("collision_layer",0)
 		obstacle.node.set_deferred("collision_mask",0)
-	navigation.rebuild(obstacles)
-	for unit in units:
-		if unit.alive and unit.path_index < unit.path.size():
-			unit.path = replan_unit_route(unit.global_position, unit.move_goal, unit.kind, unit.tactical_id, unit.assigned_lane)
-			unit.path_index = 0
+	navigation.remove_blocker(obstacle,obstacles)
 
 func terrain_height_at(position: Vector3) -> float:
 	return terrain_services.elevation_at(position) if terrain_services != null else 0.0
@@ -757,18 +756,26 @@ func _show_order_marker(position: Vector3, color: Color) -> void:
 func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
 	if not campaign.is_empty() and not field_control:
 		return
-	var node := MeshInstance3D.new()
-	var line := ImmediateMesh.new()
+	if tracers.size()>=96:
+		return
+	var node: MeshInstance3D
+	if tracer_pool.is_empty():
+		node = MeshInstance3D.new()
+		node.mesh = ImmediateMesh.new()
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		node.material_override = paint
+		add_child(node)
+	else:
+		node = tracer_pool.pop_back()
+		node.show()
+	var line: ImmediateMesh = node.mesh
+	line.clear_surfaces()
 	line.surface_begin(Mesh.PRIMITIVE_LINES)
 	line.surface_add_vertex(start)
 	line.surface_add_vertex(end)
 	line.surface_end()
-	node.mesh = line
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(1.0, 0.9, 0.2) if team == 0 else Color(1.0, 0.25, 0.2)
-	node.material_override = mat
-	add_child(node)
+	node.material_override.albedo_color = Color(1.0,0.9,0.2) if team==0 else Color(1.0,0.25,0.12)
 	tracers.append({"node": node, "time": 0.12})
 
 func snapshot_field() -> Dictionary:
@@ -782,7 +789,9 @@ func snapshot_field() -> Dictionary:
 			path.append([p.x,p.y,p.z])
 		snap.units.append({"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
-			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
+			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
+			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.cohort = tactics.cohort
 	snap.next_ai = maxf(0,next_order-time_elapsed)
 	snap.clear_routes = battlefield_generator.clear_routes
@@ -828,6 +837,11 @@ func restore_field(snap: Dictionary) -> void:
 		for p in row.path:
 			path.append(Vector3(p[0],p[1],p[2]))
 		u.order_move(path,row.attack)
+		u.scan_wait = row.get("scan",0)
+		u.retry_motion = row.get("retry",0)
+		u.retaliate_time = row.get("retaliate",0)
+		if row.get("tracked",-1)>=0:
+			u.tracked = units[int(row.tracked)]
 		if row.target>=0:
 			u.target = units[int(row.target)]
 
