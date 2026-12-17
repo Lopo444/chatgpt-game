@@ -113,6 +113,10 @@ func burst(point: Vector3, large: bool) -> void:
         return
     var scale_factor := 3.0 if large else 0.55
     emit_piece(plume,point,Color(1,.59,.17,.98),scale_factor,Vector3.UP,0.18)
+    if large:
+        for i in 3:
+            var wind := Vector3(.61,.86+.25*i,-.22)
+            emit_piece(plume,point+Vector3.UP*i*.51,Color(.15,.14,.13,.46),2.2+.55*i,wind,5.2+i)
     for i in (9 if large else 3):
         var dir := Vector3(random.randf_range(-1,1),random.randf_range(.4,1.4),random.randf_range(-1,1))
         emit_piece(chip,point,Color(.36,.31,.24),.05*scale_factor,dir*3.1,0.68)

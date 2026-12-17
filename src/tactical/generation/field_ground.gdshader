@@ -45,7 +45,8 @@ void fragment() {
     c = mix(c,texture(base2,ground*.247).rgb,dry);
     vec4 d = mix(texture(data0,uv),texture(data1,extra),dirt);
     d = mix(d,texture(data2,ground*.247),dry);
-    ALBEDO = c*(.79+.33*field);
+    float broad = patch(ground*.019+vec2(13.,-2.));
+    ALBEDO = c*(.75+.34*field)*mix(vec3(.88,.94,.83),vec3(1.08,1.03,.98),broad);
     vec2 xy = (d.rg*2.-1.)*.76;
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = clamp(d.b,.22,1.);

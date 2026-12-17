@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://src/tactical/generation/fracture.gdshaderinc"
 uniform bool mapped = false;
 uniform sampler2D base0 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D base1 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -18,6 +19,8 @@ void vertex() {
     BINORMAL = normalize(cross(NORMAL,TANGENT));
 }
 void fragment() {
+    float edge = breach>0. ? edge_distance(p) : 5.;
+    if(edge<0.) discard;
     vec2 uv = abs(n.y)>.75 ? vec2(p.x,-p.z) : vec2(abs(n.x)>abs(n.z) ? -sign(n.x)*p.z : sign(n.z)*p.x,p.y);
     uv *= vec2(.35,-.35);
     float roof = mode==2 ? step(.4,n.y) : step(5.30,local.y);
@@ -29,7 +32,7 @@ void fragment() {
         if (mode==1 && local.y<5.2 && max(abs(local.x),abs(local.z))>4.04) mask=0.;
     }
     float damp = mix(.59,1.,smoothstep(.0,1.14,local.y));
-    ALBEDO = mix(COLOR.rgb,tex,mask*.83)*damp*(1.-damage*(.27+.55*smoothstep(.1,.9,tex.r)));
+    ALBEDO = mix(COLOR.rgb,tex,mask*.83)*damp*mix(.18,1.,smoothstep(0.,.77,edge))*(1.-damage*(.27+.55*smoothstep(.1,.9,tex.r)));
     vec2 xy = (d.rg*2.-1.)*.7*mask;
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = mix(.8,d.b,mask);

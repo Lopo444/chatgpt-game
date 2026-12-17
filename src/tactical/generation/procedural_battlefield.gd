@@ -73,7 +73,9 @@ func _create_environment()->void:
     env.background_mode = Environment.BG_SKY
     env.fog_enabled = true
     env.fog_light_color = sky.sky_horizon_color
-    env.fog_density = 0.00065
+    env.fog_density = {"desert":0.0011,"forest":0.001,"snow":0.00125}.get(biome,0.00074)
+    env.fog_sun_scatter = 0.14
+    env.ambient_light_energy = 0.76
     var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.5;sun.shadow_enabled=true;root.add_child(sun)
 
 func _create_heightfield() -> void:
@@ -845,6 +847,12 @@ func _create_forest_multimesh() -> void:
     # MultiMeshes so every canopy aligns with its trunk.
     #
     var tree_transforms: Array[Transform3D] = []
+    var footprints: Array[Rect2] = []
+    for obj in obstacles:
+        if obj.has("garrison"):
+            var size: Vector3 = obj.node.find_children("*","CollisionShape3D",false,false)[0].shape.size
+            var half := Vector2(size.x,size.z)*.5
+            footprints.append(Rect2(Vector2(obj.position.x,obj.position.z)-half,half*2).grow(1.3))
 
     for i in range(count):
         var position: Vector3 = _random_position(8.0)
@@ -870,12 +878,14 @@ func _create_forest_multimesh() -> void:
             Vector3.ONE * scale_value
         )
 
-        tree_transforms.append(
-            Transform3D(
-                basis,
-                position
-            )
-        )
+        var clear := true
+        for footprint in footprints:
+            if footprint.has_point(Vector2(position.x,position.z)):
+                clear = false
+                break
+        if clear:
+            basis = basis.scaled(Vector3(1,1.0+0.09*sin(yaw*2),1))
+            tree_transforms.append(Transform3D(basis,position))
 
         #
         # A subset acts as navigation blockers. The visible forest
@@ -892,6 +902,9 @@ func _create_forest_multimesh() -> void:
     #
     # Trunks
     #
+    count = tree_transforms.size()
+    if count==0:
+        return
     var spruce := registry.local_scene(registry.manifest.get("local_catalog",{}).get("conifer","spruce"))
     if spruce and biome != "desert":
         var tree := spruce.instantiate()

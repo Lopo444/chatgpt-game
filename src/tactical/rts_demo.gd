@@ -659,19 +659,7 @@ func damage_structure(index: int, amount: int, show_effect := true) -> Array:
 	var slots = obstacles[index].garrison
 	var released: Array = slots.damage(amount)
 	if amount>0 and slots.integrity>0:
-		var shell: Node3D = obstacles[index].node
-		for mesh in shell.find_children("*","MeshInstance3D",true,false):
-			if mesh.material_override is ShaderMaterial:
-				mesh.material_override.set_shader_parameter("damage",1.0-slots.integrity/100.0)
-			elif mesh.mesh:
-				for j in mesh.mesh.get_surface_count():
-					var original: Material = mesh.mesh.surface_get_material(j)
-					if original is StandardMaterial3D:
-						var paint: StandardMaterial3D = mesh.get_surface_override_material(j)
-						if not paint:
-							paint = original.duplicate()
-							mesh.set_surface_override_material(j,paint)
-						paint.albedo_color = original.albedo_color.darkened(0.45*(1.0-slots.integrity/100.0))
+		preload("res://src/tactical/structure_damage.gd").apply(obstacles[index],effects if show_effect and not paused else null)
 	if slots.integrity==0:
 		for id in released:
 			if units[id].seated:
