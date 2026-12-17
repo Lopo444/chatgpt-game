@@ -5,33 +5,83 @@
       "id": "f22a",
       "category": "aircraft",
       "scene": "res://assets/units/aircraft/f22a.tscn",
-      "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
-      "optional_sockets": ["MissileLeft", "MissileRight", "CrewExit"],
-      "status": "external_asset_expected"
+      "required_sockets": [
+        "Muzzle",
+        "SelectionAnchor",
+        "CameraFocus"
+      ],
+      "optional_sockets": [
+        "MissileLeft",
+        "MissileRight",
+        "CrewExit"
+      ],
+      "status": "visual_only"
     },
     {
       "id": "rifle_squad",
       "category": "infantry",
       "scene": "res://assets/units/infantry/rifle_squad.tscn",
-      "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
-      "status": "placeholder_expected"
+      "required_sockets": [
+        "Muzzle",
+        "SelectionAnchor",
+        "CameraFocus"
+      ],
+      "status": "active"
     },
     {
       "id": "main_battle_tank",
       "category": "vehicle",
       "scene": "res://assets/units/vehicles/main_battle_tank.tscn",
-      "required_sockets": ["Muzzle", "SelectionAnchor", "CameraFocus"],
-      "status": "placeholder_expected"
+      "required_sockets": [
+        "Muzzle",
+        "SelectionAnchor",
+        "CameraFocus"
+      ],
+      "status": "active"
+    },
+    {
+      "id": "tracked_ifv",
+      "category": "vehicle",
+      "scene": "res://assets/units/vehicles/tracked_ifv.tscn",
+      "required_sockets": [
+        "Muzzle",
+        "SelectionAnchor",
+        "CameraFocus"
+      ],
+      "status": "visual_only"
+    },
+    {
+      "id": "utility_helicopter",
+      "category": "aircraft",
+      "scene": "res://assets/units/aircraft/utility_helicopter.tscn",
+      "required_sockets": [
+        "Muzzle",
+        "SelectionAnchor",
+        "CameraFocus"
+      ],
+      "status": "visual_only"
     }
   ],
   "structures": [
     {
       "id": "temperate_small_building",
       "scene": "res://assets/tactical/structures/temperate/small_building.tscn",
-      "required_sockets": ["CoverPoints", "Entrances"],
-      "optional_sockets": ["Openings", "Damaged", "Ruins"],
+      "required_sockets": [
+        "CoverPoints",
+        "Entrances"
+      ],
+      "optional_sockets": [
+        "Openings",
+        "Damaged",
+        "Ruins"
+      ],
       "capacity": 4,
-      "status": "optional_generator_override"
+      "status": "active",
+      "reference_size": [
+        8,
+        5.46,
+        8
+      ]
     }
   ]
 }

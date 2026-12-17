@@ -45,13 +45,13 @@ def index(p):
     cat=next((k for k,v in groups.items() if re.search(v,str(p).lower())),'review')
     def select(pat):
         return [n for n in names if re.search(pat,n,re.I)]
-    return dict(path=str(p),identity_hint=p.stem,format_hint=kind,sha256=digest,duplicate=seen.setdefault(digest,str(p)) if digest in seen else remember(digest,p),
+    duplicate=seen.get(digest)
+    seen.setdefault(digest,str(p))
+    return dict(path=str(p),identity_hint=p.stem,format_hint=kind,sha256=digest,duplicate=duplicate,
         use_hint=cat,priority='review' if evidence else 'hold',license='unverified',evidence=evidence,
         models=select(r'\.(obj|blend\d*|fbx|glb|gltf|dae|max|3ds|stl|usd\w*|abc|ply|xps|ma|mb|bvh)$'),
         textures=select(r'\.(jpg|jpeg|png|tga|dds|webp|tiff?|exr|bmp)$'),materials=select(r'\.mtl$'),
         nested=select(r'\.(zip|7z|rar)$'),members=names,status='inspected listing',meshes=None,faces=None,dimensions=None,animations=None,dependencies=None,compatibility=None)
-def remember(digest,p):
-    seen[digest]=str(p)
 rows=[]
 for p in sorted(Path(sys.argv[1]).rglob('*')):
     if p.is_file():

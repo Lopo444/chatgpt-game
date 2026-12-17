@@ -1,0 +1,16 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/aircraft/air_utility_v01.glb" id="1"]
+
+[node name="utility_helicopter" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1")]
+
+[node name="Muzzle" type="Marker3D" parent="."]
+position = Vector3(0, 1, -3.25)
+
+[node name="SelectionAnchor" type="Marker3D" parent="."]
+position = Vector3(0, 3.6, 0)
+
+[node name="CameraFocus" type="Marker3D" parent="."]
+position = Vector3(0, 2.088, 0)

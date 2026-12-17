@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/vehicles/veh_mbt_v01.glb" id="1"]
+
+[node name="main_battle_tank" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1")]
+
+[node name="Muzzle" type="Marker3D" parent="."]
+position = Vector3(0, 2, -5.36)
+
+[node name="SelectionAnchor" type="Marker3D" parent="."]
+position = Vector3(0, 3, 0)
+
+[node name="CameraFocus" type="Marker3D" parent="."]
+position = Vector3(0, 1.7399999999999998, 0)
+
+[node name="RoofMount" type="Marker3D" parent="."]
+position = Vector3(-0.38, 2.49, 0.38)
+
+[node name="CrewExit" type="Marker3D" parent="."]
+position = Vector3(-2, 0, 1)
