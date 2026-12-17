@@ -24,7 +24,7 @@ func tick(delta:float,units:Array)->void:
     for index in range(objectives.size()):
         var objective:=objectives[index];var blue:=0;var red:=0
         for unit in units:
-            if unit.alive and unit.global_position.distance_to(objective["position"])<=capture_radius:
+            if unit.deployed() and unit.global_position.distance_to(objective["position"])<=capture_radius:
                 if unit.team==0:blue+=1
                 else:red+=1
         var difference:=blue-red

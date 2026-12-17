@@ -185,6 +185,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 				return false
 		if unit.hp<0 or unit.cooldown<0 or unit.stance not in [0.0,1.0,2.0,0,1,2] or unit.target!=floorf(unit.target) or unit.target < -1 or unit.target>=expected.size() or not unit.get("rng") is String or not unit.get("attack") is bool:
 			return false
+	if not preload("res://src/tactical/carriers.gd").valid(snap.units,expected,booked,int(record.blue_count),int(record.get("red_end",expected.size()))):
+		return false
 	if not number(snap.get("elapsed")) or snap.elapsed<0 or not snap.get("points") is Array or snap.points.is_empty():
 		return false
 	for key in ["tickets","cp"]:

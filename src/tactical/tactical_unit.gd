@@ -9,6 +9,11 @@ var doorway := 0
 var seated := false
 const Kit = preload("res://src/tactical/loadout.gd")
 var kit
+var carrier := 0
+var cargo := 0
+
+func deployed() -> bool:
+    return alive and carrier==0
 var primary: Dictionary
 var penetration := 0.0
 var possessed := false
@@ -56,6 +61,7 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     tactical_id = identifier
     rng.seed = seed_value
     kit = Kit.new(definition.id)
+    cargo = int(kit.spec.get("cargo",0))
     kit.facing = PI if side==1 else 0.0
     primary = definition.weapon
     penetration = primary.penetration
@@ -189,7 +195,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     yield_seconds = maxf(0.0, yield_seconds - dt)
     retaliate_time = maxf(0.0, retaliate_time - dt)
     suppression = maxf(0.0, suppression - dt * 0.11)
-    if target != null and not target.alive:
+    if target != null and not target.deployed():
         target = null
     scan_wait -= dt
     var nearest: TacticalUnit = null
@@ -199,7 +205,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             tracked = null
             var best := INF
             for enemy in enemies:
-                if not enemy.alive or enemy.team==team:
+                if not enemy.deployed() or enemy.team==team:
                     continue
                 var distance := global_position.distance_to(enemy.global_position)
                 if distance>weapon_range:
@@ -210,7 +216,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 if cost<best and _clear_line(enemy,obstacles):
                     tracked = enemy
                     best = cost
-        if tracked and tracked.alive and global_position.distance_to(tracked.position)<=weapon_range:
+        if tracked and tracked.deployed() and global_position.distance_to(tracked.position)<=weapon_range:
             nearest = tracked
     if possessed and not trigger:
         target = null
@@ -222,7 +228,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             if attack_move:
                 velocity = Vector3.ZERO
                 return
-    if target != null and target.alive:
+    if target != null and target.deployed():
         var dist := global_position.distance_to(target.global_position)
         if dist <= weapon_range and _clear_line(target, obstacles):
             _fire(target, battle)
@@ -259,7 +265,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Collision remains enabled for both teams. No permanent collision-mask changes.
     var neighbor_pressure := 0
     for other in enemies:
-        if other == self or not other.alive or other.team != team:
+        if other == self or not other.deployed() or other.team != team:
             continue
         var gap := global_position.distance_to(other.global_position)
         if gap < (4.2 if kind == "vehicle" else 2.5):
@@ -387,7 +393,7 @@ func _fire(
     if cooldown_left > 0.0:
         return
 
-    if enemy == null or not enemy.alive:
+    if enemy == null or not enemy.deployed():
         return
 
     if not kit.spend():

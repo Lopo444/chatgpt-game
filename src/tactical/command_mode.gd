@@ -30,7 +30,7 @@ func toggle() -> void:
 	if field.selected.is_empty() or field.ended:
 		return
 	var unit: TacticalUnit = field.selected[0]
-	if not unit.alive or unit.kind!="infantry" or unit.shelter>=0:
+	if not unit.deployed() or unit.kind!="infantry" or unit.shelter>=0:
 		field.feedback = "Select infantry outside a building"
 		return
 	field.hud.select_all(unit)
@@ -61,7 +61,7 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 	actor.trigger = firing
 	var best := 38.0
 	for enemy in field.units:
-		if not enemy.alive or enemy.team==actor.team or field.camera.is_position_behind(enemy.position):
+		if not enemy.deployed() or enemy.team==actor.team or field.camera.is_position_behind(enemy.position):
 			continue
 		var d: float = field.camera.unproject_position(enemy.position+Vector3.UP).distance_to(cursor)
 		if d<best:
@@ -83,11 +83,19 @@ func command(key: Key) -> void:
 	if field.selected.is_empty():
 		return
 	var first: TacticalUnit = field.selected[0]
+	if key in [KEY_N,KEY_O,KEY_M] and first.kit.spec.has("seats") and not field.ended:
+		if key==KEY_N:
+			field.feedback = "Boarded %d nearby" % field.Carriers.board(field,first)
+		elif key==KEY_O:
+			field.feedback = "Unloaded %d" % field.Carriers.unload(field,first)
+		else:
+			field.feedback = "Transferred %d rifle rounds" % field.Carriers.supply(field,first)
+		return
 	if key==KEY_T and not actor and first.kind=="infantry":
 		var id: int = first.kit.squad
 		field.selected.clear()
 		for unit in field.units:
-			var include: bool = unit.alive and unit.team==0 and unit.kind=="infantry" and unit.kit.squad==id and not unit.kit.detached
+			var include: bool = unit.deployed() and unit.team==0 and unit.kind=="infantry" and unit.kit.squad==id and not unit.kit.detached
 			unit.select(include)
 			if include:
 				field.selected.append(unit)

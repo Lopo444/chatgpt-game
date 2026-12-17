@@ -9,7 +9,7 @@
   "profiles": {
     "rifle_squad":{"name":"Rifleman","arms":["service_rifle","sidearm"],"armor":0,"turn":8},
     "main_battle_tank":{"name":"Battle tank","arms":["tank_gun_120mm"],"armor":95,"turn":1.35},
-    "dragoon":{"name":"Dragoon","arms":["support"],"armor":38,"turn":1.95,"health":165,"speed":14},
-    "btr82at":{"name":"BTR carrier","arms":["scout"],"armor":24,"turn":2.4,"health":125,"speed":16}
+    "dragoon":{"name":"Dragoon","arms":["support"],"seats":6,"cargo":120,"radius":10,"shock":35,"armor":38,"turn":1.95,"health":165,"speed":14},
+    "btr82at":{"name":"BTR carrier","arms":["scout"],"seats":8,"cargo":80,"radius":10,"shock":45,"armor":24,"turn":2.4,"health":125,"speed":16}
   }
 }

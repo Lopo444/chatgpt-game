@@ -1,5 +1,6 @@
 extends Node3D
 ## Canonical single-scene RTS operations demo.
+const Carriers = preload("res://src/tactical/carriers.gd")
 const UnitScript = preload("res://src/tactical/tactical_unit.gd")
 const NavigationScript = preload("res://src/tactical/tactical_navigation.gd")
 const BattlefieldGeneratorScript = preload("res://src/tactical/generation/procedural_battlefield.gd")
@@ -116,6 +117,7 @@ func spawn_campaign_counter(i: int) -> void:
 		var group: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]
 		var unit: TacticalUnit = units.back()
 		unit.kit.issue(group.supply)
+		unit.cargo = floori(unit.cargo*minf(1,group.supply/1500.0))
 		if support and i==int(campaign.red_end) and unit.kind=="infantry":
 			unit.kit.squad += 1
 		if not field_control and unit.presentation and unit.presentation.player:
@@ -210,6 +212,8 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	units.append(unit)
 
 func _unit_destroyed(unit: TacticalUnit) -> void:
+	if unit.kit.spec.has("seats"):
+		Carriers.unload(self,unit,true)
 	if orders.actor==unit:
 		orders.leave()
 	release_slot(units.find(unit))
@@ -317,7 +321,7 @@ func _physics_process(dt: float) -> void:
 		if ended:
 			return
 	for u in units:
-		if u.alive:
+		if u.deployed():
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
 			if presenting and u.presentation and u.alive:
@@ -331,6 +335,8 @@ func _physics_process(dt: float) -> void:
 	var blue := 0
 	var red := 0
 	for u in units:
+		if u.carrier>0:
+			u.position = units[u.carrier-1].position
 		if u.alive:
 			if u.team == 0: blue += 1
 			else: red += 1
@@ -400,7 +406,7 @@ func _select_units(end: Vector2) -> void:
 		var best := 26.0
 		var chosen: TacticalUnit = null
 		for u in units:
-			if not u.alive or u.team != 0 or camera.is_position_behind(u.global_position): continue
+			if not u.deployed() or u.team != 0 or camera.is_position_behind(u.global_position): continue
 			var dist := camera.unproject_position(u.global_position + Vector3.UP).distance_to(end)
 			if dist < best:
 				best = dist
@@ -410,7 +416,7 @@ func _select_units(end: Vector2) -> void:
 			chosen.select(true)
 	else:
 		for u in units:
-			if not u.alive or u.team != 0 or camera.is_position_behind(u.global_position): continue
+			if not u.deployed() or u.team != 0 or camera.is_position_behind(u.global_position): continue
 			var screen := camera.unproject_position(u.global_position + Vector3.UP)
 			if screen.x >= low.x and screen.x <= high.x and screen.y >= low.y and screen.y <= high.y:
 				selected.append(u)
@@ -456,7 +462,7 @@ func _order_units(mouse: Vector2) -> void:
 	var enemy: TacticalUnit = null
 	var best := 25.0
 	for u in units:
-		if not u.alive or u.team != 1 or camera.is_position_behind(u.global_position): continue
+		if not u.deployed() or u.team != 1 or camera.is_position_behind(u.global_position): continue
 		var dist := camera.unproject_position(u.global_position + Vector3.UP).distance_to(mouse)
 		if dist < best:
 			best = dist
@@ -586,7 +592,7 @@ func _leave(id: int) -> void:
 func reserve_slot(index: int, id: int, entrance: int) -> bool:
 	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
 		return false
-	if id<0 or id>=units.size() or not units[id].alive or units[id].kind!="infantry":
+	if id<0 or id>=units.size() or not units[id].deployed() or units[id].kind!="infantry":
 		return false
 	for obstacle in obstacles:
 		if obstacle.has("garrison") and obstacle.garrison.occupants.has(id):
@@ -736,7 +742,7 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.cohort = tactics.cohort
@@ -763,6 +769,7 @@ func restore_field(snap: Dictionary) -> void:
 	for i in units.size():
 		var u: TacticalUnit = units[i]
 		var row: Dictionary = snap.units[i]
+		u.cargo = int(row.get("cargo",u.cargo))
 		if row.has("kit"):
 			u.kit.restore(row.kit)
 			u.apply_weapon()
@@ -785,6 +792,10 @@ func restore_field(snap: Dictionary) -> void:
 		if row.target>=0:
 			u.target = units[int(row.target)]
 
+	for i in units.size():
+		var id := int(snap.units[i].get("carrier",0))
+		if id>0:
+			Carriers.mount(self,units[i],units[id-1])
 	for row in snap.get("structures",[]):
 		damage_structure(int(row[0]),100-int(row[1]),false)
 		for id in row[2]:

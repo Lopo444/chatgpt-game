@@ -13,7 +13,7 @@ function Invoke-SceneCheck([string]$name, [string[]]$parameters) {
     $output = & $engine --headless --path $root @parameters 2>&1
     $output | Set-Content "$root/tools/reports/$name.log"
     $errors = 'SCRIPT ERROR|Parse Error|Failed to load|Assertion failed'
-    if ($name -in 'main','tactical','tactical_test','earth_test','operations_test','routes_test','engagement_test','concurrent_test','mobilization_test','interface_test','field_play_test','combat_test') { $errors += '|ERROR:' }
+    if ($name -in 'main','tactical','tactical_test','earth_test','operations_test','routes_test','engagement_test','concurrent_test','mobilization_test','interface_test','field_play_test','combat_test','transport_test') { $errors += '|ERROR:' }
     $incomplete = $name.EndsWith('_test') -and !($output -match 'tests passed\.|Tactical failures: 0')
     if ($LASTEXITCODE -ne 0 -or $incomplete -or ($output -match $errors)) {
         $output | Select-Object -Last 20 | Out-Host

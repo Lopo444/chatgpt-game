@@ -8,7 +8,7 @@ var navigation_us := 0
 func leader(field, unit: TacticalUnit) -> TacticalUnit:
 	if not unit.kit.detached and unit.kind=="infantry":
 		for other in field.units:
-			if other.alive and other.team==unit.team and other.kit.squad==unit.kit.squad and not other.kit.detached:
+			if other.deployed() and other.team==unit.team and other.kit.squad==unit.kit.squad and not other.kit.detached:
 				return other
 	return unit
 
@@ -38,7 +38,7 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return base
 	if u.kind=="infantry" and u.suppression>=0.48:
 		u.set_posture(2 if u.suppression>0.75 else 1)
-		var threat: Vector3 = u.tracked.position if u.tracked and u.tracked.alive else -base
+		var threat: Vector3 = u.tracked.position if u.tracked and u.tracked.deployed() else -base
 		return cover(field,u,threat)
 	if u.kind=="infantry" and u.suppression<0.18:
 		u.set_posture(0)
@@ -67,7 +67,7 @@ func choose(field, u: TacticalUnit) -> Vector3:
 func advance(field) -> void:
 	var start := Time.get_ticks_usec()
 	for unit in field.units:
-		if not unit.alive or unit.shelter>=0 or unit.possessed or unit.tactical_id%4!=cohort:
+		if not unit.deployed() or unit.shelter>=0 or unit.possessed or unit.tactical_id%4!=cohort:
 			continue
 		var automatic: bool = unit.team==1 or (not field.campaign.is_empty() and not field.field_control)
 		var follow: bool = field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
