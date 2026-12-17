@@ -4,6 +4,8 @@ var field
 var actor: TacticalUnit
 var old_camera: Transform3D
 var first_person := false
+const WeaponView = preload("res://src/tactical/weapon_view.gd")
+var view: WeaponView
 var pitch := 0.0
 var yaw := 0.0
 var follow := false
@@ -15,6 +17,10 @@ func _init(owner) -> void:
 func leave() -> void:
 	if not actor:
 		return
+	if is_instance_valid(view):
+		view.hide()
+		view.queue_free()
+		view = null
 	actor.visible = actor.alive
 	actor.aim_point = Vector3.INF
 	first_person = false
@@ -68,6 +74,15 @@ func camera_step(dt: float) -> void:
 		p.y = maxf(p.y,field.terrain_height_at(p)+0.45)
 	field.camera.global_position = p
 	field.camera.look_at(eye+forward*7)
+	if first_person and actor.presentation and actor.presentation.motion:
+		if not is_instance_valid(view):
+			view = WeaponView.new()
+			field.camera.add_child(view)
+			view.build(actor)
+		view.show()
+		view.update_pose(actor,0.0 if field.paused else dt)
+	elif is_instance_valid(view):
+		view.hide()
 
 func look(motion: Vector2) -> void:
 	yaw -= motion.x*0.004

@@ -102,6 +102,7 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
         if team == 1 and not definition.get("variants",[]).is_empty():
             chosen = definition.variants[0]
         presentation.configure(chosen, team)
+
     else:
         body_mesh = MeshInstance3D.new()
         if kind == "infantry":
@@ -152,7 +153,7 @@ func set_posture(value: int) -> void:
     kit.posture = clampi(value,0,2)
     var model: Node3D = presentation if presentation else body_mesh
     if model:
-        model.scale.y = [1.0,0.72,0.38][kit.posture]
+        model.scale.y = 1.0 if presentation and presentation.motion else [1.0,0.72,0.38][kit.posture]
         if not presentation:
             model.position.y = 1.2*model.scale.y
 
@@ -192,6 +193,8 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
     var previous := hp
     hp = maxf(0.0, hp - amount)
     if show_effect and hp < previous and is_inside_tree():
+        if hp>0 and presentation and presentation.motion:
+            presentation.motion.hit()
         var point := global_position
         if kind=="vehicle":
             incoming.y = 0
@@ -204,7 +207,7 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
         visible = false
         if show_effect and presentation and presentation.can_fall() and not seated and is_inside_tree():
             presentation.reparent(get_parent())
-            presentation.fall()
+            presentation.fall(incoming,kit.posture)
             presentation = null
         collision_layer = 0
         collision_mask = 0

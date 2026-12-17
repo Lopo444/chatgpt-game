@@ -76,6 +76,8 @@ static func unload(field, truck: TacticalUnit, emergency := false) -> int:
 		u.collision_layer = 2 if u.team==0 else 4
 		u.collision_mask = 7
 		u.show()
+		if u.presentation and not emergency and field.is_inside_tree():
+			u.presentation.emerge(u.presentation.global_basis.inverse()*(truck.position-p))
 		if emergency:
 			u.suppression = 1
 			u.take_hit(truck.kit.spec.shock,Vector3.ZERO,false)

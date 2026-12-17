@@ -8,10 +8,17 @@ var gun: Node3D
 var muzzle: Node3D
 var left: Node3D
 var right: Node3D
+const OperatorMotion = preload("res://src/tactical/operator_motion.gd")
+var motion: OperatorMotion
 var player: AnimationPlayer
 var flag: MeshInstance3D
 var recoil: Tween
 var was_idle := false
+var treads: Array[StandardMaterial3D] = []
+var tread_rate := 0.0
+var hull: MeshInstance3D
+var previous_speed := 0.0
+var sample_time := 0.0
 var phase := 0.0
 
 func configure(scene: PackedScene, team: int) -> void:
@@ -22,6 +29,16 @@ func configure(scene: PackedScene, team: int) -> void:
     left = model.find_child("LeftLeg", true, false)
     right = model.find_child("RightLeg", true, false)
     gun = model.find_child("Gun", true, false)
+    if turret and scene.resource_path.get_file() in ["abrams.tscn","leopard.tscn"]:
+        hull = model.find_child("Hull",true,false) as MeshInstance3D
+        var abrams := scene.resource_path.ends_with("abrams.tscn")
+        tread_rate = 1.25 if abrams else 1.44
+        if hull:
+            for index in ([8,9] if abrams else [3,4]):
+                if index<hull.mesh.get_surface_count() and hull.get_active_material(index) is StandardMaterial3D:
+                    var belt: StandardMaterial3D = hull.get_active_material(index).duplicate()
+                    hull.set_surface_override_material(index,belt)
+                    treads.append(belt)
     if turret and gun:
         gun.reparent(turret)
     if turret and muzzle:
@@ -36,6 +53,7 @@ func configure(scene: PackedScene, team: int) -> void:
         for clip in ["idle","walk","sprint"]:
             if player.has_animation(clip):
                 player.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+        connect_operator()
         play_motion("idle")
         if DisplayServer.get_name() != "headless":
             var screen := VisibleOnScreenNotifier3D.new()
@@ -67,8 +85,37 @@ func configure(scene: PackedScene, team: int) -> void:
     flag.position.y = 0.045
     add_child(flag)
 
+func connect_operator() -> void:
+    if player:
+        var candidate = preload("res://src/tactical/operator_motion.gd").new()
+        if candidate.bind(self):
+            motion = candidate
+
 func advance(velocity: Vector3, dt: float) -> void:
+    if motion:
+        var camera := get_viewport().get_camera_3d()
+        var distance := global_position.distance_squared_to(camera.global_position) if camera else 0.0
+        var interval := 0.125 if distance>14400 else (0.05 if distance>2500 else 0.0)
+        sample_time += dt
+        if player.active and sample_time>=interval:
+            motion.step(get_parent(),velocity.length(),sample_time)
+            if interval>0:
+                player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+                player.advance(sample_time)
+            else:
+                player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+            sample_time = 0.0
+        elif not player.active:
+            sample_time = 0.0
     var moving := velocity.length_squared() > 0.01
+    if hull and (moving or previous_speed>0 or absf(hull.rotation.x)>0.0001):
+        var speed := velocity.length()
+        var travel := velocity.dot(-global_basis.z)*dt*tread_rate
+        for belt in treads:
+            belt.uv1_offset.y = fposmod(belt.uv1_offset.y+travel,1.0)
+        var pitch := clampf((previous_speed-speed)*0.006,-0.024,0.024)
+        hull.rotation.x = lerpf(hull.rotation.x,pitch,1.0-exp(-dt*10))
+        previous_speed = speed
     if not moving and was_idle:
         return
     was_idle = not moving
@@ -77,7 +124,7 @@ func advance(velocity: Vector3, dt: float) -> void:
         if turret:
             turret.rotation.y = move_toward(wrapf(turret.rotation.y + rotation.y - heading,-PI,PI),0,dt)
         rotation.y = heading
-    if player:
+    if player and not motion:
         var running := velocity.length_squared()>10.0
         player.speed_scale = clampf(velocity.length()/(6.0 if running else 2.5),0.55,1.45) if moving else 1.0
         play_motion(("sprint" if running else "walk") if moving else "idle")
@@ -85,6 +132,11 @@ func advance(velocity: Vector3, dt: float) -> void:
         phase = fmod(phase + velocity.length() * dt * 4.0, TAU) if moving else 0.0
         left.rotation.x = 0.46 * sin(phase)
         right.rotation.x = -left.rotation.x
+
+func emerge(offset: Vector3) -> void:
+    var model := get_child(0) as Node3D
+    model.position = offset.limit_length(1.5)
+    model.create_tween().tween_property(model,"position",Vector3.ZERO,0.38).set_trans(Tween.TRANS_SINE)
 
 func shot_origin(destination: Vector3) -> Vector3:
     var pivot := turret if turret else self
@@ -134,11 +186,12 @@ func play_motion(clip: String) -> void:
 func can_fall() -> bool:
     return player != null and player.has_animation("fall")
 
-func fall() -> void:
+func fall(direction := Vector3.ZERO, stance := 0) -> void:
     flag.hide()
+    player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
     player.active = true
     player.speed_scale = 1.0
-    play_motion("fall")
+    play_motion(motion.death(global_basis.inverse()*direction,stance) if motion else "fall")
     var cleanup := create_tween()
     cleanup.tween_interval(6.0)
     cleanup.tween_property(self,"position:y",position.y - 0.6,1.0)

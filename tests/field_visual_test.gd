@@ -46,11 +46,11 @@ func run() -> void:
             var high: Vector3 = visual.shot_origin(pos + Vector3(30,8,0))
             check(high.y > shot.y and visual.gun.rotation.x > 0,"gun elevation")
         elif visual.player:
-            check(visual.player.current_animation=="walk","walking cycle")
+            check(visual.player.current_animation==("ops/march" if visual.motion else "walk"),"walking cycle")
             visual.advance(Vector3.FORWARD*5,0.1)
-            check(visual.player.current_animation=="sprint","running cycle")
+            check(visual.player.current_animation==("ops/run" if visual.motion else "sprint"),"running cycle")
             visual.advance(Vector3.ZERO,0.1)
-            check(visual.player.current_animation=="idle" and visual.can_fall(),"animation set")
+            check(visual.player.current_animation==("ops/ready" if visual.motion else "idle") and visual.can_fall(),"animation set")
         else:
             check(visual.left.rotation.x * visual.right.rotation.x < 0,"stride")
             visual.advance(Vector3.ZERO,0.1)
