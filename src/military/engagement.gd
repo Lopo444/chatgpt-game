@@ -153,6 +153,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 	var snap: Variant = record.get("snapshot")
 	if not snap is Dictionary or not snap.get("units") is Array or snap.units.size()!=expected.size():
 		return false
+	if not GameState.Forces.whole(snap.get("cohort",0)) or snap.get("cohort",0)>3 or not number(snap.get("next_ai",0)) or snap.get("next_ai",0)<0 or snap.get("next_ai",0)>0.51:
+		return false
 	if not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
 		return false
 	var booked := {}

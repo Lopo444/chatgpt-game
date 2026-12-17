@@ -83,7 +83,11 @@ func run() -> void:
 	var economy := JSON.stringify(game.game_state.economic_state)
 	game._process(60.0)
 	check(game.game_state.simulation_unix_time==before+3600 and JSON.stringify(game.game_state.economic_state)!=economy,"economy progression")
+	one.field.hud.select_all(one.field.units[0])
+	one.field.orders.toggle()
+	check(one.field.orders.actor!=null,"take control")
 	one.focus_battle(false)
+	check(one.field.orders.actor==null,"release on handoff")
 	game.set_paused(true)
 	start = Time.get_ticks_usec()
 	var structure := -1
@@ -95,6 +99,11 @@ func run() -> void:
 	one.field.release_slot(0)
 	check(one.field.enter_building(structure,0),"campaign entry")
 	var occupant = one.field.units[0]
+	occupant.kit.spend()
+	occupant.kit.reload_weapon()
+	occupant.kit.advance(0.3)
+	occupant.set_posture(1)
+	var expected = occupant.kit.snapshot()
 	occupant.position = one.field.doorway_point(one.field.obstacles[structure],occupant.doorway)
 	one.field._check_entry(occupant)
 	var stocks: Dictionary = game.game_state.depots.usa.stock.duplicate()
@@ -104,6 +113,8 @@ func run() -> void:
 	check(game.save_game(2),"concurrent save")
 	var saved := Time.get_ticks_usec()
 	check(game.load_game(2),"concurrent load")
+	var actual = game.battle_hosts[first].field.units[0].kit
+	check(actual.rounds()==expected.pools.service_rifle and actual.posture==1 and actual.remaining>0 and is_equal_approx(actual.remaining,expected.remaining),"mid-reload save")
 	var restored = game.battle_hosts[first].field.obstacles[structure].garrison
 	check(restored.integrity==70 and restored.occupants.has(0) and game.battle_hosts[first].field.units[0].seated,"persistent slots")
 	print("save us ",saved-start," reload us ",Time.get_ticks_usec()-saved)

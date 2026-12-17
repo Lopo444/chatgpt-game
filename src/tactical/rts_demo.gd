@@ -15,6 +15,8 @@ var campaign := {}
 var boarding := false
 var feedback := ""
 var field_control := false
+var tactics := preload("res://src/tactical/field_orders.gd").new()
+var animation_us := 0
 var next_order := 0.0
 var _campaign_location := {}
 
@@ -109,6 +111,10 @@ func spawn_campaign_counter(i: int) -> void:
 	var base := blue_spawn if team==0 else red_spawn
 	var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
 	_spawn_unit(team,campaign.counters[i].kind,base+offset,campaign.counters[i].item)
+	if host:
+		var owner_slot := 2 if support else team
+		var group: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]
+		units.back().kit.issue(group.supply)
 
 func _create_operations_systems() -> void:
 	objectives = ObjectiveScript.new() as TacticalObjectiveManager
@@ -284,14 +290,10 @@ func _physics_process(dt: float) -> void:
 		orders.poll()
 	time_elapsed += dt
 	_deliver(dt)
-	if not campaign.is_empty():
-		if time_elapsed>=next_order:
-			next_order = time_elapsed+4.0
-			for unit in units:
-				if unit.alive and unit.shelter<0 and (unit.team==1 or not field_control) and unit.path_index>=unit.path.size() and unit.target==null:
-					var goal: Vector3 = objectives.objectives[unit.tactical_id%objectives.objectives.size()].position
-					if unit.position.distance_to(goal)>6:
-						unit.order_move(replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id),true)
+	if time_elapsed>=next_order:
+		next_order = time_elapsed+0.5
+		tactics.advance(self)
+	var presenting := campaign.is_empty() or field_control
 	navigation.cleanup_reservations(time_elapsed)
 	if objectives != null:
 		objectives.tick(dt, units)
@@ -301,8 +303,10 @@ func _physics_process(dt: float) -> void:
 		if u.alive:
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
-			if u.presentation and u.alive:
+			if presenting and u.presentation and u.alive:
+				var start := Time.get_ticks_usec()
 				u.presentation.advance(u.velocity, dt)
+				animation_us += Time.get_ticks_usec()-start
 				if raise_dust and u.kind=="vehicle" and u.velocity.length_squared()>12:
 					effects.dust(u.global_position-u.velocity.normalized()*2.6+Vector3.UP*0.3)
 			if u.shelter>=0 and not u.seated:
@@ -441,7 +445,11 @@ func _order_units(mouse: Vector2) -> void:
 			best = dist
 			enemy = u
 	if enemy != null:
-		for u in selected: u.order_attack(enemy)
+		for u in selected:
+			if not u.seated and u.position.distance_to(enemy.position)>u.weapon_range:
+				var path := replan_unit_route(u.position,enemy.position,u.kind,u.tactical_id)
+				u.order_move(path,true)
+			u.target = enemy
 		_show_order_marker(enemy.global_position, Color(1.0, 0.18, 0.12, 0.75))
 		return
 	var point := _ground_at(mouse)
@@ -714,6 +722,8 @@ func snapshot_field() -> Dictionary:
 		snap.units.append({"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+	snap.cohort = tactics.cohort
+	snap.next_ai = maxf(0,next_order-time_elapsed)
 	snap.legacy_layout = battlefield_generator.legacy_layout
 	snap.structures = []
 	for i in obstacles.size():
@@ -725,6 +735,8 @@ func snapshot_field() -> Dictionary:
 
 func restore_field(snap: Dictionary) -> void:
 	time_elapsed = snap.elapsed
+	tactics.cohort = int(snap.get("cohort",0))
+	next_order = time_elapsed+snap.get("next_ai",0)
 	for team in 2:
 		objectives.tickets[team] = snap.tickets[team]
 		objectives.command_points[team] = snap.cp[team]

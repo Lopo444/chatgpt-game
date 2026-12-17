@@ -177,6 +177,7 @@ func refresh(dt: float) -> void:
 		if support.item_count==0 and record.pending=="":
 			status.text += "   /   None available"
 	strip.get_parent().visible = not field.selected.is_empty()
+	strip.get_parent().position.y = 652 if field.orders.actor else 542
 	commands.get_parent().visible = not field.orders.actor
 	roster.get_parent().get_parent().get_parent().visible = not field.orders.actor
 	var ids := PackedStringArray()

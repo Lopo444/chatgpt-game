@@ -191,22 +191,34 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     suppression = maxf(0.0, suppression - dt * 0.11)
     if target != null and not target.alive:
         target = null
+    scan_wait -= dt
     var nearest: TacticalUnit = null
-    var best := weapon_range
-    if stance == 2 or (stance == 1 and retaliate_time > 0.0) or team == 1:
-        for enemy in enemies:
-            if not enemy.alive or enemy.team == team:
-                continue
-            var dist := global_position.distance_to(enemy.global_position)
-            if dist < best:
-                best = dist
-                nearest = enemy
+    if not possessed and (stance == 2 or (stance == 1 and retaliate_time > 0.0)):
+        if scan_wait<=0:
+            scan_wait = 0.16 + (tactical_id%5)*0.025
+            tracked = null
+            var best := INF
+            for enemy in enemies:
+                if not enemy.alive or enemy.team==team:
+                    continue
+                var distance := global_position.distance_to(enemy.global_position)
+                if distance>weapon_range:
+                    continue
+                var cost := distance
+                if enemy.kind=="vehicle":
+                    cost *= 0.55 if penetration>=enemy.kit.spec.armor else 2.0
+                if cost<best and _clear_line(enemy,obstacles):
+                    tracked = enemy
+                    best = cost
+        if tracked and tracked.alive and global_position.distance_to(tracked.position)<=weapon_range:
+            nearest = tracked
     if possessed and not trigger:
         target = null
         nearest = null
     if target == null and nearest != null and not possessed:
-        if _clear_line(nearest, obstacles):
-            _fire(nearest, battle)
+        if (kit.rounds()[0]>0 or kit.remaining>0) and _clear_line(nearest, obstacles):
+            if cooldown_left<=0 and kit.remaining<=0:
+                _fire(nearest, battle)
             if attack_move:
                 velocity = Vector3.ZERO
                 return
@@ -216,19 +228,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             _fire(target, battle)
             velocity = Vector3.ZERO
             return
-        if team == 1 or not path.is_empty():
+        if not possessed and not path.is_empty():
             move_goal = target.global_position
-    elif team == 1 and path.is_empty():
-        var closest: TacticalUnit = null
-        var closest_distance := 90.0
-        for enemy in enemies:
-            if enemy.alive and enemy.team != team:
-                var dist := global_position.distance_to(enemy.global_position)
-                if dist < closest_distance:
-                    closest_distance = dist
-                    closest = enemy
-        if closest != null:
-            move_goal = closest.global_position
     if seated:
         velocity = Vector3.ZERO
         return
@@ -485,23 +486,12 @@ func _fire(
     if enemy.seated and not shot_hit:
         battle.call("damage_structure",enemy.shelter,2)
     if shot_hit:
-        #
-        # Full weapon damage applies after a successful hit.
-        # Armor and penetration should modify this later,
-        # independently from cover.
-        #
-        var impact := weapon_damage
-        if enemy.kind=="vehicle":
-            var incoming := (global_position-enemy.global_position).normalized()
-            var front := Vector3.FORWARD.rotated(Vector3.UP,enemy.kit.facing)
-            var protection: float = enemy.kit.spec.armor*(1.0 if front.dot(incoming)>0.45 else 0.55)
-            impact *= clampf(penetration/protection,0.04,1.0)
-        enemy.take_hit(impact, global_position-enemy.global_position)
+        enemy.take_hit(impact_against(enemy), global_position-enemy.global_position)
     else:
         enemy.suppression = minf(1,enemy.suppression+0.12)
 
     var origin := global_position + Vector3.UP * 1.5
-    if presentation:
+    if presentation and (battle.campaign.is_empty() or battle.field_control):
         origin = presentation.shot_origin(enemy.global_position + Vector3.UP * 1.5)
     battle.call(
         "show_tracer",
@@ -509,3 +499,12 @@ func _fire(
         enemy.global_position + Vector3.UP * 1.5,
         team
     )
+
+func impact_against(enemy: TacticalUnit) -> float:
+    var impact := weapon_damage
+    if enemy.kind=="vehicle":
+        var incoming := (global_position-enemy.global_position).normalized()
+        var front := Vector3.FORWARD.rotated(Vector3.UP,enemy.kit.facing)
+        var protection: float = enemy.kit.spec.armor*(1.0 if front.dot(incoming)>0.45 else 0.55)
+        impact *= clampf(penetration/protection,0.04,1.0)
+    return impact

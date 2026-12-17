@@ -4,6 +4,7 @@ var field
 var actor: TacticalUnit
 var old_camera: Transform3D
 var yaw := 0.0
+var follow := false
 var spacing := 1.0
 
 func _init(owner) -> void:
@@ -18,6 +19,7 @@ func leave() -> void:
 	actor.move_goal = actor.position
 	actor.velocity = Vector3.ZERO
 	actor = null
+	follow = false
 	field.camera.global_transform = old_camera
 	field.feedback = "RTS control"
 
@@ -34,13 +36,14 @@ func toggle() -> void:
 	field.hud.select_all(unit)
 	field.hud.stop_units()
 	field.boarding = false
+	field.middle_drag = false
 	field.selecting = false
 	field.selection_box.hide()
 	old_camera = field.camera.global_transform
 	yaw = field.camera_yaw
 	actor = unit
 	actor.possessed = true
-	field.feedback = "WASD move / Q E turn / click enemy to fire / V return"
+	field.feedback = "WASD move / Q E turn / click enemy / K follow / V RTS"
 	camera_step(0)
 
 func camera_step(dt: float) -> void:
@@ -88,6 +91,10 @@ func command(key: Key) -> void:
 			unit.select(include)
 			if include:
 				field.selected.append(unit)
+		return
+	if key==KEY_K:
+		follow = not follow
+		field.feedback = "Squad follows" if follow else "Independent control"
 		return
 	if key==KEY_Z:
 		spacing = 1.55 if spacing==1.0 else 1.0

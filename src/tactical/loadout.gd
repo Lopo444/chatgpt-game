@@ -19,6 +19,13 @@ func _init(key: String) -> void:
 		var rule: Dictionary = data.weapons[id]
 		pools[id] = [int(rule.mag),int(rule.reserve)]
 
+# One battle issue costs the formation's existing 1500-point settlement debit.
+func issue(supply: int) -> void:
+	var fraction := clampf(supply/1500.0,0,1)
+	for a in pools.values():
+		a[0] = floori(a[0]*fraction)
+		a[1] = floori(a[1]*fraction)
+
 func rule() -> Dictionary:
 	return data.weapons[spec.arms[slot]]
 
@@ -59,7 +66,8 @@ func snapshot() -> Dictionary:
 	return {"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
 
 func restore(row: Dictionary) -> void:
-	pools = row.pools.duplicate(true)
+	for id in spec.arms:
+		pools[id] = [int(row.pools[id][0]),int(row.pools[id][1])]
 	slot = int(row.slot)
 	remaining = row.remaining
 	posture = int(row.posture)
