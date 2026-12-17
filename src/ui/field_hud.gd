@@ -83,7 +83,7 @@ func setup(game) -> void:
 	menu.add_child(feedback)
 	box(Rect2(14,586,312,120),detail)
 	box(Rect2(338,542,620,54),strip)
-	for entry in [["Squad T",KEY_T],["Detach J",KEY_J],["Pose C",KEY_C],["Gun Y",KEY_Y],["Reload R",KEY_R],["Direct V",KEY_V],["Walk L",KEY_L],["Gap Z",KEY_Z],["Load N",KEY_N],["Unload O",KEY_O],["Supply M",KEY_M]]:
+	for entry in [["Squad T",KEY_T],["Detach J",KEY_J],["Pose C",KEY_C],["Gun Y",KEY_Y],["Reload R",KEY_R],["Direct V",KEY_V],["Walk L",KEY_L],["Gap Z",KEY_Z],["Load N",KEY_N],["Unload O",KEY_O],["Supply M",KEY_M],["Repair P",KEY_P]]:
 		action(strip,entry[0],field.orders.command.bind(entry[1]))
 	detail.add_theme_font_size_override("font_size",14)
 	var column := VBoxContainer.new()
@@ -195,7 +195,7 @@ func refresh(dt: float) -> void:
 		var u = field.selected[0]
 		var infantry: bool = u.kind=="infantry"
 		for i in strip.get_child_count():
-			strip.get_child(i).visible = (infantry and i<8) or i in [4,7] or (i>=8 and u.kit.spec.has("seats"))
+			strip.get_child(i).visible = (infantry and i<8) or i in [4,7] or (i>=8 and u.kit.spec.has("seats")) or (i==11 and not infantry)
 		strip.get_child(1).text = "Join J" if u.kit.detached else "Detach J"
 		strip.get_child(5).text = "RTS V" if field.orders.actor else "Direct V"
 		var pose: String = ["Stand","Crouch","Prone"][u.kit.posture] if infantry else "Armor %d" % u.kit.spec.armor
@@ -203,7 +203,9 @@ func refresh(dt: float) -> void:
 		if u.kit.spec.has("seats"):
 			group = "%d/%d aboard  %d ammo" % [field.Carriers.count(field,u),u.kit.spec.seats,u.cargo]
 		var order := "Inside" if u.seated else ("Entering" if u.shelter>=0 else ("Attack" if u.target else ("Moving" if u.velocity.length()>0.1 else "Idle")))
-		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [u.kit.spec.name,u.tactical_id,group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name,u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance]]
+		if not infantry:
+			order += " / %s / %d spare" % [u.kit.condition(),u.kit.spares]
+		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [u.kit.spec.name,u.tactical_id,group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name,u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance] if infantry else ["Hold","Return","Free"][u.stance]]
 	if field.boarding:
 		detail.text = "GARRISON\nRight-click a building\nB cancels"
 	elif field.attack_move_enabled:

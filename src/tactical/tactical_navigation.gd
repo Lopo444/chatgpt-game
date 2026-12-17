@@ -12,7 +12,8 @@ var definitions: Dictionary
 var terrain: TacticalTerrainServices
 var costs := {}
 
-func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictionary) -> void:
+func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictionary, surface: TacticalTerrainServices = null) -> void:
+    terrain = surface
     costs.clear()
     definitions = catalog_units
     half_extent = requested_half_extent

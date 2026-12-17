@@ -30,6 +30,10 @@ func run() -> void:
 	check(truck.kit.item=="dragoon","carrier assigned")
 	u.position = truck.position+Vector3.BACK*3
 	u.kit.rounds()[1] -= 16
+	truck.kit.facing = 0
+	truck.take_hit(truck.max_hp*0.1,Vector3.BACK,false)
+	truck.take_hit(truck.max_hp*0.1,Vector3.FORWARD,false)
+	check(truck.kit.drive_fault and truck.kit.sight_fault,"component damage")
 	var before: int = truck.cargo
 	f.hud.select_all(truck)
 	f.orders.command(KEY_N)
@@ -54,6 +58,8 @@ func run() -> void:
 	u = f.units[0]
 	truck = f.units[4]
 	check(u.carrier==5 and u.position==truck.position and truck.cargo==before-16,"restore carrier")
+	check(truck.kit.drive_fault and truck.kit.sight_fault,"persist faults")
+	check(truck.kit.repair() and not truck.kit.drive_fault and truck.kit.sight_fault and not truck.kit.repair(),"one spare")
 	f.Carriers.unload(f,truck)
 	check(u.deployed() and u.visible and u.collision_layer==2,"exit")
 	var hp: float = u.hp

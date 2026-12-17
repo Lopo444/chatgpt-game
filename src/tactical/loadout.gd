@@ -11,16 +11,42 @@ var squad := 0
 var detached := false
 var walking := false
 var facing := 0.0
+var drive_fault := false
+var sight_fault := false
+var spares := 0
+
+func repair() -> bool:
+	if spares<=0 or not (drive_fault or sight_fault):
+		return false
+	spares -= 1
+	if drive_fault:
+		drive_fault = false
+	else:
+		sight_fault = false
+	return true
+
+func condition() -> String:
+	if drive_fault and sight_fault:
+		return "Drive + sight"
+	if drive_fault:
+		return "Drive"
+	if sight_fault:
+		return "Sight"
+	return "OK"
 
 func _init(key: String) -> void:
 	item = key
 	spec = data.profiles[key]
+	if spec.armor>0:
+		spares = int(data.components.spares)
 	for id in spec.arms:
 		var rule: Dictionary = data.weapons[id]
 		pools[id] = [int(rule.mag),int(rule.reserve)]
 
 # One battle issue costs the formation's existing 1500-point settlement debit.
 func issue(supply: int) -> void:
+	if supply<1500:
+		spares = 0
 	var fraction := clampf(supply/1500.0,0,1)
 	for a in pools.values():
 		a[0] = floori(a[0]*fraction)
@@ -63,7 +89,7 @@ func spend() -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
+	return {"drive":drive_fault,"sight":sight_fault,"spares":spares,"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
 
 func restore(row: Dictionary) -> void:
 	for id in spec.arms:
@@ -75,11 +101,20 @@ func restore(row: Dictionary) -> void:
 	detached = row.detached
 	walking = row.walking
 	facing = row.facing
+	drive_fault = row.get("drive",false)
+	sight_fault = row.get("sight",false)
+	spares = int(row.get("spares",spares))
 
 static func valid(row: Variant, key: String) -> bool:
 	if not row is Dictionary or row.get("item")!=key or not row.get("pools") is Dictionary:
 		return false
 	var arms: Array = data.profiles[key].arms
+	if not row.get("drive",false) is bool or not row.get("sight",false) is bool:
+		return false
+	if not GameState.Forces.whole(row.get("spares",0)) or row.get("spares",0)>data.components.spares:
+		return false
+	if data.profiles[key].armor==0 and (row.get("spares",0)>0 or row.get("drive",false) or row.get("sight",false)):
+		return false
 	for k in ["squad","slot","posture"]:
 		if not GameState.Forces.whole(row.get(k)):
 			return false

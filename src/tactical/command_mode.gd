@@ -5,7 +5,6 @@ var actor: TacticalUnit
 var old_camera: Transform3D
 var first_person := false
 var pitch := 0.0
-var cursor_point := Vector2.ZERO
 var yaw := 0.0
 var follow := false
 var spacing := 1.0
@@ -77,7 +76,6 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 	actor.move_goal = actor.position+delta*4
 	actor.target = null
 	actor.trigger = firing
-	cursor_point = cursor
 	actor.aim_point = field.camera.project_ray_origin(cursor)+field.camera.project_ray_normal(cursor)*actor.weapon_range
 	if not firing:
 		return
@@ -110,6 +108,12 @@ func command(key: Key) -> void:
 	if field.selected.is_empty():
 		return
 	var first: TacticalUnit = field.selected[0]
+	if key==KEY_P and first.kind=="vehicle" and not field.ended:
+		if first.velocity.length_squared()>0.01 or first.suppression>0.1:
+			field.feedback = "Stop and wait for stress to fall"
+		else:
+			field.feedback = "Component repaired" if first.kit.repair() else "No fault or no spares"
+		return
 	if key in [KEY_N,KEY_O,KEY_M] and first.kit.spec.has("seats") and not field.ended:
 		if key==KEY_N:
 			field.feedback = "Boarded %d nearby" % field.Carriers.board(field,first)

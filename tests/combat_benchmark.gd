@@ -24,7 +24,7 @@ func run() -> void:
 	if actors>72:
 		scenario = "mass"+str(actors)
 		if "legacy" in args:
-			f.set_meta("benchmark_old_layout",true)
+			f.clear_routes = false
 	if "dense" in args:
 		scenario = "dense"
 		f.strategic_region_metadata = "res://tests/urban_region.json"

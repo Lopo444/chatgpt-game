@@ -41,6 +41,7 @@ var terrain_services: TacticalTerrainServices
 var procedural_objectives: Array[Vector3] = []
 var generation_report: Dictionary = {}
 const MAX_UNITS := 320
+var clear_routes := true
 var neighborhood := preload("res://src/tactical/field_neighborhood.gd").new()
 var camera: Camera3D
 var camera_position := Vector3(0, 94, 100)
@@ -86,8 +87,7 @@ func _ready() -> void:
 	_build_world()
 	neighborhood.index_obstacles(obstacles)
 	navigation = NavigationScript.new()
-	navigation.terrain = terrain_services
-	navigation.setup(obstacles, battlefield_half, catalog.units)
+	navigation.setup(obstacles, battlefield_half, catalog.units, terrain_services)
 	if not campaign.is_empty():
 		camera_position = Vector3(0,106,92)
 		camera_pitch = -1.02
@@ -141,7 +141,7 @@ func _on_objective_victory(winner: int) -> void:
 
 func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
-	battlefield_generator.clear_routes = not get_meta("benchmark_old_layout",false)
+	battlefield_generator.clear_routes = clear_routes
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		battlefield_generator.clear_routes = campaign.snapshot.get("clear_routes",false)
 		battlefield_generator.legacy_layout = campaign.snapshot.get("legacy_layout",true)

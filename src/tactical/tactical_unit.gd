@@ -166,6 +166,12 @@ func order_attack(enemy: TacticalUnit) -> void:
 func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> void:
     if not alive:
         return
+    if kind=="vehicle" and amount>=max_hp*Kit.data.components.threshold and incoming.length_squared()>0:
+        var front := Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
+        if front.dot(incoming.normalized())>0.45:
+            kit.sight_fault = true
+        else:
+            kit.drive_fault = true
     var previous := hp
     hp = maxf(0.0, hp - amount)
     if show_effect and hp < previous and is_inside_tree():
@@ -286,7 +292,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         var desired := atan2(-direction.x,-direction.z)
         kit.facing = rotate_toward(kit.facing,desired,kit.spec.turn*dt)
         direction = Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
-        pace *= maxf(0.0,cos(kit.facing-desired))*(0.54 if hp<max_hp*0.5 else 1.0)
+        pace *= maxf(0.0,cos(kit.facing-desired))*(Kit.data.components.mobility if kit.drive_fault else 1.0)
     elif kit.walking:
         pace *= 0.6
     velocity = direction.normalized() * speed * pace * slowdown * terrain_speed * (1.0 - suppression * 0.35)
@@ -414,6 +420,8 @@ func _fire(
     )
 
     accuracy *= suppression_multiplier
+    if kit.sight_fault:
+        accuracy *= Kit.data.components.aim
 
     #
     # Firing while moving is less accurate.
@@ -518,7 +526,7 @@ func impact_against(enemy: TacticalUnit) -> float:
 func begin_shot() -> bool:
     if cooldown_left>0 or not kit.spend():
         return false
-    cooldown_left = cooldown*(1.35 if kind=="vehicle" and hp<max_hp*0.45 else 1.0)
+    cooldown_left = cooldown*(Kit.data.components.cycle if kit.sight_fault else 1.0)
     return true
 
 func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:

@@ -19,8 +19,7 @@ func run() -> void:
 	terrain.register_road(Vector3(0,0,16),Vector2(40,6),0)
 	check(terrain.movement_multiplier(Vector3.ZERO,"vehicle")>0,"bridge overrides water")
 	var nav = preload("res://src/tactical/tactical_navigation.gd").new()
-	nav.terrain = terrain
-	nav.setup([],48,f.catalog.units)
+	nav.setup([],48,f.catalog.units,terrain)
 	var grid: AStarGrid2D = nav.grids.vehicle
 	check(grid.is_point_solid(nav.to_cell(Vector3(12,0,0))) and not grid.is_point_solid(nav.to_cell(Vector3.ZERO)),"water and bridge grid")
 	check(grid.get_point_weight_scale(nav.to_cell(Vector3(0,0,16)))<grid.get_point_weight_scale(nav.to_cell(Vector3(0,0,32))),"road preference")

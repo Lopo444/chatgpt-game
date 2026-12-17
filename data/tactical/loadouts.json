@@ -1,4 +1,5 @@
 {
+  "components":{"threshold":0.065,"mobility":0.58,"aim":0.72,"cycle":1.35,"spares":1},
   "armor_factors":{"front":1.0,"flank":0.72,"rear":0.46},
   "weapons": {
     "service_rifle":{"name":"Rifle","mag":20,"reserve":80,"reload":2.6},
