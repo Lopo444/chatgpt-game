@@ -171,7 +171,7 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
     if hp <= 0.0:
         alive = false
         visible = false
-        if presentation and presentation.can_fall() and not seated and is_inside_tree():
+        if show_effect and presentation and presentation.can_fall() and not seated and is_inside_tree():
             presentation.reparent(get_parent())
             presentation.fall()
             presentation = null
@@ -486,7 +486,7 @@ func _fire(
     if enemy.seated and not shot_hit:
         battle.call("damage_structure",enemy.shelter,2)
     if shot_hit:
-        enemy.take_hit(impact_against(enemy), global_position-enemy.global_position)
+        enemy.take_hit(impact_against(enemy), global_position-enemy.global_position, battle.campaign.is_empty() or battle.field_control)
     else:
         enemy.suppression = minf(1,enemy.suppression+0.12)
 

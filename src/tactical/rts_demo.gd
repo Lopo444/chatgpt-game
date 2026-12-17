@@ -114,7 +114,12 @@ func spawn_campaign_counter(i: int) -> void:
 	if host:
 		var owner_slot := 2 if support else team
 		var group: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]
-		units.back().kit.issue(group.supply)
+		var unit: TacticalUnit = units.back()
+		unit.kit.issue(group.supply)
+		if support and i==int(campaign.red_end) and unit.kind=="infantry":
+			unit.kit.squad += 1
+		if not field_control and unit.presentation and unit.presentation.player:
+			unit.presentation.player.process_mode = Node.PROCESS_MODE_DISABLED
 
 func _create_operations_systems() -> void:
 	objectives = ObjectiveScript.new() as TacticalObjectiveManager
@@ -190,11 +195,16 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	unit.global_position = position
 	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.equipment.get(item,catalog.units[kind]))
 	if kind=="infantry":
+		var last := 0
 		var count := 0
 		for member in units:
-			if member.kind==kind and member.team==team:
-				count+=1
-		unit.kit.squad = 1+floori(count/6.0)
+			if member.kind!=kind or member.team!=team or member.kit.squad<last:
+				continue
+			if member.kit.squad>last:
+				last = member.kit.squad
+				count = 0
+			count += 1
+		unit.kit.squad = last+1 if last==0 or count>=6 else last
 	unit.damaged_visual.connect(effects.impact)
 	unit.unit_destroyed.connect(_unit_destroyed)
 	units.append(unit)
@@ -269,8 +279,15 @@ func _deliver(dt: float) -> void:
 	eta -= dt
 	if eta>0:
 		return
+	var fresh := 1
+	if dispatch.kind=="infantry" and dispatch.count>1:
+		for member in units:
+			if member.team==0:
+				fresh = maxi(fresh,member.kit.squad+1)
 	for i in int(dispatch.count):
 		_spawn_unit(0,dispatch.kind,blue_spawn+Vector3((i-(dispatch.count-1)*0.5)*6,0,9),dispatch.get("item",""))
+		if dispatch.kind=="infantry" and dispatch.count>1:
+			units.back().kit.squad = fresh
 	statistics.record_reinforcement(0)
 	dispatch = {}
 	feedback = "Arrived at south deployment zone"
@@ -750,6 +767,8 @@ func restore_field(snap: Dictionary) -> void:
 			u.kit.restore(row.kit)
 			u.apply_weapon()
 			u.set_posture(u.kit.posture)
+		if u.kind=="vehicle" and u.presentation:
+			u.presentation.rotation.y = u.kit.facing
 		u.position = Vector3(row.pos[0],row.pos[1],row.pos[2])
 		if row.hp<=0:
 			u.take_hit(u.hp,Vector3.ZERO,false)

@@ -1,5 +1,7 @@
 # Campaign engagements
 
+Phase 2I adds optional per-counter kits and AI timing in format 8. See docs/architecture/FIELD_CONTROL.md for ownership, issue and settlement.
+
 ## Play
 
 Deploy a group on friendly land, give it a destination and let the strategic clock advance at least one minute. Keep the marker selected and press Intercept. A nearby opposing deployed group takes precedence. With domestic-only access, the normal prototype scenario commits the first available opposing reserve at the selected formation's position. This is an opt-in scenario, not an invasion or diplomacy rule.

@@ -53,6 +53,19 @@ func run() -> void:
 	var front: float = u.impact_against(armor)
 	u.position = armor.position+Vector3.BACK*6
 	check(u.impact_against(armor)>front,"armor direction")
+	armor.move_goal = armor.position+Vector3.RIGHT*15
+	armor.stance = 0
+	armor.tick(0.1,[armor],f.navigation.grids.vehicle,[],f.battlefield_half,f)
+	check(absf(armor.kit.facing)>0 and absf(armor.kit.facing)<0.21,"limited steering")
+	f.objectives.command_points[0] = 100
+	check(f.purchase("Infantry","Soldier"),"single arrival")
+	f._deliver(5)
+	var last: int = f.units.back().kit.squad
+	check(f.purchase("Infantry","Squad"),"group arrival")
+	f._deliver(14)
+	f.hud.select_all(f.units.back())
+	f.orders.command(KEY_T)
+	check(f.selected.size()==6 and f.units.back().kit.squad>last,"independent purchased squad")
 	u.suppression = 0.9
 	f.tactics.choose(f,u)
 	check(u.kit.posture==2,"seek cover prone")

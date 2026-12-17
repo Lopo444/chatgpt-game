@@ -1,5 +1,7 @@
 # Current State
 
+Phase 2I keeps format 8. Read docs/architecture/FIELD_CONTROL.md first for current tactical behavior. Combat, concurrent and mobilization tests cover the changes.
+
 ## Phase 2H
 Earth overlays, docked management, terrain picking, tactical HUD, scenario purchases, campaign support and occupancy are integrated. Format 8 remains active. Start at DEVELOPMENT_STATUS.md. Use src/ui/field_hud.gd and tests/field_play_test.gd for tactical controls. Phase notes below are historical.
 

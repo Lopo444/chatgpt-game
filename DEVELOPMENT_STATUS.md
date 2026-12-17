@@ -1,5 +1,7 @@
 # Phase 2H | Campaign prototype
 
+Phase 2I adds squad orders, finite weapons, direct soldier control and inventory-backed light armor. See docs/architecture/FIELD_CONTROL.md for controls, limits and benchmark reproduction.
+
 Run `res://scenes/main.tscn` with Godot 4.4.1. Choose USA, United Kingdom or France. New games and loads open paused. Play resumes the selected speed. Each second at 1x, 2x, 4x or 8x advances that many strategic minutes. Tactical physics remains independent of that multiplier.
 
 ## Earth and field controls

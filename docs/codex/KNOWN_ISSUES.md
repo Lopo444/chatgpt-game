@@ -1,5 +1,7 @@
 # Known Issues
 
+Phase 2I uses assisted target selection and approximate stance silhouettes. Actors still represent grouped campaign inventory. Hidden fields retain physics and memory. See docs/architecture/FIELD_CONTROL.md.
+
 - Validate terrain/road/unit vertical alignment across slopes.
 - Water avoidance is not fully integrated with A* bridge routing.
 - Objective and target scans are O(units x objectives/units) and need spatial indexing for 100+ units.

@@ -1,5 +1,7 @@
 # Blender handoff | Phase 2H
 
+Phase 2I extends the catalog with dragoon and btr82at as distinct items using manifest sockets and a shared portable fallback. Their profiles live in data/tactical/loadouts.json. New authored crouch and prone clips are still needed.
+
 1. Read AGENTS.md, AI_INSTRUCTIONS.md and ASSET_WORKFLOW.md. Work locally on feature/game-foundation-v2 in the recovered checkout. Inventory supplied ZIP files separately. Record source, rights, scale, materials, animation clips, mesh counts and duplicate variants before importing. Keep unapproved archives out of Git.
 2. Use metric applied transforms, ground origin, glTF binary, Godot +Y up and -Z forward. Keep source in assets/source/blender and exports in assets/models. Use a thin Node3D wrapper scene under assets/units. Keep gameplay scripts, collision bodies, navigation, selection and inventory out of the visual hierarchy. Plan optional LOD meshes, animation clips, pose pivots and damaged variants under that wrapper. Test their costs before rollout.
 3. Match data/assets/asset_manifest.json id, category and scene to data/units and model_scene. AssetRegistry in src/assets/assets/asset_registry.gd checks the visual root, nested physics bodies and exactly one Node3D per required socket. Current required unit names are Muzzle, SelectionAnchor and CameraFocus. See the manifest for optional nodes. Do not replace existing models without authorization.
