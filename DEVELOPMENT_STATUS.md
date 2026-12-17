@@ -1,4 +1,6 @@
-# Phase 2H | Campaign prototype
+# Phase 2J | Mechanized operations
+
+Phase 2J adds transport, finite field supply, repairs, terrain routing and eye control. See docs/architecture/MECHANIZED_OPERATIONS.md for controls, compatibility and test results. Older phase entries below are historical.
 
 Phase 2I adds squad orders, finite weapons, direct soldier control and inventory-backed light armor. See docs/architecture/FIELD_CONTROL.md for controls, limits and benchmark reproduction.
 

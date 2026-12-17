@@ -1,5 +1,7 @@
 # Current State
 
+Phase 2J adds transport, finite field supply, repairs, terrain routing and eye control. See docs/architecture/MECHANIZED_OPERATIONS.md for controls, compatibility and test results. Older phase entries below are historical.
+
 Phase 2I keeps format 8. Read docs/architecture/FIELD_CONTROL.md first for current tactical behavior. Combat, concurrent and mobilization tests cover the changes.
 
 ## Phase 2H
