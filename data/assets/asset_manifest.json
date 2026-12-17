@@ -55,10 +55,7 @@
         "SelectionAnchor",
         "CameraFocus"
       ],
-      "status": "visual_only",
-      "local_variants": [
-        "dragoon"
-      ]
+      "status": "visual_only"
     },
     {
       "id": "utility_helicopter",
@@ -160,6 +157,9 @@
     ],
     "recon": [
       "scout"
+    ],
+    "wheeled_ifv": [
+      "dragoon"
     ]
   }
 }

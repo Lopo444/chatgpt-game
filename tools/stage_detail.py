@@ -1,9 +1,15 @@
 """Stage selected owner-supplied inputs outside the project. No archive paths are extracted."""
 from pathlib import Path
-import json,zipfile,io,sys,shutil
+import hashlib,json,zipfile,io,sys,shutil
 records=json.loads(Path("tools/reports/field_inventory.json").read_text())
-for key in sys.argv[1:]:
-    row=records[int(key)]
+pins=json.loads(Path("tools/detail_inputs.json").read_text())
+by_hash={r["sha256"]:r for r in records if "sha256" in r}
+for key in (sys.argv[1:] or pins.keys()):
+    pin=pins[key]
+    row=by_hash[pin["sha256"]]
+    with open(row["path"],"rb") as source:
+        if hashlib.file_digest(source,"sha256").hexdigest()!=pin["sha256"]:
+            raise ValueError("Package changed: "+pin["name"])
     dest=Path('../detail_stage')/key
     dest.mkdir(parents=True,exist_ok=True)
     (dest/'origin.json').write_text(json.dumps(row,indent=2))

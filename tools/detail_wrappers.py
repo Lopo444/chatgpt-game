@@ -16,6 +16,9 @@ def wrap(key,model,markers,extra=''):
 for name,z in [('abrams',(.020,1.892,-5.451)),('leopard',(-.024,1.969,-5.746))]:
     wrap('main_battle_tank',name,{'Muzzle':z,'CameraFocus':(0,1.61,0),'SelectionAnchor':(0,3.45,0),'RoofMount':(-.57,2.65,.4)})
 wrap('tracked_ifv','dragoon',{'Muzzle':(0,3.03,-1.92),'SelectionAnchor':(0,4,0)})
+if (base/'dragoon.tscn').exists():
+    f=base/'dragoon.tscn'
+    f.write_text(f.read_text().replace('tracked_ifv','m1296_dragoon'))
 wrap('utility_helicopter','gazelle',{'Muzzle':(0,1,-2.81)},'position = Vector3(0,1,0)')
 wrap('rifle_squad','operator',{'Muzzle':(.093,1.48,-.664),'Eyes':(0,1.674,-.13),'WeaponGrip':(.093,1.395,-.323)},'rotation = Vector3(0,3.14159265,0)')
 for i in [2,3,4]:
