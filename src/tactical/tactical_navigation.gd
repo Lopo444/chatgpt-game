@@ -9,8 +9,11 @@ var slot_duration := 0.45
 var reservation_horizon := 36
 
 var definitions: Dictionary
+var terrain: TacticalTerrainServices
+var costs := {}
 
 func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictionary) -> void:
+    costs.clear()
     definitions = catalog_units
     half_extent = requested_half_extent
     grid_size = maxi(24, int(ceil((half_extent * 2.0) / cell_size)))
@@ -21,6 +24,26 @@ func rebuild(obstacles: Array) -> void:
     reservations.clear()
     for kind in definitions:
         grids[kind] = _build_grid(obstacles, definitions[kind].navigation_clearance)
+        if terrain:
+            _apply_costs(kind)
+
+func _apply_costs(kind: String) -> void:
+    var grid: AStarGrid2D = grids[kind]
+    if not costs.has(kind):
+        var weights := PackedFloat32Array()
+        for y in grid_size:
+            for x in grid_size:
+                weights.append(terrain.route_weight(to_world(Vector2i(x,y)),kind=="vehicle"))
+        costs[kind] = weights
+    var cached: PackedFloat32Array = costs[kind]
+    for y in grid_size:
+        for x in grid_size:
+            var cell := Vector2i(x,y)
+            var weight := cached[y*grid_size+x]
+            if weight<=0:
+                grid.set_point_solid(cell)
+            else:
+                grid.set_point_weight_scale(cell,weight)
 
 func _build_grid(obstacles: Array, clearance: float) -> AStarGrid2D:
     var grid := AStarGrid2D.new()
@@ -59,7 +82,10 @@ func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: in
         if i>0 and i<cells.size()-1 and absf(offset)>0.01:
             var tangent := (to_world(cells[i+1])-to_world(cells[i-1])).normalized()
             var candidate := point+Vector3(-tangent.z,0,tangent.x)*offset
-            if not grid.is_point_solid(to_cell(candidate)): point=candidate
+            # Stay within the adjacent lane and never cut through blocked corners.
+            var shifted := to_cell(candidate)
+            if absf(offset)<=cell_size and not grid.is_point_solid(shifted) and not grid.is_point_solid(Vector2i(shifted.x,cells[i].y)) and not grid.is_point_solid(Vector2i(cells[i].x,shifted.y)):
+                point=candidate
         result.append(point)
     if not result.is_empty(): result.remove_at(0)
     return result

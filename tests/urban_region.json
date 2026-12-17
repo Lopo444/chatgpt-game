@@ -1,0 +1,11 @@
+{
+    "region_id": "urban_stress",
+    "display_name": "Urban test sector",
+    "climate": "urban",
+    "urbanization": 1.0,
+    "forest_cover": 0.12,
+    "water_probability": 0,
+    "elevation_scale": 3.0,
+    "road_density": 2.5,
+    "settlement_density": 3.0
+}

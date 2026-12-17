@@ -9,6 +9,8 @@ var doorway := 0
 var seated := false
 const Kit = preload("res://src/tactical/loadout.gd")
 var kit
+var vicinity
+var aim_point := Vector3.INF
 var carrier := 0
 var cargo := 0
 
@@ -186,9 +188,10 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
         get_parent().call("release_route_reservation", tactical_id)
         unit_destroyed.emit(self)
 
-func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, bounds: float, battle: Node3D) -> void:
+func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, bounds: float, battle: Node3D, neighborhood = null) -> void:
     if not alive:
         return
+    vicinity = neighborhood
     kit.advance(dt)
     cooldown_left = maxf(0.0, cooldown_left - dt)
     replan_cooldown = maxf(0.0, replan_cooldown - dt)
@@ -207,10 +210,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             for enemy in enemies:
                 if not enemy.deployed() or enemy.team==team:
                     continue
-                var distance := global_position.distance_to(enemy.global_position)
-                if distance>weapon_range:
+                var distance := global_position.distance_squared_to(enemy.global_position)
+                if distance>weapon_range*weapon_range:
                     continue
-                var cost := distance
+                var cost := sqrt(distance)
                 if enemy.kind=="vehicle":
                     cost *= 0.55 if penetration>=enemy.kit.spec.armor else 2.0
                 if cost<best and _clear_line(enemy,obstacles):
@@ -222,8 +225,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         target = null
         nearest = null
     if target == null and nearest != null and not possessed:
-        if (kit.rounds()[0]>0 or kit.remaining>0) and _clear_line(nearest, obstacles):
-            if cooldown_left<=0 and kit.remaining<=0:
+        if kit.rounds()[0]>0 or kit.remaining>0:
+            if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles):
                 _fire(nearest, battle)
             if attack_move:
                 velocity = Vector3.ZERO
@@ -236,6 +239,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             return
         if not possessed and not path.is_empty():
             move_goal = target.global_position
+    if possessed and trigger and target==null and aim_point.is_finite():
+        fire_at_point(aim_point,battle,obstacles)
     if seated:
         velocity = Vector3.ZERO
         return
@@ -253,7 +258,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         velocity = Vector3.ZERO
         return
     direction = direction.normalized()
-    for item in obstacles:
+    for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
         if item.get("destroyed", false):
             continue
         var offset: Vector3 = global_position - item["position"]
@@ -264,7 +269,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Priority/yield: same-team units temporarily yield to the nearer unit's progress.
     # Collision remains enabled for both teams. No permanent collision-mask changes.
     var neighbor_pressure := 0
-    for other in enemies:
+    for other in (neighborhood.neighbors(position) if neighborhood else enemies):
         if other == self or not other.deployed() or other.team != team:
             continue
         var gap := global_position.distance_to(other.global_position)
@@ -374,7 +379,7 @@ func _clear_line(enemy: TacticalUnit, obstacles: Array) -> bool:
     var start := global_position
     var end := enemy.global_position
     var segment := end - start
-    for item in obstacles:
+    for item in (vicinity.between(start,end) if vicinity else obstacles):
         if item.get("destroyed", false):
             continue
         if item.has("garrison") and ((seated and item.garrison.occupants.has(tactical_id-1)) or (enemy.seated and item.garrison.occupants.has(enemy.tactical_id-1))):
@@ -390,15 +395,8 @@ func _fire(
     enemy: TacticalUnit,
     battle: Node3D
 ) -> void:
-    if cooldown_left > 0.0:
+    if enemy==null or not enemy.deployed() or not begin_shot():
         return
-
-    if enemy == null or not enemy.deployed():
-        return
-
-    if not kit.spend():
-        return
-    cooldown_left = cooldown*(1.35 if kind=="vehicle" and hp<max_hp*0.45 else 1.0)
 
     #
     # Base weapon accuracy.
@@ -470,7 +468,7 @@ func _fire(
         )
 
     if enemy.seated:
-        cover_multiplier = minf(cover_multiplier,0.55)
+        cover_multiplier = minf(cover_multiplier,1.0-0.45*battle.obstacles[enemy.shelter].garrison.integrity/100.0)
     accuracy *= clampf(
         cover_multiplier,
         0.05,
@@ -490,7 +488,7 @@ func _fire(
     var shot_hit: bool = rng.randf() < accuracy
 
     if enemy.seated and not shot_hit:
-        battle.call("damage_structure",enemy.shelter,2)
+        battle.call("damage_structure",enemy.shelter,int(kit.rule().get("breach",2)))
     if shot_hit:
         enemy.take_hit(impact_against(enemy), global_position-enemy.global_position, battle.campaign.is_empty() or battle.field_control)
     else:
@@ -511,6 +509,39 @@ func impact_against(enemy: TacticalUnit) -> float:
     if enemy.kind=="vehicle":
         var incoming := (global_position-enemy.global_position).normalized()
         var front := Vector3.FORWARD.rotated(Vector3.UP,enemy.kit.facing)
-        var protection: float = enemy.kit.spec.armor*(1.0 if front.dot(incoming)>0.45 else 0.55)
+        var aspect := front.dot(incoming)
+        var zone := "front" if aspect>0.45 else ("rear" if aspect< -0.45 else "flank")
+        var protection: float = enemy.kit.spec.armor*Kit.data.armor_factors[zone]
         impact *= clampf(penetration/protection,0.04,1.0)
     return impact
+
+func begin_shot() -> bool:
+    if cooldown_left>0 or not kit.spend():
+        return false
+    cooldown_left = cooldown*(1.35 if kind=="vehicle" and hp<max_hp*0.45 else 1.0)
+    return true
+
+func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
+    if not begin_shot():
+        return
+    var start := position+Vector3.UP*1.3
+    var delta := point-start
+    var length := minf(delta.length(),weapon_range)
+    var ray := delta.normalized()
+    var hit := -1
+    for i in obstacles.size():
+        var item: Dictionary = obstacles[i]
+        if item.get("destroyed",false):
+            continue
+        var offset: Vector3 = item.position+Vector3.UP-start
+        var along := offset.dot(ray)
+        var chord: float = item.radius*item.radius-offset.length_squared()+along*along
+        if along>=0 and chord>=0 and along-sqrt(chord)<length:
+            length = maxf(0,along-sqrt(chord))
+            hit = i
+    var end := start+ray*length
+    if hit>=0 and obstacles[hit].has("garrison"):
+        battle.damage_structure(hit,int(kit.rule().get("breach",2)))
+    if presentation:
+        start = presentation.shot_origin(end)
+    battle.show_tracer(start,end,team)

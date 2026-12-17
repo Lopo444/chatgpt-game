@@ -47,10 +47,17 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return lead.position
 	var goal := base
 	var score := INF
+	var guard: bool = lead.kit.squad%3==1
+	var weakest := 1.0
+	for unit in (field.units if u.kind=="vehicle" else []):
+		if unit.team==u.team and unit.deployed() and unit.kind=="infantry" and unit.position.distance_squared_to(u.position)<625:
+			weakest = minf(weakest,unit.hp/unit.max_hp)
+	if u.kind=="vehicle" and weakest<0.5 and u.tracked and u.tracked.deployed():
+		return u.position
 	for point in field.objectives.objectives:
 		var cost: float = lead.position.distance_to(point.position)
 		if point.owner==u.team:
-			cost += 60
+			cost += 60 if not guard or cost>32 else -24
 		elif point.owner>=0:
 			cost -= 14
 		if cost<score:
@@ -62,20 +69,46 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		goal.x += lane*4
 	else:
 		goal.x += lane*2
+		if lead.kit.squad%3==2 and lead.position.distance_to(goal)>40:
+			goal += (goal-base).normalized().cross(Vector3.UP)*14
 	return goal
 
 func advance(field) -> void:
 	var start := Time.get_ticks_usec()
 	for unit in field.units:
-		if not unit.deployed() or unit.shelter>=0 or unit.possessed or unit.tactical_id%4!=cohort:
+		if not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
 			continue
 		var automatic: bool = unit.team==1 or (not field.campaign.is_empty() and not field.field_control)
 		var follow: bool = field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
 		if not automatic and not follow:
 			continue
+		if unit.shelter>=0:
+			if automatic and field.obstacles[unit.shelter].garrison.integrity<=25:
+				field.release_slot(unit.tactical_id-1)
+			else:
+				continue
+		if automatic and unit.kit.spec.has("seats"):
+			field.Carriers.supply(field,unit)
+			if unit.tracked or unit.suppression>0.2:
+				field.Carriers.unload(field,unit)
+		if automatic and unit.kind=="infantry" and unit.suppression>0.5:
+			var protected := false
+			for index in field.obstacles.size():
+				var item: Dictionary = field.obstacles[index]
+				if item.has("garrison") and item.garrison.integrity>50 and unit.position.distance_to(item.position)<18:
+					if field.enter_building(index,unit.tactical_id-1):
+						protected = true
+						break
+			if protected:
+				continue
 		if unit.target!=null or (unit.path_index<unit.path.size() and unit.suppression<0.48):
 			continue
-		var goal: Vector3 = field.orders.actor.position if follow else choose(field,unit)
+		var goal: Vector3 = choose(field,unit) if not follow else field.orders.actor.position+Vector3.BACK.rotated(Vector3.UP,unit.tactical_id*TAU/6)*4
+		if automatic and unit.kind=="infantry" and unit.kit.rounds()[0]+unit.kit.rounds()[1]==0:
+			for carrier in field.units:
+				if carrier.deployed() and carrier.team==unit.team and carrier.cargo>0 and unit.position.distance_to(carrier.position)<35:
+					goal = carrier.position
+					break
 		if unit.position.distance_to(goal)<=5:
 			continue
 		var before := Time.get_ticks_usec()

@@ -17,6 +17,7 @@ var half_extent:=100.0
 var biome:="temperate"
 var seed_value:=1
 var legacy_layout := false
+var clear_routes := true
 const Surfaces = preload("res://src/tactical/generation/surface_library.gd")
 var registry := AssetRegistry.new()
 var structure_scenes := {}
@@ -620,6 +621,8 @@ func _create_structure_kits()->void:
         var center=_random_position(28);var buildings=rng.randi_range(5,10+int(metadata.urbanization*10.0));strategic_points.append({"position":center,"score":3.0+buildings*0.1,"kind":"settlement"})
         for i in range(buildings):
             var pos=center+Vector3(rng.randf_range(-20,20),0,rng.randf_range(-20,20))
+            if clear_routes and not terrain_services.clear_corridor(pos):
+                continue
             if legacy_layout or _near_spawn(pos,28) or not _clear_site(pos,10.0):
                 continue
             _structure(pos,i)

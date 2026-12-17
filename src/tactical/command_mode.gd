@@ -3,6 +3,9 @@ extends RefCounted
 var field
 var actor: TacticalUnit
 var old_camera: Transform3D
+var first_person := false
+var pitch := 0.0
+var cursor_point := Vector2.ZERO
 var yaw := 0.0
 var follow := false
 var spacing := 1.0
@@ -13,6 +16,9 @@ func _init(owner) -> void:
 func leave() -> void:
 	if not actor:
 		return
+	actor.visible = actor.alive
+	actor.aim_point = Vector3.INF
+	first_person = false
 	actor.possessed = false
 	actor.trigger = false
 	actor.target = null
@@ -43,22 +49,38 @@ func toggle() -> void:
 	yaw = field.camera_yaw
 	actor = unit
 	actor.possessed = true
-	field.feedback = "WASD move / Q E turn / click enemy / K follow / V RTS"
+	pitch = 0.0
+	field.feedback = "RMB look / I view / LMB fire / K follow / V RTS"
 	camera_step(0)
 
 func camera_step(dt: float) -> void:
 	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*1.8
 	var back := Vector3.BACK.rotated(Vector3.UP,yaw)
-	var p := actor.position+back*5.5+Vector3.UP*3.6
-	p.y = maxf(p.y,field.terrain_height_at(p)+1.5)
+	var eye: Vector3 = actor.position+Vector3.UP*[1.65,1.18,0.64][actor.kit.posture]
+	var forward := (-back).rotated(Vector3.RIGHT.rotated(Vector3.UP,yaw),pitch)
+	var p := eye
+	if not first_person:
+		var desired := eye-forward*5.5+Vector3.UP*1.95
+		var query := PhysicsRayQueryParameters3D.create(eye,desired,1,[actor.get_rid()])
+		var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
+		p = desired if hit.is_empty() else hit.position+hit.normal*0.25
+		p.y = maxf(p.y,field.terrain_height_at(p)+0.45)
 	field.camera.global_position = p
-	field.camera.look_at(actor.position-back*7+Vector3.UP*1.1)
+	field.camera.look_at(eye+forward*7)
+
+func look(motion: Vector2) -> void:
+	yaw -= motion.x*0.004
+	pitch = clampf(pitch-motion.y*0.004,-0.85,0.85)
 
 func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 	var delta := Vector3(axis.x,0,axis.y).limit_length().rotated(Vector3.UP,yaw)
 	actor.move_goal = actor.position+delta*4
 	actor.target = null
 	actor.trigger = firing
+	cursor_point = cursor
+	actor.aim_point = field.camera.project_ray_origin(cursor)+field.camera.project_ray_normal(cursor)*actor.weapon_range
+	if not firing:
+		return
 	var best := 38.0
 	for enemy in field.units:
 		if not enemy.deployed() or enemy.team==actor.team or field.camera.is_position_behind(enemy.position):
@@ -77,6 +99,11 @@ func poll() -> void:
 	drive(axis,view.get_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and view.gui_get_hovered_control()==null)
 
 func command(key: Key) -> void:
+	if key==KEY_I and actor:
+		first_person = not first_person
+		actor.visible = not first_person
+		camera_step(0)
+		return
 	if key==KEY_V:
 		toggle()
 		return

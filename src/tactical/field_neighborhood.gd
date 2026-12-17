@@ -1,0 +1,67 @@
+extends RefCounted
+## Reuse bucket arrays and query scratch space. Results are valid only for the current tick.
+const CELL := 10.0
+var cells := {}
+var nearby := []
+
+func key(p: Vector3) -> Vector2i:
+	return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
+
+func rebuild(units: Array) -> void:
+	for bucket in cells.values():
+		bucket.clear()
+	for u in units:
+		if u.deployed():
+			var id := key(u.position)
+			if not cells.has(id):
+				cells[id] = []
+			cells[id].append(u)
+
+func neighbors(p: Vector3) -> Array:
+	var id := key(p)
+	nearby.clear()
+	for x in range(id.x-1,id.x+2):
+		for y in range(id.y-1,id.y+2):
+			var bucket = cells.get(Vector2i(x,y))
+			if bucket:
+				nearby.append_array(bucket)
+	return nearby
+
+var obstacles_by_cell := {}
+var sight_lines := {}
+
+func index_obstacles(obstacles: Array) -> void:
+	obstacles_by_cell.clear()
+	sight_lines.clear()
+	for item in obstacles:
+		var padding: Vector3 = Vector3.ONE*(item.radius+5)
+		var first := key(item.position-padding)
+		var last := key(item.position+padding)
+		for y in range(first.y,last.y+1):
+			for x in range(first.x,last.x+1):
+				var id := Vector2i(x,y)
+				if not obstacles_by_cell.has(id):
+					obstacles_by_cell[id] = []
+				obstacles_by_cell[id].append(item)
+
+func local_obstacles(p: Vector3) -> Array:
+	return obstacles_by_cell.get(key(p),[])
+
+func between(a: Vector3, b: Vector3) -> Array:
+	var start := key(a)
+	var end := key(b)
+	var pair := Vector4i(start.x,start.y,end.x,end.y)
+	if sight_lines.has(pair):
+		return sight_lines[pair]
+	var subset := []
+	for x in range(mini(start.x,end.x),maxi(start.x,end.x)+1):
+		for y in range(mini(start.y,end.y),maxi(start.y,end.y)+1):
+			var bucket = obstacles_by_cell.get(Vector2i(x,y))
+			if bucket:
+				for item in bucket:
+					if not subset.has(item):
+						subset.append(item)
+	if sight_lines.size()>=4096:
+		sight_lines.clear()
+	sight_lines[pair] = subset
+	return subset

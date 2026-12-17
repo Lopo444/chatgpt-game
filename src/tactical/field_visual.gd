@@ -68,7 +68,9 @@ func advance(velocity: Vector3, dt: float) -> void:
             turret.rotation.y = move_toward(wrapf(turret.rotation.y + rotation.y - heading,-PI,PI),0,dt)
         rotation.y = heading
     if player:
-        play_motion(("sprint" if velocity.length_squared() > 10.0 else "walk") if moving else "idle")
+        var running := velocity.length_squared()>10.0
+        player.speed_scale = clampf(velocity.length()/(6.0 if running else 2.5),0.55,1.45) if moving else 1.0
+        play_motion(("sprint" if running else "walk") if moving else "idle")
     if left and right:
         phase = fmod(phase + velocity.length() * dt * 4.0, TAU) if moving else 0.0
         left.rotation.x = 0.46 * sin(phase)
@@ -125,6 +127,7 @@ func can_fall() -> bool:
 func fall() -> void:
     flag.hide()
     player.active = true
+    player.speed_scale = 1.0
     play_motion("fall")
     var cleanup := create_tween()
     cleanup.tween_interval(6.0)

@@ -246,6 +246,10 @@ func _draw() -> void:
 		draw_circle(at,13,Color("122131cc"))
 		draw_arc(at,13,0,TAU,24,color,2,true)
 		draw_string(ThemeDB.fallback_font,at+Vector2(-5,5),p.name.left(1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
+	if field.orders.actor:
+		var center: Vector2 = get_viewport().get_mouse_position()
+		draw_arc(center,8,0,TAU,24,Color.BLACK,3)
+		draw_arc(center,8,0,TAU,24,MINT,1)
 	for unit in field.selected:
 		if field.camera.is_position_behind(unit.position):
 			continue

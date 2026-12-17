@@ -13,6 +13,18 @@ func _initialize() -> void:
 func run() -> void:
 	var f = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	root.add_child(f)
+	var terrain := TacticalTerrainServices.new()
+	terrain.register_water(Vector3.ZERO,Vector2(60,8),0)
+	terrain.register_bridge(Vector3.ZERO,Vector2(8,16),0)
+	terrain.register_road(Vector3(0,0,16),Vector2(40,6),0)
+	check(terrain.movement_multiplier(Vector3.ZERO,"vehicle")>0,"bridge overrides water")
+	var nav = preload("res://src/tactical/tactical_navigation.gd").new()
+	nav.terrain = terrain
+	nav.setup([],48,f.catalog.units)
+	var grid: AStarGrid2D = nav.grids.vehicle
+	check(grid.is_point_solid(nav.to_cell(Vector3(12,0,0))) and not grid.is_point_solid(nav.to_cell(Vector3.ZERO)),"water and bridge grid")
+	check(grid.get_point_weight_scale(nav.to_cell(Vector3(0,0,16)))<grid.get_point_weight_scale(nav.to_cell(Vector3(0,0,32))),"road preference")
+	terrain.free()
 	var u = f.units[0]
 	var enemy = f.units[1]
 	f.hud.select_all(u)
@@ -44,6 +56,20 @@ func run() -> void:
 	check(not u.kit.spend() and u.kit.pools.service_rifle==[20,79],"finite pools")
 	f.orders.toggle()
 	check(not u.possessed and not u.trigger,"release")
+	f.orders.command(KEY_Y)
+	f.orders.toggle()
+	f.orders.command(KEY_I)
+	check(not u.visible and f.orders.first_person,"eye view")
+	f.orders.look(Vector2(25,400))
+	check(f.orders.pitch>=-0.85,"bounded camera")
+	u.cooldown_left = 0
+	f.orders.drive(Vector2.ZERO,Vector2(-500,-500),true)
+	u.tick(0.016,[u],f.navigation.grids.infantry,[],f.battlefield_half,f)
+	check(u.kit.rounds()[0]==19 and not u.target,"free shot")
+	f.orders.leave()
+	check(u.visible and not f.orders.first_person,"view reset")
+	f.neighborhood.rebuild(f.units)
+	check(f.neighborhood.neighbors(u.position).has(enemy),"adjacent buckets")
 	check(f.purchase("Armor","Dragoon"),"dispatch")
 	f._deliver(10)
 	var armor = f.units.back()
@@ -52,7 +78,19 @@ func run() -> void:
 	u.position = armor.position+Vector3.FORWARD*6
 	var front: float = u.impact_against(armor)
 	u.position = armor.position+Vector3.BACK*6
-	check(u.impact_against(armor)>front,"armor direction")
+	var rear: float = u.impact_against(armor)
+	u.position = armor.position+Vector3.RIGHT*6
+	check(rear>u.impact_against(armor) and u.impact_against(armor)>front,"armor zones")
+	var hit := false
+	for i in f.obstacles.size():
+		var item: Dictionary = f.obstacles[i]
+		if not item.has("garrison"):
+			continue
+		armor.position = item.position+Vector3.BACK*(item.radius+2)
+		armor.fire_at_point(item.position+Vector3.UP,f,f.obstacles)
+		hit = item.garrison.integrity==92
+		break
+	check(hit,"support gun structure damage")
 	armor.move_goal = armor.position+Vector3.RIGHT*15
 	armor.stance = 0
 	armor.tick(0.1,[armor],f.navigation.grids.vehicle,[],f.battlefield_half,f)

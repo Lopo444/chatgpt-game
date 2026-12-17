@@ -42,6 +42,11 @@ func run() -> void:
 	var key = game.battle_host.key
 	var rows = state.battles[key].snapshot.units
 	check(GameState.is_valid_state_dictionary(state,8),"valid manifest")
+	rows[4].cargo = 99999
+	check(not GameState.is_valid_state_dictionary(state,8),"overstock")
+	rows[4].cargo = before-16
+	rows[0].carrier = rows.size()
+	check(not GameState.is_valid_state_dictionary(state,8),"enemy carrier")
 	rows[0].carrier = 1
 	check(not GameState.is_valid_state_dictionary(state,8),"no self boarding")
 	check(game.load_game(1),"load passenger")

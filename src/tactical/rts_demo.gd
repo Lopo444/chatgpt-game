@@ -40,7 +40,8 @@ var battlefield_generator: ProceduralBattlefieldGenerator
 var terrain_services: TacticalTerrainServices
 var procedural_objectives: Array[Vector3] = []
 var generation_report: Dictionary = {}
-const MAX_UNITS := 110
+const MAX_UNITS := 320
+var neighborhood := preload("res://src/tactical/field_neighborhood.gd").new()
 var camera: Camera3D
 var camera_position := Vector3(0, 94, 100)
 var camera_yaw := 0.0
@@ -83,7 +84,9 @@ func _ready() -> void:
 	add_child(effects)
 	rng.seed = map_seed
 	_build_world()
+	neighborhood.index_obstacles(obstacles)
 	navigation = NavigationScript.new()
+	navigation.terrain = terrain_services
 	navigation.setup(obstacles, battlefield_half, catalog.units)
 	if not campaign.is_empty():
 		camera_position = Vector3(0,106,92)
@@ -138,7 +141,9 @@ func _on_objective_victory(winner: int) -> void:
 
 func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
+	battlefield_generator.clear_routes = not get_meta("benchmark_old_layout",false)
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
+		battlefield_generator.clear_routes = campaign.snapshot.get("clear_routes",false)
 		battlefield_generator.legacy_layout = campaign.snapshot.get("legacy_layout",true)
 	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
 	obstacles = result.get("obstacles", [])
@@ -320,10 +325,11 @@ func _physics_process(dt: float) -> void:
 		objectives.tick(dt, units)
 		if ended:
 			return
+	neighborhood.rebuild(units)
 	for u in units:
 		if u.deployed():
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
-			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
+			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self, neighborhood)
 			if presenting and u.presentation and u.alive:
 				var start := Time.get_ticks_usec()
 				u.presentation.advance(u.velocity, dt)
@@ -348,6 +354,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not campaign.is_empty():
 		if not field_control or (event is InputEventKey and event.keycode in [KEY_SPACE,KEY_F,KEY_F5]):
 			return
+	if orders.actor and event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
+		orders.look(event.relative)
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
@@ -467,6 +476,14 @@ func _order_units(mouse: Vector2) -> void:
 		if dist < best:
 			best = dist
 			enemy = u
+	if enemy == null and Input.is_key_pressed(KEY_SHIFT):
+		var aim := _ground_at(mouse)
+		if aim.is_finite():
+			for u in selected:
+				if not paused and u.kind=="vehicle" and u.position.distance_to(aim)<=u.weapon_range:
+					u.fire_at_point(aim+Vector3.UP,self,obstacles)
+			feedback = "Resume before firing" if paused else "Area fire / requires range and loaded gun"
+		return
 	if enemy != null:
 		for u in selected:
 			if not u.seated and u.position.distance_to(enemy.position)>u.weapon_range:
@@ -526,7 +543,7 @@ func doorway_point(item: Dictionary, door: int) -> Vector3:
 	return p
 
 func enter_building(index: int, id: int) -> bool:
-	if ended or id<0 or id>=units.size() or units[id].team!=0 or not reserve_slot(index,id,0):
+	if ended or id<0 or id>=units.size() or not reserve_slot(index,id,0):
 		return false
 	var u: TacticalUnit = units[id]
 	var item: Dictionary = obstacles[index]
@@ -626,6 +643,8 @@ func damage_structure(index: int, amount: int, show_effect := true) -> Array:
 						paint.albedo_color = original.albedo_color.darkened(0.45*(1.0-slots.integrity/100.0))
 	if slots.integrity==0:
 		for id in released:
+			if units[id].seated:
+				units[id].suppression = 1
 			_leave(id)
 		notify_structure_destroyed(index,show_effect)
 	return released
@@ -747,6 +766,7 @@ func snapshot_field() -> Dictionary:
 			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.cohort = tactics.cohort
 	snap.next_ai = maxf(0,next_order-time_elapsed)
+	snap.clear_routes = battlefield_generator.clear_routes
 	snap.legacy_layout = battlefield_generator.legacy_layout
 	snap.structures = []
 	for i in obstacles.size():

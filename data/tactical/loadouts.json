@@ -1,10 +1,11 @@
 {
+  "armor_factors":{"front":1.0,"flank":0.72,"rear":0.46},
   "weapons": {
     "service_rifle":{"name":"Rifle","mag":20,"reserve":80,"reload":2.6},
     "sidearm":{"name":"Pistol","mag":8,"reserve":16,"reload":1.7,"range":13,"damage":7,"cooldown":0.85,"base_accuracy":0.66,"penetration":3},
-    "tank_gun_120mm":{"name":"Cannon","mag":1,"reserve":24,"reload":3.8},
-    "support":{"name":"Support gun","mag":12,"reserve":60,"reload":3,"range":30,"damage":14,"cooldown":0.78,"base_accuracy":0.75,"penetration":36},
-    "scout":{"name":"Light gun","mag":16,"reserve":48,"reload":2.8,"range":26,"damage":10,"cooldown":0.64,"base_accuracy":0.71,"penetration":15}
+    "tank_gun_120mm":{"breach":22,"name":"Cannon","mag":1,"reserve":24,"reload":3.8},
+    "support":{"breach":8,"name":"Support gun","mag":12,"reserve":60,"reload":3,"range":30,"damage":14,"cooldown":0.78,"base_accuracy":0.75,"penetration":36},
+    "scout":{"breach":4,"name":"Light gun","mag":16,"reserve":48,"reload":2.8,"range":26,"damage":10,"cooldown":0.64,"base_accuracy":0.71,"penetration":15}
   },
   "profiles": {
     "rifle_squad":{"name":"Rifleman","arms":["service_rifle","sidearm"],"armor":0,"turn":8},

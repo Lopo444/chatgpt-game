@@ -155,7 +155,7 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if not GameState.Forces.whole(snap.get("cohort",0)) or snap.get("cohort",0)>3 or not number(snap.get("next_ai",0)) or snap.get("next_ai",0)<0 or snap.get("next_ai",0)>0.51:
 		return false
-	if not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
+	if not snap.get("clear_routes",false) is bool or not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
 		return false
 	var booked := {}
 	var seen := {}
