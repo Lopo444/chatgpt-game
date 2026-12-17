@@ -59,7 +59,7 @@ def main():
         return
     with tempfile.TemporaryDirectory(dir=assets) as tmp:
         stage = Path(tmp)/'local_detail'
-        folder = stage/'phase4'
+        folder = stage/'geography'
         folder.mkdir(parents=True)
         if fresh:
             with zipfile.ZipFile(args.base) as z:
