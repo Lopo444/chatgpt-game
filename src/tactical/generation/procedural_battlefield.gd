@@ -4,7 +4,7 @@ class_name ProceduralBattlefieldGenerator
 const MetadataScript = preload("res://src/tactical/generation/battlefield_metadata.gd")
 const TerrainServicesScript = preload("res://src/tactical/generation/terrain_services.gd")
 const ReportScript = preload("res://src/tactical/generation/generation_report.gd")
-const SIZE_HALF := {"small":70.0,"medium":100.0,"large":160.0,"huge":240.0}
+const SIZE_HALF := {"small":70.0,"medium":100.0,"large":160.0,"huge":240.0,"local":500.0,"sector":1000.0,"region":2000.0,"theater":4000.0,"bavaria":1000.0,"ukraine":1000.0}
 var rng:=RandomNumberGenerator.new()
 var root:Node3D
 var obstacles:Array=[]
@@ -16,6 +16,9 @@ var report:BattlefieldGenerationReport
 var half_extent:=100.0
 var biome:="temperate"
 var seed_value:=1
+const District = preload("res://src/tactical/generation/district.gd")
+var district: District
+var coordinated := true
 var legacy_layout := false
 var clear_routes := true
 const Surfaces = preload("res://src/tactical/generation/surface_library.gd")
@@ -49,7 +52,26 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
                 structure_scenes[entry.id] = scene
                 for slot in range(1,entry.get("local_variants",[]).size()):
                     structure_scenes[entry.id+str(slot)] = registry.resolve_scene(entry.id,slot)
-    _create_environment();_create_heightfield();_create_roads();_create_water_and_bridges();_create_structure_kits();_create_forest_multimesh();_create_rocks();_place_objectives()
+    district = null
+    if coordinated and not legacy_layout:
+        district = District.new()
+        district.init(half_extent,size_name,map_seed,biome=="urban")
+        terrain_services.plan = district
+        terrain_services.noise.frequency = 0.0021 if half_extent>=500 else 0.004
+        terrain_services.noise.fractal_octaves = 2
+        terrain_services.elevation_scale = clampf(half_extent*.013,2.5,10)
+    _create_environment()
+    if district:
+        _district_sites()
+        _create_heightfield()
+    else:
+        _create_heightfield()
+        _create_roads()
+        _create_water_and_bridges()
+        _create_structure_kits()
+        _place_objectives()
+    _create_forest_multimesh()
+    _create_rocks()
     report.validate(half_extent,obstacles,objective_positions,terrain_services.bridge_features);report.elapsed_ms=Time.get_ticks_msec()-started
     report.save_to("user://last_battlefield_generation_report.json")
     return {"root":root,"obstacles":obstacles,"half_extent":half_extent,"blue_spawn":Vector3(0,terrain_services.elevation_at(Vector3(0,0,half_extent-14)),half_extent-14),"red_spawn":Vector3(0,terrain_services.elevation_at(Vector3(0,0,-half_extent+14)),-half_extent+14),"objective_positions":objective_positions,"terrain_services":terrain_services,"report":report.to_dictionary(),"metadata":metadata}
@@ -74,9 +96,17 @@ func _create_environment()->void:
     env.fog_enabled = true
     env.fog_light_color = sky.sky_horizon_color
     env.fog_density = {"desert":0.0011,"forest":0.001,"snow":0.00125}.get(biome,0.00074)
+    if half_extent>=500:
+        env.fog_density *= .38
     env.fog_sun_scatter = 0.14
     env.ambient_light_energy = 0.76
     var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.5;sun.shadow_enabled=true;root.add_child(sun)
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.directional_shadow_max_distance = 175.0
+    sun.directional_shadow_blend_splits = true
+    sun.shadow_bias = .065
+    sun.shadow_normal_bias = 1.25
+    sun.light_angular_distance = .48
 
 func _create_heightfield() -> void:
     var resolution: int = 48
@@ -86,6 +116,8 @@ func _create_heightfield() -> void:
     elif half_extent > 100.0:
         resolution = 64
 
+    if district and half_extent>=500:
+        resolution = mini(384,int(half_extent/4))
     var vertices := PackedVector3Array()
     var normals := PackedVector3Array()
     var uvs := PackedVector2Array()
@@ -138,7 +170,12 @@ func _create_heightfield() -> void:
                 )
             )
 
-            normals.append(Vector3.UP)
+            if district:
+                var yx := terrain_services.elevation_at(sample_position+Vector3.RIGHT)
+                var yz := terrain_services.elevation_at(sample_position+Vector3.BACK)
+                normals.append(Vector3(world_y-yx,1,world_y-yz).normalized())
+            else:
+                normals.append(Vector3.UP)
 
             uvs.append(
                 Vector2(
@@ -203,6 +240,16 @@ func _create_heightfield() -> void:
     terrain_visual.mesh = terrain_mesh
     terrain_visual.material_override = _ground_material()
 
+    if district:
+        var surface := terrain_visual.material_override as ShaderMaterial
+        if surface:
+            surface.set_shader_parameter("atlas",district.texture())
+            surface.set_shader_parameter("span",half_extent*2)
+            var asphalt := Surfaces.texture("asphalt_02_color.jpg")
+            if asphalt:
+                surface.set_shader_parameter("pavement",asphalt)
+                surface.set_shader_parameter("shoulder",Surfaces.texture("gravel_stones_color.jpg"))
+                surface.set_shader_parameter("paving_data",Surfaces.texture("asphalt_02_data.png"))
     terrain_body.add_child(terrain_visual)
     preload("res://src/tactical/generation/field_backdrop.gd").build(root,half_extent,resolution,terrain_services,_ground_material())
 
@@ -617,6 +664,44 @@ func _create_bridge(
 
     report.increment("bridges")
 
+func _district_sites() -> void:
+    for road in district.roads:
+        var mid: Vector2 = (road.a+road.b)*.5
+        var delta: Vector2 = road.b-road.a
+        terrain_services.register_road(Vector3(mid.x,0,mid.y),Vector2(delta.length(),road.w),delta.angle())
+    report.increment("roads",district.roads.size())
+    for row in district.sites:
+        if district.accepted.size()>=district.building_limit:
+            break
+        var p: Vector2 = row[0]
+        var radius := Vector2(row[2],row[3]).length()*.5
+        var pos := Vector3(p.x,0,p.y)
+        if not district.clear(p,radius+1) or not _clear_site(pos,radius+4.5) or terrain_services._slope_at(pos)>.095:
+            district.rejected += 1
+            continue
+        var index := district.accepted.size()
+        var dimensions := Vector3(row[2],rng.randf_range(5.0,9.2),row[3])
+        var cottage: bool = half_extent>=500 and not row[4] and (not district.origin.is_empty() or index%8!=2)
+        if cottage:
+            dimensions.y = rng.randf_range(4.9,7.0)
+        _structure(pos,2 if row[4] else index,dimensions,row[1],cottage)
+        if half_extent>=500:
+            district.access(p,row[1],dimensions.z)
+        district.accepted.append([p,radius])
+    report.increment("rejected_sites",district.rejected)
+    for target in [Vector2(-.49,-.19),Vector2(.07,.04),Vector2(.48,.21)]:
+        var best := INF
+        var goal := Vector2.ZERO
+        for road in district.roads:
+            var spot: Vector2 = Geometry2D.get_closest_point_to_segment(target*half_extent,road.a,road.b)
+            if spot.distance_squared_to(target*half_extent)<best and not district.deployment(spot,6):
+                goal = spot
+                best = spot.distance_squared_to(target*half_extent)
+        var point := Vector3(goal.x,0,goal.y)
+        point.y = terrain_services.elevation_at(point)
+        objective_positions.append(point)
+    report.increment("objectives",3)
+
 func _create_structure_kits()->void:
     var clusters:=maxi(2,int(round((half_extent/45.0)*metadata.settlement_density*(0.6+metadata.urbanization))))
     for cluster in range(clusters):
@@ -637,7 +722,10 @@ func _clear_site(pos: Vector3, radius: float) -> bool:
 
 func _structure(
     position: Vector3,
-    index: int
+    index: int,
+    dimensions := Vector3.ZERO,
+    heading := 0.0,
+    cottage := false
 ) -> void:
     position.y = terrain_services.elevation_at(
         position
@@ -660,7 +748,14 @@ func _structure(
         rng.randf_range(5.5, 10.0)
     )
 
-    if structure_scenes.has(chosen):
+    if dimensions!=Vector3.ZERO:
+        size = dimensions
+        body.rotation.y = heading
+    if cottage:
+        var home := preload("res://src/tactical/generation/village_house.gd").new().make(index%4)
+        home.scale = size/Vector3(8,6.4,8)
+        body.add_child(home)
+    elif structure_scenes.has(chosen):
         var variant_key: String = chosen + str((absi(roundi(position.x)) + index) % 3)
         var building: Node3D = structure_scenes.get(variant_key,structure_scenes[chosen]).instantiate()
         if spec.has("reference_size"):
@@ -809,6 +904,12 @@ func _structure(
         0.62
     )
 
+    if district:
+        var slots = obstacles.back().garrison
+        for offsets in [slots.entrances,slots.openings]:
+            for i in offsets.size():
+                offsets[i] = body.basis*offsets[i]
+        obstacles.back().radius = Vector2(size.x,size.z).length()*.5
     obstacles.back()["cover"] = terrain_services.cover_features.back()
     report.increment("structures")
 
@@ -839,6 +940,8 @@ func _create_forest_multimesh() -> void:
         )
     )
 
+    if district and half_extent>=500:
+        count = mini(16800,count*6)
     if count <= 0:
         return
 
@@ -857,6 +960,9 @@ func _create_forest_multimesh() -> void:
     for i in range(count):
         var position: Vector3 = _random_position(8.0)
 
+        if district and half_extent>=500 and i%8!=0 and not tree_transforms.is_empty():
+            var previous := tree_transforms[-1].origin
+            position = previous+Vector3(sin(i*8.7),0,cos(i*3.48))*float(4+i%11)
         position.y = (
             terrain_services.elevation_at(position)
         )
@@ -878,6 +984,12 @@ func _create_forest_multimesh() -> void:
             Vector3.ONE * scale_value
         )
 
+        if district:
+            var p := Vector2(position.x,position.z)
+            var use := district.sample(position).a
+            var grove := terrain_services.noise.get_noise_2d(p.x*5+182,p.y*5-331)
+            if not district.clear(p,1.8) or (use<.8 and (grove<-.08 or (use>.24 and use<.5 and i%13!=0))):
+                continue
         var clear := true
         for footprint in footprints:
             if footprint.has_point(Vector2(position.x,position.z)):
@@ -891,7 +1003,7 @@ func _create_forest_multimesh() -> void:
         # A subset acts as navigation blockers. The visible forest
         # remains inexpensive because it uses MultiMesh.
         #
-        if i % 7 == 0:
+        if clear and i % (49 if district and half_extent>=500 else 7) == 0:
             obstacles.append({
                 "position": position,
                 "radius": 0.75 * scale_value,
@@ -919,7 +1031,26 @@ func _create_forest_multimesh() -> void:
             for i in count:
                 batch.set_instance_transform(i,tree_transforms[i])
             stand.multimesh = batch
-            root.add_child(stand)
+            if district:
+                var crown := CylinderMesh.new()
+                crown.radial_segments = 7
+                crown.rings = 1
+                crown.top_radius = .06
+                var bounds := branches.mesh.get_aabb()
+                crown.bottom_radius = bounds.size.x*.34
+                crown.height = bounds.size.y*.83
+                var chunks := {}
+                for t in tree_transforms:
+                    var key := Vector2i(floori(t.origin.x/128),floori(t.origin.z/128))
+                    if not chunks.has(key):
+                        chunks[key] = []
+                    chunks[key].append(t)
+                for key in chunks:
+                    _grove(chunks[key],branches.mesh,false,0)
+                    _grove(chunks[key],crown,true,bounds.get_center().y)
+                stand.free()
+            else:
+                root.add_child(stand)
             tree.free()
             report.increment("trees",count)
             return
@@ -1044,6 +1175,22 @@ func _create_forest_multimesh() -> void:
         count
     )
 
+func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float) -> void:
+    var stand := MultiMeshInstance3D.new()
+    stand.name = "CrownShadows" if silhouette else "ForestCanopies"
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = mesh
+    batch.instance_count = items.size()
+    for i in items.size():
+        var t: Transform3D = items[i]
+        batch.set_instance_transform(i,t.translated_local(Vector3.UP*height))
+    stand.multimesh = batch
+    stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if silhouette else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    stand.visibility_range_end = 300 if silhouette else 1200
+    stand.visibility_range_end_margin = 30
+    root.add_child(stand)
+
 func _create_rocks()->void:
     var stone := SphereMesh.new()
     stone.radial_segments = 9
@@ -1062,6 +1209,8 @@ func _create_rocks()->void:
     rock_mesh.surface_set_material(0,surface)
     var count=mini(240,int(half_extent*metadata.forest_cover));for i in range(count):
         var pos=_random_position(10)
+        if district and not district.clear(Vector2(pos.x,pos.z),3.0):
+            continue
         if legacy_layout or _near_spawn(pos,22) or not _clear_site(pos,2.0):
             continue
         pos.y=terrain_services.elevation_at(pos)

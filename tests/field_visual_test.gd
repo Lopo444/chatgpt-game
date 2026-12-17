@@ -64,7 +64,7 @@ func run() -> void:
         found = true
         var slots = obstacle.garrison
         check(slots.entrances.size()==2 and slots.openings.size()==4,"structure sockets")
-        check(slots.entrances[0].z > obstacle.node.find_children("*","CollisionShape3D",false,false)[0].shape.size.z/2,"door inside")
+        check((obstacle.node.basis.inverse()*slots.entrances[0]).z > obstacle.node.find_children("*","CollisionShape3D",false,false)[0].shape.size.z/2,"door inside")
         break
     check(found,"missing generated house")
     var rifle = field.units.filter(func(u): return u.kind=="infantry" and u.team==0)[0]

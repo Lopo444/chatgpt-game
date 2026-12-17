@@ -6,6 +6,7 @@ var detail := Label.new()
 var roster := HBoxContainer.new()
 var map := Control.new()
 var menu := VBoxContainer.new()
+var sector: OptionButton
 var support: OptionButton
 var feedback := Label.new()
 var last_pool := []
@@ -47,6 +48,29 @@ func setup(game) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	box(Rect2(14,14,180,180),map)
+	if field.campaign.is_empty() and get_tree().current_scene==field:
+		sector = OptionButton.new()
+		sector.position = Vector2(14,201)
+		sector.size = Vector2(185,32)
+		sector.focus_mode = FOCUS_NONE
+		sector.add_theme_font_size_override("font_size",13)
+		var options := {"local":"1 km · Local","sector":"2 km · Sector","region":"4 km · Region","theater":"8 km · Experimental","bavaria":"Bavaria · 2 km","ukraine":"Ukraine · 2 km"}
+		for key in options:
+			if key in ["bavaria","ukraine"] and (OS.get_environment("FIELD_PORTABLE")=="1" or not FileAccess.file_exists("res://assets/local_detail/geography/"+key+".json")):
+				continue
+			sector.add_item(options[key])
+			sector.set_item_metadata(sector.item_count-1,key)
+			if key==field.map_size:
+				sector.select(sector.item_count-1)
+		sector.item_selected.connect(func(i):field.call_deferred("switch_sector",sector.get_item_metadata(i)))
+		add_child(sector)
+		if field.battlefield_generator.district and not field.battlefield_generator.district.origin.is_empty():
+			var attribution := Label.new()
+			attribution.text = "© OpenStreetMap contributors\nODbL 1.0 · Geofabrik"
+			attribution.add_theme_font_size_override("font_size",12)
+			attribution.add_theme_constant_override("outline_size",5)
+			attribution.position = Vector2(15,237)
+			add_child(attribution)
 	map.draw.connect(draw_map)
 	map.gui_input.connect(pan)
 	box(Rect2(340,14,600,72),overview)
@@ -145,6 +169,8 @@ func refresh(dt: float) -> void:
 	if tick>0:
 		return
 	tick = 0.1
+	if sector:
+		sector.disabled = field.time_elapsed>0 or not field.dispatch.is_empty() or not field.paused
 	map.queue_redraw()
 	queue_redraw()
 	for i in 5:
@@ -234,9 +260,15 @@ func pan(event: InputEvent) -> void:
 
 func draw_map() -> void:
 	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("213d42"))
+	var plan = field.battlefield_generator.district
+	if plan:
+		for road in plan.roads:
+			var a := Vector3(road.a.x,0,road.a.y)
+			var b := Vector3(road.b.x,0,road.b.y)
+			map.draw_line(project(a),project(b),Color("637d79"),1.0)
 	for item in field.obstacles:
 		if item.has("garrison") and not item.destroyed:
-			map.draw_rect(Rect2(project(item.position),Vector2(4,4)),Color("919b92"))
+			map.draw_rect(Rect2(project(item.position),Vector2.ONE*(1.5 if field.battlefield_half>=500 else 4.0)),Color("919b92"))
 	for point in field.objectives.objectives:
 		map.draw_circle(project(point.position),7,GOLD,false,2)
 	for unit in field.units:

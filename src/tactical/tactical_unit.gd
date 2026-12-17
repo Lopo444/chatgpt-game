@@ -567,7 +567,7 @@ func _fire(
         "show_tracer",
         origin,
         enemy.global_position + Vector3.UP * 1.5,
-        team
+        team,kit.spec.arms[kit.slot],shots_fired
     )
 
 func impact_against(enemy: TacticalUnit) -> float:
@@ -607,8 +607,10 @@ func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
             length = maxf(0,along-sqrt(chord))
             hit = i
     var end := start+ray*length
+    if hit>=0 and battle.get("effects"):
+        battle.effects.surface_hit(end,-ray)
     if hit>=0 and obstacles[hit].has("garrison"):
         battle.damage_structure(hit,int(kit.rule().get("breach",2)))
     if presentation:
         start = presentation.shot_origin(end)
-    battle.show_tracer(start,end,team)
+    battle.show_tracer(start,end,team,kit.spec.arms[kit.slot],shots_fired)

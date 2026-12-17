@@ -1,4 +1,5 @@
 shader_type spatial;
+render_mode cull_disabled;
 #include "res://src/tactical/generation/fracture.gdshaderinc"
 uniform bool mapped = false;
 uniform sampler2D base0 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -24,6 +25,7 @@ void fragment() {
     vec2 uv = abs(n.y)>.75 ? vec2(p.x,-p.z) : vec2(abs(n.x)>abs(n.z) ? -sign(n.x)*p.z : sign(n.z)*p.x,p.y);
     uv *= vec2(.35,-.35);
     float roof = mode==2 ? step(.4,n.y) : step(5.30,local.y);
+    if(mode==4){ roof = step(.3,COLOR.a)*(1.-step(.7,COLOR.a)); }
     vec3 tex = mix(texture(base0,uv).rgb,texture(base1,uv).rgb,roof);
     vec4 d = mix(texture(data0,uv),texture(data1,uv),roof);
     float mask = 1.;
@@ -31,6 +33,7 @@ void fragment() {
         mask = max(step(max(abs(local.x),abs(local.z)),4.04),roof);
         if (mode==1 && local.y<5.2 && max(abs(local.x),abs(local.z))>4.04) mask=0.;
     }
+    if(mode==4){ mask = step(.3,COLOR.a); tex *= mix(vec3(1.),COLOR.rgb*1.65,.72); }
     float damp = mix(.59,1.,smoothstep(.0,1.14,local.y));
     ALBEDO = mix(COLOR.rgb,tex,mask*.83)*damp*mix(.18,1.,smoothstep(0.,.77,edge))*(1.-damage*(.27+.55*smoothstep(.1,.9,tex.r)));
     vec2 xy = (d.rg*2.-1.)*.7*mask;

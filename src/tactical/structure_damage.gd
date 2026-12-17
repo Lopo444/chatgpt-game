@@ -27,7 +27,7 @@ static func apply(entry: Dictionary, fx) -> void:
                     paints.append(paint)
         shell.set_meta("damage_paints",paints)
     var bounds: Vector3 = shell.find_children("*","CollisionShape3D",false,false)[0].shape.size
-    var center := shell.global_position + bounds*Vector3(0.43,0.71,0.48)
+    var center := shell.to_global(bounds*Vector3(0.43,0.71,0.48))
     var radius: float = minf(bounds.x,bounds.z)*[0.0,0.29,0.49][stage]
     for paint in shell.get_meta("damage_paints"):
         paint.set_shader_parameter("damage",1.0-hp/100.0)
