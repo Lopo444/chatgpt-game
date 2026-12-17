@@ -64,6 +64,8 @@ var selection_box: ColorRect
 var drag_start := Vector2.ZERO
 var selecting := false
 var tracers: Array = []
+var effects := preload("res://src/tactical/field_effects.gd").new()
+var dust_timer := 0.0
 var objectives: TacticalObjectiveManager
 var statistics: TacticalBattleStatistics
 var winner_team: int = -1
@@ -74,6 +76,7 @@ func _ready() -> void:
 		push_error("Invalid tactical definitions or visual asset contract")
 		process_mode = Node.PROCESS_MODE_DISABLED
 		return
+	add_child(effects)
 	rng.seed = map_seed
 	_build_world()
 	navigation = NavigationScript.new()
@@ -179,6 +182,7 @@ func _spawn_unit(team: int, kind: String, position: Vector3) -> void:
 	position.y = terrain_services.elevation_at(position)
 	unit.global_position = position
 	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.units[kind])
+	unit.damaged_visual.connect(effects.impact)
 	unit.unit_destroyed.connect(_unit_destroyed)
 	units.append(unit)
 
@@ -252,6 +256,11 @@ func _physics_process(dt: float) -> void:
 	if time_elapsed==0.0 and feedback.begins_with("Plan"):
 		feedback = ""
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
+	effects.advance(dt)
+	dust_timer -= dt
+	var raise_dust := dust_timer <= 0
+	if raise_dust:
+		dust_timer = 0.24
 	time_elapsed += dt
 	_deliver(dt)
 	if not campaign.is_empty():
@@ -273,6 +282,8 @@ func _physics_process(dt: float) -> void:
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self)
 			if u.presentation and u.alive:
 				u.presentation.advance(u.velocity, dt)
+				if raise_dust and u.kind=="vehicle" and u.velocity.length_squared()>12:
+					effects.dust(u.global_position-u.velocity.normalized()*2.6+Vector3.UP*0.3)
 			if u.shelter>=0 and not u.seated:
 				_check_entry(u)
 	var blue := 0
@@ -536,18 +547,32 @@ func release_slot(id: int) -> void:
 			_leave(id)
 			return
 
-func damage_structure(index: int, amount: int) -> Array:
+func damage_structure(index: int, amount: int, show_effect := true) -> Array:
 	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
 		return []
 	var slots = obstacles[index].garrison
 	var released: Array = slots.damage(amount)
+	if amount>0 and slots.integrity>0:
+		var shell: Node3D = obstacles[index].node
+		for mesh in shell.find_children("*","MeshInstance3D",true,false):
+			if mesh.material_override is ShaderMaterial:
+				mesh.material_override.set_shader_parameter("damage",1.0-slots.integrity/100.0)
+			elif mesh.mesh:
+				for j in mesh.mesh.get_surface_count():
+					var original: Material = mesh.mesh.surface_get_material(j)
+					if original is StandardMaterial3D:
+						var paint: StandardMaterial3D = mesh.get_surface_override_material(j)
+						if not paint:
+							paint = original.duplicate()
+							mesh.set_surface_override_material(j,paint)
+						paint.albedo_color = original.albedo_color.darkened(0.45*(1.0-slots.integrity/100.0))
 	if slots.integrity==0:
 		for id in released:
 			_leave(id)
-		notify_structure_destroyed(index)
+		notify_structure_destroyed(index,show_effect)
 	return released
 
-func notify_structure_destroyed(obstacle_index: int) -> void:
+func notify_structure_destroyed(obstacle_index: int, show_effect := true) -> void:
 	if obstacle_index < 0 or obstacle_index >= obstacles.size():
 		return
 	var obstacle: Dictionary = obstacles[obstacle_index]
@@ -561,6 +586,9 @@ func notify_structure_destroyed(obstacle_index: int) -> void:
 		var debris := preload("res://assets/models/buildings/bld_ruin_v02.glb").instantiate()
 		var shell: Node3D = obstacle.node
 		var bounds: BoxShape3D = shell.find_children("*","CollisionShape3D",false,false)[0].shape
+		preload("res://src/tactical/generation/surface_library.gd").structure(debris,"ruin")
+		if show_effect and not paused:
+			effects.burst(shell.global_position+Vector3.UP*1.5,true)
 		debris.name = "Ruins"
 		debris.scale = Vector3(bounds.size.x/8,1,bounds.size.z/8)
 		shell.get_parent().add_child(debris,true)
@@ -681,7 +709,7 @@ func restore_field(snap: Dictionary) -> void:
 		var row: Dictionary = snap.units[i]
 		u.position = Vector3(row.pos[0],row.pos[1],row.pos[2])
 		if row.hp<=0:
-			u.take_hit(u.hp)
+			u.take_hit(u.hp,Vector3.ZERO,false)
 			continue
 		u.hp = row.hp
 		u.cooldown_left = row.cooldown
@@ -696,7 +724,7 @@ func restore_field(snap: Dictionary) -> void:
 			u.target = units[int(row.target)]
 
 	for row in snap.get("structures",[]):
-		damage_structure(int(row[0]),100-int(row[1]))
+		damage_structure(int(row[0]),100-int(row[1]),false)
 		for id in row[2]:
 			var u: TacticalUnit = units[int(id)]
 			var door := int(snap.units[int(id)].get("door",-1))

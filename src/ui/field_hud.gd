@@ -70,6 +70,13 @@ func setup(game) -> void:
 		support = OptionButton.new()
 		menu.add_child(support)
 		action(menu,"Request support",request_support,"Dispatch an idle formation from Earth")
+	var blood := OptionButton.new()
+	for label in ["Blood · Off","Blood · Reduced","Blood · Full"]:
+		blood.add_item(label)
+	blood.select(field.effects.blood)
+	blood.focus_mode = FOCUS_NONE
+	blood.item_selected.connect(field.effects.set_blood)
+	menu.add_child(blood)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.add_theme_font_size_override("font_size",14)
 	menu.add_child(feedback)

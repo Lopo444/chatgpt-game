@@ -17,6 +17,7 @@ var half_extent:=100.0
 var biome:="temperate"
 var seed_value:=1
 var legacy_layout := false
+const Surfaces = preload("res://src/tactical/generation/surface_library.gd")
 var registry := AssetRegistry.new()
 var structure_scenes := {}
 var asset_root:="res://assets/tactical/"
@@ -62,6 +63,12 @@ func _create_environment()->void:
     sky.ground_horizon_color = sky.sky_horizon_color
     env.sky = Sky.new()
     env.sky.sky_material = sky
+    var panorama := Surfaces.texture("sky.hdr")
+    if panorama:
+        var sky_map := PanoramaSkyMaterial.new()
+        sky_map.panorama = panorama
+        sky_map.energy_multiplier = 0.45
+        env.sky.sky_material = sky_map
     env.background_mode = Environment.BG_SKY
     env.fog_enabled = true
     env.fog_light_color = sky.sky_horizon_color
@@ -278,6 +285,7 @@ func _ground_material() -> Material:
         var surface := ShaderMaterial.new()
         surface.shader = preload("res://src/tactical/generation/field_ground.gdshader")
         surface.set_shader_parameter("soil", fallback_color)
+        Surfaces.bind_maps(surface,Surfaces.COVER.get(biome,Surfaces.COVER.temperate))
         return surface
 
     material.roughness = 1.0
@@ -366,6 +374,8 @@ func _create_roads() -> void:
     # Use the identical terrain triangles for roads and ground at every scale.
     var pass_material := ShaderMaterial.new()
     pass_material.shader = preload("res://src/tactical/generation/roads.gdshader")
+    var pavement: String = {"urban":"asphalt_03","forest":"asphalt_05"}.get(biome,"asphalt_02")
+    Surfaces.bind_maps(pass_material,[pavement,"gravel_stones"])
     var axes := PackedVector4Array()
     var widths := PackedFloat32Array()
     for road in terrain_services.road_segments:
@@ -651,6 +661,7 @@ func _structure(
         if spec.has("reference_size"):
             var ref: Array = spec.reference_size
             building.scale = size / Vector3(ref[0],ref[1],ref[2])
+        Surfaces.structure(building,chosen)
         body.add_child(building)
     else:
         #
@@ -920,6 +931,11 @@ func _create_forest_multimesh() -> void:
     )
     trunk_material.roughness = 1.0
 
+    var bark := Surfaces.texture("tree_bark_03_color.jpg")
+    if bark:
+        trunk_material.albedo_texture = bark
+        trunk_material.albedo_color = Color.WHITE
+        trunk_material.uv1_scale = Vector3(1,2,1)
     trunk_instance.material_override = trunk_material
     root.add_child(trunk_instance)
 
@@ -1040,6 +1056,7 @@ func _create_rocks()->void:
         root.add_child(body)
         var visual:=MeshInstance3D.new()
         visual.mesh=rock_mesh
+        Surfaces.structure(visual,"rock")
         visual.scale=size*Vector3(1.18,1.05,1.03)
         visual.rotation.y=pos.x+pos.z
         body.add_child(visual)

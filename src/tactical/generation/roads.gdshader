@@ -4,10 +4,17 @@ uniform vec4 roads[32];
 uniform float widths[32];
 uniform int count;
 uniform float extent;
+uniform bool mapped = false;
+uniform sampler2D base0 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D base1 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D data0 : repeat_enable, filter_linear_mipmap;
+uniform sampler2D data1 : repeat_enable, filter_linear_mipmap;
 varying vec2 ground;
 
 void vertex() {
 	ground = VERTEX.xz;
+    TANGENT=vec3(1.,0.,0.);
+    BINORMAL=vec3(0.,0.,-1.);
 }
 
 void fragment() {
@@ -30,4 +37,15 @@ void fragment() {
 	if (edge < -shoulder) discard;
 	ALBEDO = mix(vec3(0.62,0.58,0.45),vec3(0.22,0.23,0.23)-rubber*0.042,smoothstep(0.0,0.65,edge+shoulder))+stripe*(.76+.24*grit) + (grit-.5)*.026;
 	ROUGHNESS = 0.92;
+    if (mapped) {
+    vec2 uv = ground*.25;
+    float verge = 1.-smoothstep(-.05,.56,edge+shoulder);
+    vec3 c = mix(texture(base0,uv).rgb,texture(base1,uv*1.49).rgb,verge);
+    vec4 d = mix(texture(data0,uv),texture(data1,uv*1.49),verge);
+    ALBEDO = c*(.82-.19*rubber)+stripe*(.62+.35*grit);
+    vec2 xy = (d.rg*2.-1.)*.76;
+    NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
+    ROUGHNESS = clamp(d.b,.22,1.);
+    METALLIC = 1.-d.a;
+    }
 }

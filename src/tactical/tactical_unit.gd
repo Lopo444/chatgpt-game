@@ -1,6 +1,7 @@
 extends CharacterBody3D
 class_name TacticalUnit
 
+signal damaged_visual(at: Vector3, infantry: bool, fatal: bool, seated_inside: bool)
 signal unit_destroyed(unit: TacticalUnit)
 
 var shelter := -1
@@ -124,10 +125,17 @@ func order_attack(enemy: TacticalUnit) -> void:
     path.clear()
     path_index = 0
 
-func take_hit(amount: float) -> void:
+func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> void:
     if not alive:
         return
+    var previous := hp
     hp = maxf(0.0, hp - amount)
+    if show_effect and hp < previous and is_inside_tree():
+        var point := global_position
+        if kind=="vehicle":
+            incoming.y = 0
+            point += incoming.normalized()*1.45 + Vector3.UP*1.12
+        damaged_visual.emit(point, kind=="infantry", hp<=0.0, seated)
     suppression = minf(1.0, suppression + amount / (400.0 if kind == "vehicle" else 120.0))
     retaliate_time = 8.0
     if hp <= 0.0:
@@ -437,7 +445,7 @@ func _fire(
         # Armor and penetration should modify this later,
         # independently from cover.
         #
-        enemy.take_hit(weapon_damage)
+        enemy.take_hit(weapon_damage, global_position-enemy.global_position)
 
     var origin := global_position + Vector3.UP * 1.5
     if presentation:

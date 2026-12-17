@@ -30,7 +30,7 @@ func measure(label: String, field: Node3D) -> void:
                     materials[mat.get_instance_id()] = true
     print(label," ",root.size," mean_ms ",snappedf(samples.reduce(func(a,b):return a+b,0.0)/samples.size(),.001),
         " p95_ms ",snappedf(samples[113],.001)," VRAM_MiB ",Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)/1048576.0,
-        " draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," materials ",materials.size())
+        " texture_MiB ",Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)/1048576.0," static_MiB ",OS.get_static_memory_usage()/1048576.0," draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," materials ",materials.size())
 
 func run() -> void:
     DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
@@ -72,6 +72,19 @@ func run() -> void:
             root.size = Vector2i(width,width*9/16)
             await measure(climate,battle)
         if climate=="temperate":
+            battle.set_physics_process(false)
+            var peak := 0
+            var begin := Time.get_ticks_msec()
+            for step in 7200:
+                if step%15==0:
+                    battle.effects.burst(center+Vector3.UP,true)
+                battle._physics_process(1.0/60.0)
+                peak = maxi(peak,battle.effects.live.size())
+                if step%60==0:
+                    await RenderingServer.frame_post_draw
+            print("120s simulation elapsed_ms ",Time.get_ticks_msec()-begin," peak_fx ",peak," ended ",battle.ended)
+            battle.set_physics_process(true)
+            await measure("effects",battle)
             battle.paused = true
             await measure("idle_animation",battle)
             for anim in battle.find_children("*","AnimationPlayer",true,false):
