@@ -155,6 +155,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if not GameState.Forces.whole(snap.get("cohort",0)) or snap.get("cohort",0)>3 or not number(snap.get("next_ai",0)) or snap.get("next_ai",0)<0 or snap.get("next_ai",0)>0.51:
 		return false
+	if not GameState.Forces.whole(snap.get("step",0)):
+		return false
 	if not snap.get("clear_routes",false) is bool or not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
 		return false
 	var booked := {}
@@ -183,12 +185,19 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		for key in ["hp","cooldown","suppression","stance","target"]:
 			if not number(unit.get(key)):
 				return false
+		var pending = unit.get("pending_motion",0)
+		if not number(pending) or pending<0 or pending>0.021:
+			return false
 		for key in ["scan","retry","retaliate"]:
 			if not number(unit.get(key,0)) or unit.get(key,0)<0 or unit.get(key,0)>8:
 				return false
 		var tracked = unit.get("tracked",-1)
 		if not number(tracked) or tracked!=floorf(tracked) or tracked< -1 or tracked>=expected.size():
 			return false
+		if tracked>=0:
+			var red_end: int = int(record.get("red_end",expected.size()))
+			if (index>=record.blue_count and index<red_end)==(tracked>=record.blue_count and tracked<red_end):
+				return false
 		if unit.hp<0 or unit.cooldown<0 or unit.stance not in [0.0,1.0,2.0,0,1,2] or unit.target!=floorf(unit.target) or unit.target < -1 or unit.target>=expected.size() or not unit.get("rng") is String or not unit.get("attack") is bool:
 			return false
 	if not preload("res://src/tactical/carriers.gd").valid(snap.units,expected,booked,int(record.blue_count),int(record.get("red_end",expected.size()))):

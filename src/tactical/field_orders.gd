@@ -4,6 +4,7 @@ var cohort := 0
 var elapsed_us := 0
 var decisions := 0
 var squad_us := 0
+var navigation_us := 0
 var plans := {}
 var cover_claims := {}
 
@@ -27,7 +28,6 @@ func coordinate(field) -> void:
 			if not plan.threat or u.tracked.hp<plan.threat.hp:
 				plan.threat = u.tracked
 	squad_us += Time.get_ticks_usec()-before
-var navigation_us := 0
 
 func leader(field, unit: TacticalUnit) -> TacticalUnit:
 	if not unit.kit.detached and unit.kind=="infantry":
@@ -128,7 +128,7 @@ func advance(field) -> void:
 		var follow: bool = field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
 		if not automatic and not follow:
 			continue
-		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow):
+		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow and unit.shelter<0):
 			continue
 		if unit.shelter>=0:
 			if automatic and field.obstacles[unit.shelter].garrison.integrity<=25:

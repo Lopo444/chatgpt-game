@@ -162,7 +162,7 @@ func refresh(dt: float) -> void:
 		if not field.dispatch.is_empty():
 			status.text += "   /   %ds" % ceili(field.eta)
 		for b in buttons:
-			b.disabled = field.ended or not field.dispatch.is_empty() or buttons[b].cost>obj.command_points[0] or field.units.size()+buttons[b].count>field.MAX_UNITS
+			b.disabled = field.ended or not field.dispatch.is_empty() or buttons[b].cost>obj.command_points[0] or field.units.size()+buttons[b].count>field.unit_limit
 	elif field.host:
 		var s = field.host.manager.game_state
 		var record = field.campaign

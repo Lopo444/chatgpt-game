@@ -28,6 +28,7 @@ func neighbors(p: Vector3) -> Array:
 				nearby.append_array(bucket)
 	return nearby
 
+var bridges := {}
 var obstacles_by_cell := {}
 var sight_lines := {}
 
@@ -44,7 +45,16 @@ func candidates(p: Vector3, radius: float, output: Array) -> Array:
 				output.append_array(bucket)
 	return output
 
-func index_obstacles(obstacles: Array) -> void:
+func index_obstacles(obstacles: Array, decks: Array = []) -> void:
+	bridges.clear()
+	# Decks have collision bodies, but should never obstruct visibility or steering.
+	for deck in decks:
+		var extent: Vector3 = Vector3.ONE*(deck.size.length()*0.5+2.0)
+		var start := key(deck.position-extent)
+		var end := key(deck.position+extent)
+		for x in range(start.x,end.x+1):
+			for z in range(start.y,end.y+1):
+				bridges[Vector2i(x,z)] = true
 	obstacles_by_cell.clear()
 	sight_lines.clear()
 	for item in obstacles:

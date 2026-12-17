@@ -68,6 +68,7 @@ static func unload(field, truck: TacticalUnit, emergency := false) -> int:
 				continue
 			p = truck.position
 		u.carrier = 0
+		u.pending_motion = 0
 		u.retry_motion = 0
 		u.scan_wait = 0
 		u.position = p

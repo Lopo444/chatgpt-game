@@ -19,7 +19,8 @@ func run() -> void:
 	var index = preload("res://src/tactical/field_neighborhood.gd").new()
 	var blocker := {"position":Vector3.ZERO,"radius":3.0,"destroyed":false}
 	var objects := [blocker]
-	index.index_obstacles(objects)
+	index.index_obstacles(objects,[{"position":Vector3(50,0,0),"size":Vector2(24,7)}])
+	check(index.bridges.has(index.key(Vector3(60,0,0))),"deck collision retained")
 	a.position = Vector3(-9,0,0)
 	b.position = Vector3(9,0,0)
 	c.position = Vector3(-11,0,0)
@@ -50,6 +51,26 @@ func run() -> void:
 	f.tactics.coordinate(f)
 	var squad := Vector2i(0,a.kit.squad)
 	check(f.tactics.plans[squad].lead==a and f.tactics.plans[squad].threat==b,"shared contact")
+	# Movement integrates two fixed deltas while timers still advance once per tick.
+	var crowd := []
+	crowd.resize(128)
+	crowd.fill(a)
+	var isolated = preload("res://src/tactical/field_neighborhood.gd").new()
+	isolated.rebuild([a])
+	a.stance = 0
+	a.position = Vector3(23,0,23)
+	a.move_goal = Vector3(40,0,23)
+	a.velocity = Vector3.RIGHT
+	f.field_step = a.tactical_id>>1
+	a.cooldown_left = 1
+	a.tick(1.0/60,crowd,f.navigation.grids.infantry,[],f.battlefield_half,f,isolated)
+	check(a.pending_motion>0 and a.position.x==23 and a.cooldown_left<1,"movement cadence independent of timers")
+	f.field_step += 1
+	a.tick(1.0/60,crowd,f.navigation.grids.infantry,[],f.battlefield_half,f,isolated)
+	check(a.pending_motion==0 and is_equal_approx(a.position.x,23+a.velocity.x/30),"complete two steps")
+	a.retry_motion = 0.12
+	a.order_move([Vector3.ZERO])
+	check(a.retry_motion==0,"movement command interrupts yield")
 	a.take_hit(500,Vector3.ZERO,false)
 	f.tactics.coordinate(f)
 	check(f.tactics.plans[squad].lead==c,"replace leader")

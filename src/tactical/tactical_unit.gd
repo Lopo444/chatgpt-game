@@ -26,6 +26,7 @@ var primary: Dictionary
 var penetration := 0.0
 var possessed := false
 var trigger := false
+var pending_motion := 0.0
 var retry_motion := 0.0
 var scan_wait := 0.0
 var tracked: TacticalUnit
@@ -160,6 +161,7 @@ func select(value: bool) -> void:
     indicator.visible = value
 
 func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
+    pending_motion = 0.0
     retry_motion = 0.0
     path = points
     path_index = 0
@@ -172,6 +174,7 @@ func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
         move_goal = points[points.size() - 1]
 
 func order_attack(enemy: TacticalUnit) -> void:
+    pending_motion = 0.0
     retry_motion = 0.0
     target = enemy
     path.clear()
@@ -211,6 +214,8 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
 func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, bounds: float, battle: Node3D, neighborhood = null) -> void:
     if not alive:
         return
+    var carry := pending_motion
+    pending_motion = 0.0
     vicinity = neighborhood
     kit.advance(dt)
     cooldown_left = maxf(0.0, cooldown_left - dt)
@@ -274,6 +279,14 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     if seated:
         velocity = Vector3.ZERO
         return
+    # In large fields integrate ongoing infantry locomotion on alternating
+    # fixed steps. Input, first motion, attacks, facing and clocks stay live.
+    var frame_dt := dt
+    if enemies.size()>=128 and kind=="infantry" and not possessed and dt<=0.02 and neighborhood:
+        if carry==0 and velocity.length_squared()>0.01 and (battle.field_step+(tactical_id>>1))%2==0:
+            pending_motion = dt
+            return
+        dt += carry
     var goal := move_goal
     if path_index < path.size():
         goal = path[path_index]
@@ -289,7 +302,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         return
     var move_start := Time.get_ticks_usec() if profile else 0
     direction = direction.normalized()
-    var close := vicinity==null or dt>0.03
+    var close: bool = vicinity==null or frame_dt>0.02 or vicinity.bridges.has(vicinity.key(position))
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
         close = true
         if item.get("destroyed", false):
@@ -334,7 +347,12 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # potential contacts (including opponents and buildings) with Godot.
     var stride := velocity.length_squared()*dt*dt
     if close or stride>0.25:
+        # Godot integrates velocity over one physics delta. Sweep the entire
+        # accumulated displacement, then restore velocity in units per second.
+        var step_scale := dt/maxf(frame_dt,0.000001)
+        velocity *= step_scale
         move_and_slide()
+        velocity /= step_scale
         if not possessed and stride>0.00001 and position.distance_squared_to(here)<stride*0.09:
             # Yield a short staggered interval on a blocked slide. Combat, timers
             # and path recovery still run. Direct input and orders bypass this.

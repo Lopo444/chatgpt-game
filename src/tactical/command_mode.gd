@@ -47,6 +47,8 @@ func toggle() -> void:
 	old_camera = field.camera.global_transform
 	yaw = field.camera_yaw
 	actor = unit
+	actor.pending_motion = 0.0
+	actor.retry_motion = 0.0
 	actor.possessed = true
 	pitch = 0.0
 	field.feedback = "RMB look / I view / LMB fire / K follow / V RTS"

@@ -41,8 +41,10 @@ var terrain_services: TacticalTerrainServices
 var procedural_objectives: Array[Vector3] = []
 var generation_report: Dictionary = {}
 const MAX_UNITS := 320
+var unit_limit := MAX_UNITS
 var clear_routes := true
 var profile := false
+var field_step := 0
 var tick_us := 0
 var reservation_us := 0
 var hud_us := 0
@@ -90,7 +92,7 @@ func _ready() -> void:
 	add_child(effects)
 	rng.seed = map_seed
 	_build_world()
-	neighborhood.index_obstacles(obstacles)
+	neighborhood.index_obstacles(obstacles,terrain_services.bridge_features)
 	navigation = NavigationScript.new()
 	navigation.setup(obstacles, battlefield_half, catalog.units, terrain_services)
 	if not campaign.is_empty():
@@ -199,7 +201,7 @@ func _spawn_armies() -> void:
 		_spawn_unit(0, "vehicle", blue_spawn + Vector3(x_offset, 0, 5.0))
 		_spawn_unit(1, "vehicle", red_spawn + Vector3(x_offset, 0, -5.0))
 func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void:
-	if units.size() >= MAX_UNITS:
+	if units.size() >= unit_limit:
 		return
 	var unit := UnitScript.new() as TacticalUnit
 	add_child(unit)
@@ -289,7 +291,7 @@ func purchase(category: String, title: String) -> bool:
 		return false
 	if offer.has("item") and not catalog.equipment.has(offer.item):
 		return false
-	if units.size()+offer.count>MAX_UNITS or not catalog.units.has(offer.kind) or not objectives.spend(0,offer.cost):
+	if units.size()+offer.count>unit_limit or not catalog.units.has(offer.kind) or not objectives.spend(0,offer.cost):
 		return false
 	dispatch = offer
 	eta = offer.delay
@@ -347,6 +349,7 @@ func _step_field(dt: float) -> void:
 		objectives.tick(dt, units)
 		if ended:
 			return
+	field_step += 1
 	neighborhood.rebuild(units)
 	for u in units:
 		if u.deployed():
@@ -537,7 +540,13 @@ func _order_units(mouse: Vector2) -> void:
 		destination.z = clampf(destination.z, 2-battlefield_half,battlefield_half-2)
 		var path: Array[Vector3] = navigation.route(selected[i].global_position, destination, selected[i].kind, lane, lane_count)
 		path = navigation.reserve_route(selected[i].tactical_id, path, selected[i].speed, time_elapsed)
-		path.append(destination)
+		var grid: AStarGrid2D = navigation.grids[selected[i].kind]
+		var cell: Vector2i = navigation.to_cell(destination)
+		if not grid.is_point_solid(cell) and (not path.is_empty() or navigation.to_cell(selected[i].position)==cell):
+			path.append(destination)
+		if path.is_empty():
+			feedback = "No accessible route for some units"
+			continue
 		selected[i].order_move(path, attack_move_enabled)
 
 func _cycle_stance() -> void:
@@ -734,7 +743,7 @@ func _reinforce() -> void:
 	if not campaign.is_empty() or not dispatch.is_empty() or paused or ended or objectives == null or reinforcement_cooldown > 0.0:
 		return
 	var wave := catalog.wave
-	if units.size() + wave.infantry + wave.vehicles > MAX_UNITS:
+	if units.size() + wave.infantry + wave.vehicles > unit_limit:
 		return
 	if not objectives.spend(0, wave.cost):
 		return
@@ -779,7 +788,7 @@ func show_tracer(start: Vector3, end: Vector3, team: int) -> void:
 	tracers.append({"node": node, "time": 0.12})
 
 func snapshot_field() -> Dictionary:
-	var snap := {"elapsed":time_elapsed,"tickets":objectives.tickets.duplicate(),"cp":objectives.command_points.duplicate(),"points":[],"units":[]}
+	var snap := {"step":field_step,"elapsed":time_elapsed,"tickets":objectives.tickets.duplicate(),"cp":objectives.command_points.duplicate(),"points":[],"units":[]}
 	for obj in objectives.objectives:
 		snap.points.append([obj.owner,obj.progress])
 	for u in units:
@@ -787,7 +796,7 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
@@ -805,6 +814,7 @@ func snapshot_field() -> Dictionary:
 	return snap
 
 func restore_field(snap: Dictionary) -> void:
+	field_step = int(snap.get("step",0))
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))
 	next_order = time_elapsed+snap.get("next_ai",0)
@@ -837,6 +847,7 @@ func restore_field(snap: Dictionary) -> void:
 		for p in row.path:
 			path.append(Vector3(p[0],p[1],p[2]))
 		u.order_move(path,row.attack)
+		u.pending_motion = row.get("pending_motion",0)
 		u.scan_wait = row.get("scan",0)
 		u.retry_motion = row.get("retry",0)
 		u.retaliate_time = row.get("retaliate",0)

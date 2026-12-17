@@ -25,6 +25,9 @@ func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	quick = "fast" in args
 	var actors := 300 if "infantry" in args else (150 if "armor" in args or "mixed" in args else 72)
+	if "stress" in args:
+		actors = 500
+		f.unit_limit = actors+1
 	var seconds := 60 if "extended" in args else 15
 	if actors>72:
 		scenario = "mass"+str(actors)
@@ -35,7 +38,7 @@ func run() -> void:
 		f.strategic_region_metadata = "res://tests/urban_region.json"
 	root.add_child(f)
 	for i in range(f.units.size(),actors):
-		f._spawn_unit(i%2,"infantry" if actors==300 or ("mixed" in args and i%6<4) else "vehicle",Vector3.ZERO)
+		f._spawn_unit(i%2,"infantry" if actors>=300 or ("mixed" in args and i%6<4) else "vehicle",Vector3.ZERO)
 	f.profile = true
 	for u in f.units:
 		u.profile = true
@@ -43,6 +46,10 @@ func run() -> void:
 	for i in 50:
 		f.hud.select_all(f.units[i])
 	print("50 selections us=",Time.get_ticks_usec()-selection)
+	if f.units.size()!=actors:
+		push_error("Scenario population mismatch")
+		quit(1)
+		return
 	print("actors=",f.units.size()," buildings=",f.obstacles.filter(func(o):return o.has("garrison")).size())
 	f.hud.select_all(f.units[0])
 	f.orders.command(KEY_T)
@@ -107,7 +114,32 @@ func run() -> void:
 	print("max_us=",times.back()," process_ms=",1000*process_samples/times.size()," physics_ms=",1000*physics_samples/times.size()," setup_ms=",setup/times.size()," draws=",calls/times.size()," net_bytes=",OS.get_static_memory_usage()-mem," decisions=",f.tactics.decisions," size=",f.units.size()," progress=",f.time_elapsed-initial)
 	print("frames=",times.size()," mean_us=",(prev-start)/float(times.size())," p95_us=",times[floori(times.size()*0.95)]," alive=",alive," shots=",fired," elapsed=",f.time_elapsed)
 	print("squads_us=",f.tactics.squad_us," paths_reused=",f.navigation.path_hits," orders_us=",f.tactics.elapsed_us," navigation_us=",f.tactics.navigation_us," visual_update_us=",f.animation_us," static=",OS.get_static_memory_usage()," textures=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED))
+	if quick and "extended" in args:
+		f.paused = true
+		for i in 15:
+			await RenderingServer.frame_post_draw
+		var view_start := Time.get_ticks_usec()
+		for i in 120:
+			await RenderingServer.frame_post_draw
+		print("paused_view_us=",(Time.get_ticks_usec()-view_start)/120.0)
 	if quick:
+		f.paused = true
+		for u in f.units:
+			if u.team==0 and u.deployed() and u.kind=="infantry" and u.shelter<0:
+				f.hud.select_all(u)
+				f.orders.command(KEY_T)
+				var selected: int = f.selected.size()
+				var command_start := Time.get_ticks_usec()
+				f._order_units(Vector2(440,390))
+				var command_stop := Time.get_ticks_usec()
+				f.orders.toggle()
+				var switch_stop := Time.get_ticks_usec()
+				if f.orders.actor:
+					for step in 50:
+						f.orders.camera_step(1.0/60)
+				print("squad=",selected," order_us=",command_stop-command_start," possess_us=",switch_stop-command_stop," camera50_us=",Time.get_ticks_usec()-switch_stop)
+				f.orders.leave()
+				break
 		f.free()
 		quit()
 		return

@@ -109,6 +109,8 @@ func run() -> void:
 	occupant.kit.reload_weapon()
 	occupant.kit.advance(0.3)
 	occupant.set_posture(1)
+	occupant.scan_wait = 0.14
+	occupant.retaliate_time = 2.25
 	var expected = occupant.kit.snapshot()
 	occupant.position = one.field.doorway_point(one.field.obstacles[structure],occupant.doorway)
 	one.field._check_entry(occupant)
@@ -119,7 +121,9 @@ func run() -> void:
 	check(game.save_game(2),"concurrent save")
 	var saved := Time.get_ticks_usec()
 	check(game.load_game(2),"concurrent load")
-	var actual = game.battle_hosts[first].field.units[0].kit
+	var loaded_unit = game.battle_hosts[first].field.units[0]
+	check(is_equal_approx(loaded_unit.scan_wait,0.14) and is_equal_approx(loaded_unit.retaliate_time,2.25),"persist decision timing")
+	var actual = loaded_unit.kit
 	check(actual.rounds()==expected.pools.service_rifle and actual.posture==1 and actual.remaining>0 and is_equal_approx(actual.remaining,expected.remaining),"mid-reload save")
 	var restored = game.battle_hosts[first].field.obstacles[structure].garrison
 	check(restored.integrity==70 and restored.occupants.has(0) and game.battle_hosts[first].field.units[0].seated,"persistent slots")

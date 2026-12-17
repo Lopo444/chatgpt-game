@@ -126,7 +126,7 @@ func reserve_route(unit_id: int, points: Array[Vector3], speed: float, now: floa
     if not claims.is_empty():
         by_unit[unit_id] = claims
     # Only the near horizon is reserved. Never cut off the actual destination.
-    return points
+    return points.duplicate()
 
 func release_unit(unit_id: int) -> void:
     if by_unit.has(unit_id):
