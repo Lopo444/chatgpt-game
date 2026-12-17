@@ -41,6 +41,11 @@ func initialize() -> bool:
 				return false
 		elif not registry.valid_sockets(unit.visual, asset):
 			return false
+		unit.variants = []
+		for i in range(1,asset.get("local_variants",[]).size()):
+			var variant := registry.resolve_scene(unit.id,i)
+			if variant and variant != unit.visual:
+				unit.variants.append(variant)
 		pending[kind] = unit
 	# Campaign stock and tactical counters must resolve to the same definition.
 	var supply = preload("res://src/military/mobilization.gd").definitions

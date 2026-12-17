@@ -55,3 +55,7 @@ EfficiencyV2Backup_*/
 *.blend2
 *.blend@
 /tools/reports/
+
+# Owner-supplied local exports and derivatives
+/assets/local_detail/
+/tools/__pycache__/

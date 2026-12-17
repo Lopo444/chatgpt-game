@@ -1,0 +1,22 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/infantry/inf_rifleman_v01.glb" id="1"]
+
+[node name="rifle_squad" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1")]
+
+[node name="Muzzle" type="Marker3D" parent="."]
+position = Vector3(0.08, 1.42, -0.953)
+
+[node name="SelectionAnchor" type="Marker3D" parent="."]
+position = Vector3(0, 2.1, 0)
+
+[node name="CameraFocus" type="Marker3D" parent="."]
+position = Vector3(0, 1.218, 0)
+
+[node name="Eyes" type="Marker3D" parent="."]
+position = Vector3(0, 1.63, -0.296)
+
+[node name="WeaponGrip" type="Marker3D" parent="."]
+position = Vector3(0.08, 1.35, -0.31)

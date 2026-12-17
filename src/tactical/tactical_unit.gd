@@ -1,6 +1,7 @@
 extends CharacterBody3D
 class_name TacticalUnit
 
+signal damaged_visual(at: Vector3, infantry: bool, fatal: bool, seated_inside: bool)
 signal unit_destroyed(unit: TacticalUnit)
 
 var shelter := -1
@@ -34,7 +35,10 @@ var assigned_lane: int = 0
 var move_goal: Vector3
 var attack_move: bool = false
 var alive: bool = true
+static var selection_paint: StandardMaterial3D
 var indicator: MeshInstance3D
+const FieldVisual = preload("res://src/tactical/field_visual.gd")
+var presentation: FieldVisual
 var body_mesh: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 
@@ -62,7 +66,12 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     shape.position.y = 1.2 if kind == "infantry" else 1.5
     add_child(shape)
     if definition.visual != null:
-        add_child(definition.visual.instantiate())
+        presentation = preload("res://src/tactical/field_visual.gd").new()
+        add_child(presentation)
+        var chosen: PackedScene = definition.visual
+        if team == 1 and not definition.get("variants",[]).is_empty():
+            chosen = definition.variants[0]
+        presentation.configure(chosen, team)
     else:
         body_mesh = MeshInstance3D.new()
         if kind == "infantry":
@@ -87,11 +96,12 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     ring.height = 0.06
     indicator.mesh = ring
     indicator.position.y = 0.08
-    var highlight := StandardMaterial3D.new()
-    highlight.albedo_color = Color(1.0, 0.85, 0.12, 0.6)
-    highlight.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    highlight.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-    indicator.material_override = highlight
+    if not selection_paint:
+        selection_paint = StandardMaterial3D.new()
+        selection_paint.albedo_color = Color(1.0, 0.85, 0.12, 0.6)
+        selection_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        selection_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    indicator.material_override = selection_paint
     indicator.visible = false
     add_child(indicator)
 
@@ -115,15 +125,26 @@ func order_attack(enemy: TacticalUnit) -> void:
     path.clear()
     path_index = 0
 
-func take_hit(amount: float) -> void:
+func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> void:
     if not alive:
         return
+    var previous := hp
     hp = maxf(0.0, hp - amount)
+    if show_effect and hp < previous and is_inside_tree():
+        var point := global_position
+        if kind=="vehicle":
+            incoming.y = 0
+            point += incoming.normalized()*1.45 + Vector3.UP*1.12
+        damaged_visual.emit(point, kind=="infantry", hp<=0.0, seated)
     suppression = minf(1.0, suppression + amount / (400.0 if kind == "vehicle" else 120.0))
     retaliate_time = 8.0
     if hp <= 0.0:
         alive = false
         visible = false
+        if presentation and presentation.can_fall() and not seated and is_inside_tree():
+            presentation.reparent(get_parent())
+            presentation.fall()
+            presentation = null
         collision_layer = 0
         collision_mask = 0
         get_parent().call("release_route_reservation", tactical_id)
@@ -424,11 +445,14 @@ func _fire(
         # Armor and penetration should modify this later,
         # independently from cover.
         #
-        enemy.take_hit(weapon_damage)
+        enemy.take_hit(weapon_damage, global_position-enemy.global_position)
 
+    var origin := global_position + Vector3.UP * 1.5
+    if presentation:
+        origin = presentation.shot_origin(enemy.global_position + Vector3.UP * 1.5)
     battle.call(
         "show_tracer",
-        global_position + Vector3.UP * 1.5,
+        origin,
         enemy.global_position + Vector3.UP * 1.5,
         team
     )
