@@ -10,6 +10,7 @@ var support: OptionButton
 var feedback := Label.new()
 var last_pool := []
 var buttons := {}
+var strip := HBoxContainer.new()
 var commands := GridContainer.new()
 var tick := 0.0
 var signature := ""
@@ -51,7 +52,7 @@ func setup(game) -> void:
 	box(Rect2(340,14,600,72),overview)
 	overview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overview.modulate = MINT
-	box(Rect2(1040,156,226,100),menu)
+	box(Rect2(1040,156 if not field.campaign.is_empty() else 18,226,100),menu)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.modulate = GOLD
 	menu.add_child(status)
@@ -71,7 +72,7 @@ func setup(game) -> void:
 		menu.add_child(support)
 		action(menu,"Request support",request_support,"Dispatch an idle formation from Earth")
 	var blood := OptionButton.new()
-	for label in ["Blood · Off","Blood · Reduced","Blood · Full"]:
+	for label in ["Blood / Off","Blood / Reduced","Blood / Full"]:
 		blood.add_item(label)
 	blood.select(field.effects.blood)
 	blood.focus_mode = FOCUS_NONE
@@ -80,8 +81,11 @@ func setup(game) -> void:
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.add_theme_font_size_override("font_size",14)
 	menu.add_child(feedback)
-	box(Rect2(14,604,312,102),detail)
-	detail.add_theme_font_size_override("font_size",15)
+	box(Rect2(14,586,312,120),detail)
+	box(Rect2(338,542,620,54),strip)
+	for entry in [["Squad T",KEY_T],["Detach J",KEY_J],["Pose C",KEY_C],["Gun Y",KEY_Y],["Reload R",KEY_R],["Direct V",KEY_V],["Walk L",KEY_L],["Gap Z",KEY_Z]]:
+		action(strip,entry[0],field.orders.command.bind(entry[1]))
+	detail.add_theme_font_size_override("font_size",14)
 	var column := VBoxContainer.new()
 	box(Rect2(338,604,496,102),column)
 	var help := Label.new()
@@ -172,6 +176,9 @@ func refresh(dt: float) -> void:
 		menu.get_child(2).disabled = support.item_count==0
 		if support.item_count==0 and record.pending=="":
 			status.text += "   /   None available"
+	strip.get_parent().visible = not field.selected.is_empty()
+	commands.get_parent().visible = not field.orders.actor
+	roster.get_parent().get_parent().get_parent().visible = not field.orders.actor
 	var ids := PackedStringArray()
 	for u in field.selected:
 		ids.append(str(u.tactical_id))
@@ -185,7 +192,15 @@ func refresh(dt: float) -> void:
 	detail.text = "FIELD COMMAND\nDrag to select   /   WASD pan\nQ E rotate   /   Scroll zoom"
 	if not field.selected.is_empty():
 		var u = field.selected[0]
-		detail.text = "%s %d   /   %d selected\nHP %d/%d    Stress %d%%\n%s" % [u.kind.capitalize(),u.tactical_id,ids.size(),u.hp,u.max_hp,u.suppression*100,"Garrisoned" if u.seated else ("Entering" if u.shelter>=0 else ["Hold","Return fire","Fire at will"][u.stance])]
+		var infantry: bool = u.kind=="infantry"
+		for i in strip.get_child_count():
+			strip.get_child(i).visible = infantry or i in [4,7]
+		strip.get_child(1).text = "Join J" if u.kit.detached else "Detach J"
+		strip.get_child(5).text = "RTS V" if field.orders.actor else "Direct V"
+		var pose: String = ["Stand","Crouch","Prone"][u.kit.posture] if infantry else "Armor %d" % u.kit.spec.armor
+		var group := "Detached" if u.kit.detached else "Squad %d" % u.kit.squad
+		var order := "Inside" if u.seated else ("Entering" if u.shelter>=0 else ("Attack" if u.target else ("Moving" if u.velocity.length()>0.1 else "Idle")))
+		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [u.kit.spec.name,u.tactical_id,group if infantry else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name,u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance]]
 	if field.boarding:
 		detail.text = "GARRISON\nRight-click a building\nB cancels"
 	elif field.attack_move_enabled:

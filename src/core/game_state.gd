@@ -434,6 +434,10 @@ func from_dictionary(
 	player_controlled_country_ids = parsed_player_country_ids
 	economic_state = parsed_economic_state
 	depots = data.depots.duplicate(true) if format_version>=8 else Mobilization.initial(countries)
+	for depot in depots.values():
+		for item in ["dragoon","btr82at"]:
+			if format_version<8 or not depot.stock.has(item):
+				depot.stock[item] = 0
 	playback = data.playback.duplicate() if format_version>=8 else {"speed":1,"pending":0.0}
 	formations = data.formations.duplicate(true) if format_version >= 4 else Forces.reserves(countries)
 	territorial_control = parsed_territorial_control

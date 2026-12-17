@@ -20,6 +20,8 @@ static func valid(data: Dictionary) -> bool:
 		if not Forces.whole(d.get("spent")) or not Forces.whole(d.get("serial")) or d.serial<1 or d.serial>1e9 or d.queue.size()>12:
 			return false
 		for item in definitions.reserve:
+			if item in ["dragoon","btr82at"] and not d.stock.has(item):
+				continue
 			if not Forces.whole(d.stock.get(item)) or d.stock[item]>1e9:
 				return false
 		for job in d.queue:
@@ -84,7 +86,7 @@ static func create(state, kind: String) -> String:
 			return ""
 	if not pay(state.economic_state[country],d,100,{"refined_fuel":10000}):
 		return ""
-	var g: Dictionary = Forces.reserves({country:true})["formation_%s_%s" % [country,kind]]
+	var g: Dictionary = Forces.reserves({country:true},true)["formation_%s_%s" % [country,kind]]
 	d.stock.personnel -= g.personnel
 	for item in g.equipment:
 		d.stock[item] -= g.equipment[item]

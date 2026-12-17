@@ -59,6 +59,8 @@ func set_paused(value: bool) -> void:
 	field.paused = value
 
 func focus_battle(show_field: bool) -> void:
+	if not show_field:
+		field.orders.leave()
 	field.field_control = show_field
 	field.selecting = false
 	field.middle_drag = false

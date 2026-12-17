@@ -56,6 +56,7 @@ var time_elapsed := 0.0
 var catalog := preload("res://src/tactical/battle_catalog.gd").new()
 var rng := RandomNumberGenerator.new()
 var host
+var orders = preload("res://src/tactical/command_mode.gd").new(self)
 var hud
 var purchases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/purchases.json"))
 var dispatch := {}
@@ -107,7 +108,7 @@ func spawn_campaign_counter(i: int) -> void:
 		slot = i-int(campaign.red_end)+12
 	var base := blue_spawn if team==0 else red_spawn
 	var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
-	_spawn_unit(team,campaign.counters[i].kind,base+offset)
+	_spawn_unit(team,campaign.counters[i].kind,base+offset,campaign.counters[i].item)
 
 func _create_operations_systems() -> void:
 	objectives = ObjectiveScript.new() as TacticalObjectiveManager
@@ -174,19 +175,27 @@ func _spawn_armies() -> void:
 		var x_offset: float = (float(i) - float(vehicle_count - 1) * 0.5) * 18.0
 		_spawn_unit(0, "vehicle", blue_spawn + Vector3(x_offset, 0, 5.0))
 		_spawn_unit(1, "vehicle", red_spawn + Vector3(x_offset, 0, -5.0))
-func _spawn_unit(team: int, kind: String, position: Vector3) -> void:
+func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void:
 	if units.size() >= MAX_UNITS:
 		return
 	var unit := UnitScript.new() as TacticalUnit
 	add_child(unit)
 	position.y = terrain_services.elevation_at(position)
 	unit.global_position = position
-	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.units[kind])
+	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.equipment.get(item,catalog.units[kind]))
+	if kind=="infantry":
+		var count := 0
+		for member in units:
+			if member.kind==kind and member.team==team:
+				count+=1
+		unit.kit.squad = 1+floori(count/6.0)
 	unit.damaged_visual.connect(effects.impact)
 	unit.unit_destroyed.connect(_unit_destroyed)
 	units.append(unit)
 
 func _unit_destroyed(unit: TacticalUnit) -> void:
+	if orders.actor==unit:
+		orders.leave()
 	release_slot(units.find(unit))
 	selected.erase(unit)
 	if statistics != null:
@@ -194,6 +203,11 @@ func _unit_destroyed(unit: TacticalUnit) -> void:
 
 func _process(dt: float) -> void:
 	if not campaign.is_empty() and not field_control:
+		return
+	if orders.actor:
+		orders.camera_step(dt)
+		hud.refresh(dt)
+		_clean_tracers(dt)
 		return
 	var forward := -camera.global_basis.z
 	forward.y = 0.0
@@ -221,16 +235,21 @@ func _process(dt: float) -> void:
 	camera_position.x = clampf(camera_position.x, -battlefield_half-48, battlefield_half+48)
 	camera_position.z = clampf(camera_position.z, -battlefield_half-48, battlefield_half+48)
 	_update_camera()
+	_clean_tracers(dt)
+	hud.refresh(dt)
+
+func _clean_tracers(dt: float) -> void:
 	for item in tracers.duplicate():
 		item["time"] -= dt
 		if item["time"] <= 0.0:
 			item["node"].queue_free()
 			tracers.erase(item)
-	hud.refresh(dt)
 
 func purchase(category: String, title: String) -> bool:
 	var offer: Dictionary = purchases.get(category,{}).get(title,{})
 	if ended or not campaign.is_empty() or not dispatch.is_empty() or offer.is_empty():
+		return false
+	if offer.has("item") and not catalog.equipment.has(offer.item):
 		return false
 	if units.size()+offer.count>MAX_UNITS or not catalog.units.has(offer.kind) or not objectives.spend(0,offer.cost):
 		return false
@@ -245,7 +264,7 @@ func _deliver(dt: float) -> void:
 	if eta>0:
 		return
 	for i in int(dispatch.count):
-		_spawn_unit(0,dispatch.kind,blue_spawn+Vector3((i-(dispatch.count-1)*0.5)*6,0,9))
+		_spawn_unit(0,dispatch.kind,blue_spawn+Vector3((i-(dispatch.count-1)*0.5)*6,0,9),dispatch.get("item",""))
 	statistics.record_reinforcement(0)
 	dispatch = {}
 	feedback = "Arrived at south deployment zone"
@@ -261,6 +280,8 @@ func _physics_process(dt: float) -> void:
 	var raise_dust := dust_timer <= 0
 	if raise_dust:
 		dust_timer = 0.24
+	if orders.actor:
+		orders.poll()
 	time_elapsed += dt
 	_deliver(dt)
 	if not campaign.is_empty():
@@ -298,7 +319,7 @@ func _physics_process(dt: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not campaign.is_empty():
-		if not field_control or (event is InputEventKey and event.keycode in [KEY_SPACE,KEY_F,KEY_R]):
+		if not field_control or (event is InputEventKey and event.keycode in [KEY_SPACE,KEY_F,KEY_F5]):
 			return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -308,7 +329,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_G: attack_move_enabled = not attack_move_enabled
 			KEY_H: _cycle_stance()
 			KEY_F: _reinforce()
-			KEY_R: get_tree().reload_current_scene()
+			KEY_F5: get_tree().reload_current_scene()
+			KEY_ESCAPE: orders.leave()
+			_: orders.command(event.keycode)
+	if orders.actor:
+		return
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if mouse.button_index == MOUSE_BUTTON_MIDDLE:
@@ -433,6 +458,8 @@ func _order_units(mouse: Vector2) -> void:
 		var lane := i % lane_count
 		selected[i].assigned_lane = lane
 		selected[i].formation_compressed = compress
+		if not compress:
+			lane_gap *= orders.spacing
 		var offset := Vector3(float(lane) * lane_gap - float(lane_count - 1) * lane_gap * 0.5, 0, float(int(i / lane_count)) * lane_gap)
 		release_slot(selected[i].tactical_id-1)
 		var destination := point + offset
@@ -684,7 +711,7 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"target":units.find(u.target),"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.legacy_layout = battlefield_generator.legacy_layout
@@ -707,6 +734,10 @@ func restore_field(snap: Dictionary) -> void:
 	for i in units.size():
 		var u: TacticalUnit = units[i]
 		var row: Dictionary = snap.units[i]
+		if row.has("kit"):
+			u.kit.restore(row.kit)
+			u.apply_weapon()
+			u.set_posture(u.kit.posture)
 		u.position = Vector3(row.pos[0],row.pos[1],row.pos[2])
 		if row.hp<=0:
 			u.take_hit(u.hp,Vector3.ZERO,false)

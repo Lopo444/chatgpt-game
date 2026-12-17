@@ -4,6 +4,7 @@ const PATHS := {
 	"infantry": "res://data/units/infantry/rifle_squad.json",
 	"vehicle": "res://data/units/vehicles/main_battle_tank.json"
 }
+var equipment := {}
 var units := {}
 var wave := {}
 var registry := AssetRegistry.new()
@@ -47,12 +48,22 @@ func initialize() -> bool:
 			if variant and variant != unit.visual:
 				unit.variants.append(variant)
 		pending[kind] = unit
+	equipment = {"rifle_squad":pending.infantry,"main_battle_tank":pending.vehicle}
+	var data: Dictionary = preload("res://src/tactical/loadout.gd").data
+	for id in ["dragoon","btr82at"]:
+		var spec: Dictionary = data.profiles[id]
+		var weapon: Dictionary = data.weapons[spec.arms[0]]
+		var scene := registry.resolve_scene(id)
+		if not scene or not registry.valid_sockets(scene,registry.record(id)):
+			return false
+		equipment[id] = {"id":id,"category":"vehicle","visual":scene,"variants":[],"weapon":weapon,
+			"max_health":spec.health,"movement_speed":spec.speed,"navigation_clearance":pending.vehicle.navigation_clearance}
 	# Campaign stock and tactical counters must resolve to the same definition.
 	var supply = preload("res://src/military/mobilization.gd").definitions
 	for spec in GameState.Forces.templates.values():
 		for item in spec.equipment:
 			var category: String = registry.record(item).get("category","")
-			if pending.get(category,{}).get("id")!=item or not supply.reserve.has(item) or not supply.programs.has(item):
+			if equipment.get(item,{}).get("category")!=category or not supply.reserve.has(item) or not supply.programs.has(item):
 				return false
 	var config := loader.load_json("res://data/tactical/reinforcements.json", ["mixed_wave"])
 	if not config.get("mixed_wave") is Dictionary:

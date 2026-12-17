@@ -3,7 +3,7 @@ extends RefCounted
 # Each tactical counter represents a bounded share of the deployed roster.
 static func roster(group: Dictionary) -> Array:
 	var result := []
-	for key in ["rifle_squad","main_battle_tank"]:
+	for key in ["rifle_squad","main_battle_tank","dragoon","btr82at"]:
 		var count := int(group.equipment.get(key,0))
 		while count>0:
 			var amount := mini(count,5 if key=="rifle_squad" else 2)
@@ -167,7 +167,10 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 			if not GameState.Forces.whole(id) or id>=expected.size() or booked.has(int(id)) or expected[int(id)].kind!="infantry":
 				return false
 			booked[int(id)] = true
-	for unit in snap.units:
+	for index in snap.units.size():
+		var unit = snap.units[index]
+		if unit is Dictionary and unit.has("kit") and not preload("res://src/tactical/loadout.gd").valid(unit.kit,expected[index].item):
+			return false
 		if not unit is Dictionary or not vector_ok(unit.get("pos")) or not unit.get("path") is Array:
 			return false
 		if not unit.get("inside",false) is bool or not number(unit.get("door",-1)) or unit.get("door",-1)<-1:

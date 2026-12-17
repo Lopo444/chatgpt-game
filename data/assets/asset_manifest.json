@@ -47,6 +47,22 @@
       ]
     },
     {
+      "id": "dragoon",
+      "category": "vehicle",
+      "scene": "res://assets/units/vehicles/tracked_ifv.tscn",
+      "required_sockets": ["Muzzle","SelectionAnchor","CameraFocus"],
+      "local_variants": ["dragoon"],
+      "status": "active"
+    },
+    {
+      "id": "btr82at",
+      "category": "vehicle",
+      "scene": "res://assets/units/vehicles/tracked_ifv.tscn",
+      "required_sockets": ["Muzzle","SelectionAnchor","CameraFocus"],
+      "local_variants": ["btr82at"],
+      "status": "active"
+    },
+    {
       "id": "tracked_ifv",
       "category": "vehicle",
       "scene": "res://assets/units/vehicles/tracked_ifv.tscn",

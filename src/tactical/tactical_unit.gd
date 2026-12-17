@@ -7,6 +7,14 @@ signal unit_destroyed(unit: TacticalUnit)
 var shelter := -1
 var doorway := 0
 var seated := false
+const Kit = preload("res://src/tactical/loadout.gd")
+var kit
+var primary: Dictionary
+var penetration := 0.0
+var possessed := false
+var trigger := false
+var scan_wait := 0.0
+var tracked: TacticalUnit
 var team: int = 0
 var kind: String = "infantry"
 var hp: float
@@ -47,6 +55,10 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     kind = unit_kind
     tactical_id = identifier
     rng.seed = seed_value
+    kit = Kit.new(definition.id)
+    kit.facing = PI if side==1 else 0.0
+    primary = definition.weapon
+    penetration = primary.penetration
     max_hp = definition.max_health
     speed = definition.movement_speed
     weapon_range = definition.weapon.range
@@ -105,6 +117,24 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     indicator.visible = false
     add_child(indicator)
 
+func apply_weapon() -> void:
+    var w: Dictionary = kit.rule() if kit.rule().has("damage") else primary
+    weapon_range = w.range
+    cooldown = w.cooldown
+    base_accuracy = w.base_accuracy
+    penetration = w.penetration
+    weapon_damage = w.damage
+
+func set_posture(value: int) -> void:
+    if kind!="infantry":
+        return
+    kit.posture = clampi(value,0,2)
+    var model: Node3D = presentation if presentation else body_mesh
+    if model:
+        model.scale.y = [1.0,0.72,0.38][kit.posture]
+        if not presentation:
+            model.position.y = 1.2*model.scale.y
+
 func select(value: bool) -> void:
     selected = value
     indicator.visible = value
@@ -153,6 +183,7 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
 func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, bounds: float, battle: Node3D) -> void:
     if not alive:
         return
+    kit.advance(dt)
     cooldown_left = maxf(0.0, cooldown_left - dt)
     replan_cooldown = maxf(0.0, replan_cooldown - dt)
     yield_seconds = maxf(0.0, yield_seconds - dt)
@@ -170,7 +201,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             if dist < best:
                 best = dist
                 nearest = enemy
-    if target == null and nearest != null:
+    if possessed and not trigger:
+        target = null
+        nearest = null
+    if target == null and nearest != null and not possessed:
         if _clear_line(nearest, obstacles):
             _fire(nearest, battle)
             if attack_move:
@@ -235,7 +269,15 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     if neighbor_pressure >= 3:
         slowdown = minf(slowdown, 0.55)
     var terrain_speed: float = float(battle.call("terrain_movement_multiplier", global_position, kind))
-    velocity = direction.normalized() * speed * slowdown * terrain_speed * (1.0 - suppression * 0.35)
+    var pace: float = [1.0,0.64,0.31][kit.posture]
+    if kind=="vehicle":
+        var desired := atan2(-direction.x,-direction.z)
+        kit.facing = rotate_toward(kit.facing,desired,kit.spec.turn*dt)
+        direction = Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
+        pace *= maxf(0.0,cos(kit.facing-desired))*(0.54 if hp<max_hp*0.5 else 1.0)
+    elif kit.walking:
+        pace *= 0.6
+    velocity = direction.normalized() * speed * pace * slowdown * terrain_speed * (1.0 - suppression * 0.35)
     move_and_slide()
 
     var terrain_y: float = float(
@@ -347,12 +389,15 @@ func _fire(
     if enemy == null or not enemy.alive:
         return
 
-    cooldown_left = cooldown
+    if not kit.spend():
+        return
+    cooldown_left = cooldown*(1.35 if kind=="vehicle" and hp<max_hp*0.45 else 1.0)
 
     #
     # Base weapon accuracy.
     #
-    var accuracy: float = base_accuracy
+    var accuracy: float = base_accuracy * [1.0,0.85,0.68][enemy.kit.posture]
+    accuracy *= [1.0,1.05,1.1][kit.posture]
 
     #
     # Suppressed shooters are less accurate.
@@ -445,7 +490,15 @@ func _fire(
         # Armor and penetration should modify this later,
         # independently from cover.
         #
-        enemy.take_hit(weapon_damage, global_position-enemy.global_position)
+        var impact := weapon_damage
+        if enemy.kind=="vehicle":
+            var incoming := (global_position-enemy.global_position).normalized()
+            var front := Vector3.FORWARD.rotated(Vector3.UP,enemy.kit.facing)
+            var protection: float = enemy.kit.spec.armor*(1.0 if front.dot(incoming)>0.45 else 0.55)
+            impact *= clampf(penetration/protection,0.04,1.0)
+        enemy.take_hit(impact, global_position-enemy.global_position)
+    else:
+        enemy.suppression = minf(1,enemy.suppression+0.12)
 
     var origin := global_position + Vector3.UP * 1.5
     if presentation:

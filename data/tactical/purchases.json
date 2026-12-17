@@ -4,6 +4,8 @@
     "Squad":{"kind":"infantry","count":6,"cost":75,"delay":12}
   },
   "Armor": {
+    "Dragoon":{"kind":"vehicle","item":"dragoon","count":1,"cost":45,"delay":8},
+    "BTR carrier":{"kind":"vehicle","item":"btr82at","count":1,"cost":35,"delay":7},
     "Single vehicle":{"kind":"vehicle","count":1,"cost":60,"delay":10},
     "Vehicle section":{"kind":"vehicle","count":2,"cost":110,"delay":20}
   }

@@ -1,0 +1,15 @@
+{
+  "weapons": {
+    "service_rifle":{"name":"Rifle","mag":20,"reserve":80,"reload":2.6},
+    "sidearm":{"name":"Pistol","mag":8,"reserve":16,"reload":1.7,"range":13,"damage":7,"cooldown":0.85,"base_accuracy":0.66,"penetration":3},
+    "tank_gun_120mm":{"name":"Cannon","mag":1,"reserve":24,"reload":3.8},
+    "support":{"name":"Support gun","mag":12,"reserve":60,"reload":3,"range":30,"damage":14,"cooldown":0.78,"base_accuracy":0.75,"penetration":36},
+    "scout":{"name":"Light gun","mag":16,"reserve":48,"reload":2.8,"range":26,"damage":10,"cooldown":0.64,"base_accuracy":0.71,"penetration":15}
+  },
+  "profiles": {
+    "rifle_squad":{"name":"Rifleman","arms":["service_rifle","sidearm"],"armor":0,"turn":8},
+    "main_battle_tank":{"name":"Battle tank","arms":["tank_gun_120mm"],"armor":95,"turn":1.35},
+    "dragoon":{"name":"Dragoon","arms":["support"],"armor":38,"turn":1.95,"health":165,"speed":14},
+    "btr82at":{"name":"BTR carrier","arms":["scout"],"armor":24,"turn":2.4,"health":125,"speed":16}
+  }
+}

@@ -3,10 +3,12 @@ extends RefCounted
 const Router = preload("res://src/world/land_routes.gd")
 static var templates: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/formation_templates.json"))
 
-static func reserves(countries: Dictionary) -> Dictionary:
+static func reserves(countries: Dictionary, include_optional := false) -> Dictionary:
 	var result := {}
 	for owner in countries:
 		for kind in templates:
+			if not include_optional and not templates[kind].get("initial",true):
+				continue
 			var spec: Dictionary = templates[kind]
 			result["formation_%s_%s" % [owner,kind]] = {
 				"owner":owner, "kind":kind, "personnel":int(spec.personnel),
@@ -172,7 +174,7 @@ static func whole(n: Variant) -> bool:
 
 static func valid(data: Dictionary, version: int) -> bool:
 	var groups: Variant = data.get("formations")
-	if not groups is Dictionary or groups.size()!=data.military_formation_refs.size() or (version<8 and groups.size()!=data.countries.size()*templates.size()):
+	if not groups is Dictionary or groups.size()!=data.military_formation_refs.size() or (version<8 and groups.size()!=data.countries.size()*2):
 		return false
 	var index = null
 	for id in data.military_formation_refs:

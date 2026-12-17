@@ -48,7 +48,7 @@ func setup(manager: GameManager, operations: Control) -> void:
 	button(head,"Return to Earth",func(): closed.emit())
 	layout.add_child(totals)
 	var programs := GridContainer.new()
-	programs.columns = 2
+	programs.columns = 3
 	layout.add_child(programs)
 	for item in M.definitions.programs:
 		var spec: Dictionary = M.definitions.programs[item]
@@ -120,8 +120,8 @@ func refresh() -> void:
 	var d: Dictionary = s.depots[s.selected_country_id]
 	var e: Dictionary = s.economic_state[s.selected_country_id]
 	var b: Dictionary = d.stock
-	totals.text = "Treasury   $%d   /   Military spent   $%d   /   Fuel   %.1f   /   Components   %.1f\nEligible   %d   /   Recruits   %d   /   Trained   %d   /   Squad kits   %d   /   Armor   %d" % [
-		e.treasury,d.spent,e.inventories.refined_fuel/1000.0,e.inventories.military_components/1000.0,b.eligible,b.recruits,b.personnel,b.rifle_squad,b.main_battle_tank]
+	totals.text = "Treasury   $%d   /   Military spent   $%d   /   Fuel   %.1f   /   Components   %.1f\nEligible   %d   /   Recruits   %d   /   Trained   %d   /   Squad kits   %d   /   Armor   %d   /   Dragoon %d   BTR %d" % [
+		e.treasury,d.spent,e.inventories.refined_fuel/1000.0,e.inventories.military_components/1000.0,b.eligible,b.recruits,b.personnel,b.rifle_squad,b.main_battle_tank,b.dragoon,b.btr82at]
 	orders.text = "Production idle   /   Recruit first, then train. Manufacturing speed depends on staffed industry."
 	if not d.queue.is_empty():
 		var job: Dictionary = d.queue[0]
@@ -139,7 +139,10 @@ func refresh() -> void:
 	elif not g.target.is_empty():
 		location = "Moving to "+g.target.name
 	details.text = "%s    /    %s\n%d personnel    /    %d kits    /    %d armor\nReadiness %d%%    /    Supply %d%%    /    Replacements %s" % [
-		display(selected),location,g.personnel,g.equipment.rifle_squad,g.equipment.get("main_battle_tank",0),stock.y/100,stock.x/100,"ON" if g.get("priority",false) else "OFF"]
+		display(selected),location,g.personnel,g.equipment.rifle_squad,g.equipment.get("main_battle_tank",0)+g.equipment.get("dragoon",0)+g.equipment.get("btr82at",0),stock.y/100,stock.x/100,"ON" if g.get("priority",false) else "OFF"]
+
+	if g.kind=="mechanized":
+		details.text += "\nDragoon %d   /   BTR %d" % [g.equipment.dragoon,g.equipment.btr82at]
 
 func fund(item: String) -> void:
 	notice.text = M.commission(game.game_state,item)
