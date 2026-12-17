@@ -103,6 +103,21 @@ func run() -> void:
                     await capture(key+"_"+shot)
                     field._clean_tracers(1)
                     field.effects.advance(30)
+        if key in ["bavaria","ukraine","sector"]:
+            var u = field.units.filter(func(x):return x.team==0 and x.kind=="infantry")[0]
+            field.selected.clear()
+            field.selected.append(u)
+            field.orders.toggle()
+            field.orders.yaw = atan2(u.position.x-center.x,u.position.z-center.z)
+            field.orders.command(KEY_I)
+            field.paused = false
+            field.orders.camera_step(.4)
+            for width in [1920,2560]:
+                root.size = Vector2i(width,width*9/16)
+                for frame in 5:
+                    await process_frame
+                await capture(key+"_first")
+            field.orders.leave()
         field.free()
         await process_frame
     quit()

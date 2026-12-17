@@ -23,6 +23,8 @@ func run() -> void:
 	var f = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	f.map_size = "huge"
 	var args := OS.get_cmdline_user_args()
+	if "sector" in args:
+		f.map_size = "sector"
 	quick = "fast" in args
 	var actors := 300 if "infantry" in args else (150 if "armor" in args or "mixed" in args else 72)
 	if "stress" in args:
