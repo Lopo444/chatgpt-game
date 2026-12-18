@@ -73,7 +73,7 @@ func block_shell(kind: String, style: int) -> MeshInstance3D:
         buffers = block.get_mesh_arrays()
         st.begin(Mesh.PRIMITIVE_TRIANGLES)
         var wall: Color = [Color(.77,.68,.54),Color(.58,.56,.49),Color(.74,.63,.53),Color(.62,.66,.6)][style]
-        var trim := Color(.23,.26,.25,.13)
+        var trim: Color = [Color(.23,.26,.25,.13),Color(.34,.23,.15,.13),Color(.15,.24,.31,.13),Color(.18,.29,.24,.13)][style]
         var sill := Color(.66,.64,.57,.13)
         var glass := Color(.19,.29,.33,.21)
         var roof := Color(.35,.38,.4,.5)
@@ -83,7 +83,7 @@ func block_shell(kind: String, style: int) -> MeshInstance3D:
         box(Vector3(0,eaves*.5,0),Vector3(8,eaves,8),wall)
         box(Vector3(0,-.06,0),Vector3(8.08,.91,8.08),sill)
         if barn:
-            gable(eaves,1.8,wall,Color(.6,.39,.26,.5))
+            gable(eaves,1.55+.16*style,wall,Color(.6,.39,.26,.5) if style<2 else Color(.26,.29,.31,.5))
         else:
             box(Vector3(0,6.03,0),Vector3(8.36,.23,8.32),roof)
             for face in 4:

@@ -2,6 +2,25 @@ extends Node
 class_name TacticalTerrainServices
 
 var plan
+var surface_vertices: PackedVector3Array
+var surface_resolution := 0
+
+# Match the mesh diagonal for visual placement without changing simulation heights.
+func surface_height(p: Vector3) -> float:
+    var n := surface_resolution
+    if n==0:
+        return elevation_at(p)
+    var grid := ((Vector2(p.x,p.z)/half_extent+Vector2.ONE)*(.5*n)).clampf(0.,float(n))
+    var cell := Vector2i(grid).mini(n-1)
+    var f := grid-Vector2(cell)
+    var stride := n+1
+    var i := cell.y*stride+cell.x
+    var right := surface_vertices[i+1].y
+    var down := surface_vertices[i+stride].y
+    if f.x+f.y<=1.:
+        return surface_vertices[i].y*(1.-f.x-f.y)+right*f.x+down*f.y
+    return surface_vertices[i+stride+1].y*(f.x+f.y-1.)+right*(1.-f.y)+down*(1.-f.x)
+
 var half_extent := 100.0
 var elevation_scale := 8.0
 var noise := FastNoiseLite.new()

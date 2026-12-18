@@ -242,6 +242,14 @@ func _create_heightfield() -> void:
     var arrays: Array = []
     arrays.resize(Mesh.ARRAY_MAX)
 
+    terrain_services.surface_resolution = resolution
+    terrain_services.surface_vertices = vertices
+    if district and landscape.detailed:
+        for lot in obstacles:
+            if lot.has("garrison"):
+                var shell = lot.node.get_node_or_null("RegionalShell")
+                if shell:
+                    shell.position.y = terrain_services.surface_height(lot.position)-lot.position.y
     arrays[Mesh.ARRAY_VERTEX] = vertices
     arrays[Mesh.ARRAY_NORMAL] = normals
     arrays[Mesh.ARRAY_TEX_UV] = uvs
@@ -918,7 +926,7 @@ func _structure(
         var variant := absi(hash([seed_value,position]))
         var style := (variant>>5)%4
         var zone := terrain_services.noise.get_noise_2d(position.x*2.7+89,position.z*2.7-51)
-        var kind := "brick" if style%2 else "farm"
+        var kind := "brick" if variant%2 else "farm"
         if biome=="urban" or (not cottage and half_extent>=500.):
             kind = "works" if zone>.05 or variant%9==2 else "apartments"
         elif variant%7==3 and biome not in ["desert","coastal"]:
@@ -1051,7 +1059,9 @@ func _create_forest_multimesh() -> void:
             if not trunks.has(cell):
                 trunks[cell] = []
             trunks[cell].append(position)
-            tree_transforms.append(Transform3D(basis,position))
+            var foot := position
+            foot.y = terrain_services.surface_height(position)-.045
+            tree_transforms.append(Transform3D(basis,foot))
 
         #
         # A subset acts as navigation blockers. The visible forest
@@ -1287,6 +1297,7 @@ func _create_rocks()->void:
         if landscape.detailed and visual.material_override is ShaderMaterial:
             var key := "mossy_rock" if biome=="forest" else "rock_08"
             landscape.bind(visual.material_override,[key,key])
+        visual.position.y = terrain_services.surface_height(pos)-pos.y
         visual.scale=size*Vector3(1.18,1.05,1.03)
         visual.rotation.y=pos.x+pos.z
         body.add_child(visual)

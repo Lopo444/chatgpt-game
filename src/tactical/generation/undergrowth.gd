@@ -79,7 +79,7 @@ func free_ground(p: Vector2, pad: float) -> bool:
 
 func instance_at(p: Vector2, scale_value: float, yaw: float) -> Transform3D:
     var point := Vector3(p.x,0,p.y)
-    point.y = terrain.elevation_at(point)-.019
+    point.y = terrain.surface_height(point)-.012
     return Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_value),point)
 
 func batch(parent: Node3D, group: Array, id: int, distance: float) -> void:
