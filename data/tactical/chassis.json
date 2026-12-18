@@ -1,0 +1,5 @@
+{
+  "main_battle_tank":{"drive":"tracks","half_gauge":1.4,"half_length":2.42,"accel":3.5,"brake":6.8,"grade":0.52,"radius":9.0,"shock":42,"ride":0.07,"turret_y":1.9,"aim_error":0.045,"casualty":0.22,"spring_hit":0.17,"stations":["Driver","Gunner","Commander","Loader"],"systems":["drive","gun","optics","reload"],"keys":["1","2","3","4"]},
+  "dragoon":{"drive":"wheels","half_gauge":1.24,"half_length":2.04,"accel":4.5,"brake":7.0,"grade":0.44,"ride":0.12,"turret_y":3.03},
+  "btr82at":{"drive":"wheels","half_gauge":1.17,"half_length":2.14,"accel":4.6,"brake":7.0,"grade":0.44,"ride":0.12,"turret_y":2.55}
+}

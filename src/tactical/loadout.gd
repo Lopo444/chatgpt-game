@@ -10,6 +10,8 @@ var failures := 0
 var family: Dictionary = {}
 var variant := "line"
 var package: Dictionary = {}
+const Vehicle = preload("res://src/tactical/vehicle_state.gd")
+var vehicle: Vehicle
 var item: String
 var spec: Dictionary
 var pools := {}
@@ -54,11 +56,15 @@ func damage_component(aspect: float) -> void:
 		drive_fault = true
 
 func repair() -> bool:
-	if spares<=0 or not (drive_fault or sight_fault):
+	if spares<=0 or not (drive_fault or sight_fault or (vehicle and (vehicle.spring or vehicle.wheel>=0))):
 		return false
 	spares -= 1
 	if failures:
 		failures &= failures-1
+	elif vehicle and vehicle.wheel>=0:
+		vehicle.wheel = -1
+	elif vehicle and vehicle.spring:
+		vehicle.spring = false
 	elif drive_fault:
 		drive_fault = false
 	else:
@@ -72,6 +78,10 @@ func condition() -> String:
 			if failures & pair[0]:
 				labels.append(pair[1])
 		return "+".join(labels)+" out"
+	if vehicle and vehicle.wheel>=0:
+		return "Wheel "+str(vehicle.wheel+1)
+	if vehicle and vehicle.spring:
+		return "Suspension"
 	if drive_fault and sight_fault:
 		return "Drive + sight"
 	if drive_fault:
@@ -82,6 +92,8 @@ func condition() -> String:
 
 func _init(key: String) -> void:
 	item = key
+	if Vehicle.profiles.has(key):
+		vehicle = Vehicle.new(key)
 	family = packages.families.get(key,{})
 	configure_package("line")
 	if spec.armor>0:
@@ -118,7 +130,7 @@ func reload_weapon() -> bool:
 	return true
 
 func advance(dt: float) -> void:
-	if remaining<=0:
+	if remaining<=0 or (vehicle and not vehicle.available(3)):
 		return
 	remaining = maxf(0,remaining-dt)
 	if remaining==0:
@@ -128,7 +140,7 @@ func advance(dt: float) -> void:
 		a[1] -= n
 
 func spend() -> bool:
-	if jammed() or remaining>0 or rounds()[0]<=0:
+	if jammed() or (vehicle and not vehicle.available(1)) or remaining>0 or rounds()[0]<=0:
 		return false
 	rounds()[0] -= 1
 	if rounds()[0]==0:
@@ -136,7 +148,10 @@ func spend() -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"package":variant,"failures":failures,"drive":drive_fault,"sight":sight_fault,"spares":spares,"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
+	var result := {"package":variant,"failures":failures,"drive":drive_fault,"sight":sight_fault,"spares":spares,"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
+	if vehicle:
+		result.vehicle = vehicle.snapshot()
+	return result
 
 func restore(row: Dictionary) -> void:
 	configure_package(row.get("package","line"))
@@ -150,12 +165,18 @@ func restore(row: Dictionary) -> void:
 	detached = row.detached
 	walking = row.walking
 	facing = row.facing
+	if vehicle:
+		vehicle.yaw = facing
+		if row.has("vehicle"):
+			vehicle.restore(row.vehicle)
 	drive_fault = row.get("drive",false)
 	sight_fault = row.get("sight",false)
 	spares = int(row.get("spares",spares))
 
 static func valid(row: Variant, key: String) -> bool:
 	if not row is Dictionary or row.get("item")!=key or not row.get("pools") is Dictionary:
+		return false
+	if row.has("vehicle") and not Vehicle.valid(row.vehicle,key):
 		return false
 	var choice = row.get("package","line")
 	if not choice is String or (choice!="line" and not packages.families.get(key,{}).get("variants",{}).has(choice)):

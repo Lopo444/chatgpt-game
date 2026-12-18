@@ -18,7 +18,7 @@ var treads: Array[StandardMaterial3D] = []
 var tread_rate := 0.0
 var hull: MeshInstance3D
 var finish
-var previous_speed := 0.0
+var gear
 var sample_time := 0.0
 var phase := 0.0
 
@@ -50,6 +50,14 @@ func configure(scene: PackedScene, team: int) -> void:
     if hull and get_parent() and get_parent().get("kit"):
         finish = preload("res://src/tactical/armor_finish.gd").new()
         finish.bind(self,scene.resource_path.get_file().get_basename())
+    var unit = get_parent()
+    if unit and unit.get("kit") and unit.kit.vehicle:
+        var key := scene.resource_path.get_file().get_basename()
+        if key=="dragoon":
+            hull = model.find_child("Hull",true,false) as MeshInstance3D
+        gear = preload("res://src/tactical/running_gear.gd").new()
+        if hull:
+            gear.bind(self,key)
     if team == 1:
         rotation.y = PI
     player = model.find_child("AnimationPlayer",true,false)
@@ -131,29 +139,17 @@ func advance(velocity: Vector3, dt: float) -> void:
         elif not player.active:
             sample_time = 0.0
     var moving := velocity.length_squared() > 0.01
-    if finish:
-        finish.refresh(self)
-        track_target(dt)
-        if get_parent().kit.immobilized():
-            moving = false
-            velocity = Vector3.ZERO
-    if hull and (moving or previous_speed>0 or absf(get_child(0).rotation.x)>0.0001):
-        var speed := velocity.length()
-        var travel := velocity.dot(-global_basis.z)*dt*tread_rate
-        for belt in treads:
-            belt.uv1_offset.y = fposmod(belt.uv1_offset.y+travel,1.0)
-        var pitch := clampf((previous_speed-speed)*0.006,-0.024,0.024)
-        var chassis := get_child(0) as Node3D
-        chassis.rotation.x = lerpf(chassis.rotation.x,pitch,1.0-exp(-dt*10))
-        previous_speed = speed
+    if gear:
+        if finish:
+            finish.refresh(self)
+        gear.advance(self,velocity,dt)
+        return
     if not moving and was_idle:
         return
     was_idle = not moving
     if moving:
         var heading := atan2(-velocity.x,-velocity.z)
-        if finish and not get_parent().kit.jammed():
-            turret.rotation.y = wrapf(turret.rotation.y+rotation.y-heading,-PI,PI)
-        elif turret and not finish:
+        if turret:
             turret.rotation.y = move_toward(wrapf(turret.rotation.y + rotation.y - heading,-PI,PI),0,dt)
         rotation.y = heading
     if player and not motion:
@@ -174,8 +170,13 @@ func shot_origin(destination: Vector3) -> Vector3:
     var handling: Dictionary = get_parent().kit.handling() if get_parent() and get_parent().get("kit") else {}
     var pivot := turret if turret else self
     var delta := destination - pivot.global_position
-    if delta.x * delta.x + delta.z * delta.z > 0.0001:
-        pivot.global_rotation.y = atan2(-delta.x,-delta.z)
+    var stabilized: bool = gear and get_parent().kit.vehicle.tracked and get_parent().kit.vehicle.active
+    if stabilized:
+        var state = get_parent().kit.vehicle
+        turret.rotation.y = angle_difference(rotation.y,state.yaw)
+        gun.global_basis = Basis(Vector3.UP,state.yaw)*Basis(Vector3.RIGHT,state.pitch)
+    elif delta.x * delta.x + delta.z * delta.z > 0.0001:
+        pivot.global_rotation = Vector3(0,atan2(-delta.x,-delta.z),0)
         if gun:
             var offset := destination - gun.global_position
             var horizontal := Vector2(offset.x,offset.z).length()

@@ -79,6 +79,8 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
         kit.configure_package("observer")
     cargo = int(kit.spec.get("cargo",0))
     kit.facing = PI if side==1 else 0.0
+    if kit.vehicle:
+        kit.vehicle.yaw = kit.facing
     primary = definition.weapon
     penetration = primary.penetration
     max_hp = definition.max_health
@@ -193,7 +195,25 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
         return
     if kind=="vehicle" and amount>=max_hp*Kit.data.components.threshold and incoming.length_squared()>0:
         var front := Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
-        kit.damage_component(front.dot(incoming.normalized()))
+        var aspect := front.dot(incoming.normalized())
+        var side := front.cross(incoming).y
+        var repeat: bool = kit.drive_fault
+        kit.damage_component(aspect)
+        if kit.vehicle.tracked:
+            if amount>=max_hp*kit.vehicle.spec.spring_hit and absf(aspect)<.55:
+                kit.vehicle.spring = true
+            if amount>=max_hp*kit.vehicle.spec.casualty and hp>amount:
+                var seat := 2 if kit.vehicle.cover_open else (0 if aspect< -.45 else (1 if side>0. else 3))
+                var person: int = kit.vehicle.casualty(seat)
+                if person>0:
+                    var passenger = get_parent().units[person-1]
+                    passenger.carrier = 0
+                    passenger.take_hit(passenger.hp,Vector3.ZERO,false)
+        elif repeat and aspect<=.45:
+            if kit.vehicle.wheel>=0:
+                kit.vehicle.spring = true
+            else:
+                kit.vehicle.wheel = (0 if side>0 else 4)+(0 if aspect>=0 else 3)
         if kit.immobilized():
             velocity = Vector3.ZERO
     var previous := hp
@@ -263,6 +283,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     if possessed and not trigger:
         target = null
         nearest = null
+    if kind=="vehicle" and kit.vehicle.tracked:
+        var contact := target if target else nearest
+        var point: Vector3 = contact.position+Vector3.UP*1.5 if contact else (aim_point if possessed else Vector3.INF)
+        kit.vehicle.aim(kit,position,point,dt)
     if target == null and nearest != null and not possessed and not kit.jammed():
         if kit.rounds()[0]>0 or kit.remaining>0:
             if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles):
@@ -285,7 +309,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         stuck_seconds += dt
         velocity = Vector3.ZERO
         return
-    if seated or (kind=="vehicle" and kit.immobilized()):
+    if seated or (kind=="vehicle" and (kit.immobilized() or not kit.vehicle.available(0))):
         velocity = Vector3.ZERO
         return
     # In large fields integrate ongoing infantry locomotion on alternating
@@ -310,6 +334,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         velocity = Vector3.ZERO
         return
     var move_start := Time.get_ticks_usec() if profile else 0
+    var remaining_distance := direction.length()
     direction = direction.normalized()
     var close: bool = vicinity==null or frame_dt>0.02 or vicinity.bridges.has(vicinity.key(position))
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
@@ -343,15 +368,30 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         slowdown = minf(slowdown, 0.55)
     var terrain_speed: float = float(battle.call("terrain_movement_multiplier", global_position, kind))
     var pace: float = [1.0,0.64,0.31][kit.posture]
+    var turning := 0.
     if kind=="vehicle":
         var desired := atan2(-direction.x,-direction.z)
-        kit.facing = rotate_toward(kit.facing,desired,kit.spec.turn*dt)
+        var ahead := position+direction.normalized()*2.
+        var grade: float = (battle.terrain_height_at(ahead)-battle.terrain_height_at(position))*.5
+        var old: float = kit.facing
+        var limit: float = speed*slowdown*terrain_speed*(1.-suppression*.35)*kit.package.get("pace",1.)
+        if kit.drive_fault:
+            limit *= Kit.data.components.mobility
+        if velocity.is_zero_approx() and not kit.vehicle.active:
+            kit.vehicle.speed = 0.
+        var actual: float = kit.vehicle.drive(kit,desired,limit,remaining_distance,grade,dt)
+        turning = angle_difference(old,kit.facing)
         direction = Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
-        pace *= kit.package.get("pace",1.0)
-        pace *= maxf(0.0,cos(kit.facing-desired))*(Kit.data.components.mobility if kit.drive_fault else 1.0)
-    elif kit.walking:
-        pace *= 0.6
-    velocity = direction.normalized() * speed * pace * slowdown * terrain_speed * (1.0 - suppression * 0.35)
+        velocity = direction*actual
+        var probe := position+velocity*dt
+        if absf(grade)>kit.vehicle.spec.grade or battle.terrain_movement_multiplier(probe,kind)<=0.:
+            velocity = Vector3.ZERO
+            kit.vehicle.speed = 0.
+            stuck_seconds += dt
+    else:
+        if kit.walking:
+            pace *= 0.6
+        velocity = direction.normalized()*speed*pace*slowdown*terrain_speed*(1.-suppression*.35)
     var collision_start := Time.get_ticks_usec() if profile else 0
     # Swept bounds are clear only on the canonical indexed field. Resolve all
     # potential contacts (including opponents and buildings) with Godot.
@@ -388,6 +428,11 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     next.x = clampf(next.x,2.0-bounds,bounds-2.0)
     next.z = clampf(next.z,2.0-bounds,bounds-2.0)
     position = next
+    if kind=="vehicle":
+        var travel := (next-here).dot(direction)
+        kit.vehicle.roll(travel,turning)
+        kit.vehicle.speed = travel/maxf(.0001,dt)
+        kit.vehicle.active = true
 
     if profile:
         movement_us += Time.get_ticks_usec()-move_start
@@ -466,6 +511,8 @@ func _fire(
     enemy: TacticalUnit,
     battle: Node3D
 ) -> void:
+    if kind=="vehicle" and kit.vehicle.tracked and not kit.vehicle.ready:
+        return
     if enemy==null or not enemy.deployed() or not begin_shot():
         return
 
@@ -598,6 +645,8 @@ func begin_shot() -> bool:
     return true
 
 func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
+    if kind=="vehicle" and kit.vehicle.tracked and not kit.vehicle.ready:
+        return
     if not begin_shot():
         return
     var start := position+Vector3.UP*1.3
