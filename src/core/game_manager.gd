@@ -8,6 +8,7 @@ var battle_hosts := {}
 var battle_host
 signal contact_started(candidate: Dictionary)
 var _contact_keys := {}
+var policy = preload("res://src/military/national_policy.gd").new()
 
 signal production_delivered(country: String, item: String, amount: int)
 signal game_started
@@ -317,6 +318,8 @@ func _process(delta: float) -> void:
 		if not economy_simulation.advance_clock(game_state, seconds_per_step):
 			game_error.emit("Economic simulation update failed.")
 		GameState.Mobilization.minute(game_state,production_delivered.emit)
+		if game_state.simulation_unix_time%3600==0:
+			policy.review(self)
 		_update_contacts()
 	simulation_advanced.emit()
 
@@ -327,6 +330,11 @@ func _update_contacts() -> void:
 		active[key] = true
 		if not _contact_keys.has(key):
 			contact_started.emit(candidate)
+			var pair: Array = candidate.participants
+			var a: Dictionary = game_state.formations[pair[0]]
+			var b: Dictionary = game_state.formations[pair[1]]
+			if game_state.treaties.get(routes.pair_key(a.owner,b.owner))=="war" and game_state.selected_country_id in [a.owner,b.owner]:
+				intercept(pair[0] if a.owner==game_state.selected_country_id else pair[1],false,pair[1] if a.owner==game_state.selected_country_id else pair[0])
 	_contact_keys = active
 
 
@@ -373,7 +381,7 @@ func _halt(id: String, player: bool) -> bool:
 	if not game_active or g.is_empty() or (player and g.owner!=game_state.selected_country_id) or g.target.is_empty():
 		return false
 	var point := formation_location(id)
-	if not routes.access(g.owner,point.get("adm0","")):
+	if g.get("lift",false) or not routes.access(g.owner,point.get("adm0","")):
 		return false
 	point.road = bool(routes.sample(routes.cell(GameState.Forces.xy(point))) & routes.ROAD)
 	GameState.Forces.settle(g,point,game_state.simulation_unix_time)
@@ -417,7 +425,7 @@ func contacts() -> Array:
 	var active := []
 	for id in game_state.formations:
 		var g: Dictionary = game_state.formations[id]
-		if g.origin.is_empty():
+		if g.origin.is_empty() or g.get("lift",false):
 			continue
 		var p := GameState.Forces.position(g,game_state.simulation_unix_time)
 		for other in active:
@@ -437,6 +445,9 @@ func _open_field(key: String) -> void:
 
 func enter_battle(key: String) -> void:
 	if not battle_hosts.has(key):
+		return
+	if game_state.formations[game_state.battles[key].participants[0]].owner!=game_state.selected_country_id:
+		battle_report.emit("Only the initiating command can control this battle.")
 		return
 	for host in battle_hosts.values():
 		if host.visible:
@@ -505,7 +516,48 @@ func withdraw(key: String) -> bool:
 	finish_engagement(key,true)
 	return true
 
-func intercept(id: String) -> bool:
+func intercept_order(id: String) -> String:
+	if intercept(id):
+		return "Engagement confirmed"
+	var group: Dictionary = game_state.formations.get(id,{})
+	if group.is_empty() or group.origin.is_empty() or game_state.engaged(id) or group.owner!=game_state.selected_country_id:
+		return "Select an available deployed formation."
+	var best := 150.0
+	var target := ""
+	var p := GameState.Forces.position(group,game_state.simulation_unix_time)
+	for key in game_state.formations:
+		var enemy: Dictionary = game_state.formations[key]
+		if enemy.origin.is_empty() or enemy.personnel<=0 or enemy.get("lift",false) or game_state.engaged(key):
+			continue
+		if game_state.treaties.get(routes.pair_key(group.owner,enemy.owner))!="war":
+			continue
+		var km := GeographicProjection.distance_km(p,GameState.Forces.position(enemy,game_state.simulation_unix_time))
+		if km<=best:
+			best = km
+			target = key
+	if target=="":
+		return "No declared enemy detected within 150 km. Check Diplomacy."
+	if pursue(id,target):
+		return "Closing on "+GameState.Command.title(game_state,target)+" at its last known position."
+	return "No valid route. Check access, current orders and supply."
+
+func pursue(id: String, enemy_id: String) -> bool:
+	var g: Dictionary = game_state.formations.get(id,{})
+	var enemy: Dictionary = game_state.formations.get(enemy_id,{})
+	if g.is_empty() or enemy.is_empty() or g.origin.is_empty() or enemy.origin.is_empty() or enemy.get("lift",false):
+		return false
+	if game_state.engaged(enemy_id) or enemy.personnel<=0 or routes.relation(g.owner,enemy.owner)!="hostile":
+		return false
+	var point := GameState.Forces.position(enemy,game_state.simulation_unix_time)
+	var here := GameState.Forces.position(g,game_state.simulation_unix_time)
+	var distance := GeographicProjection.distance_km(here,point)
+	if distance<=12:
+		return intercept(id,true,enemy_id)
+	if distance>150 or game_state.treaties.get(routes.pair_key(g.owner,enemy.owner))!="war":
+		return false
+	return order_formation(id,point)
+
+func intercept(id: String, manual := true, expected := "") -> bool:
 	if not game_active or game_state.engaged(id):
 		return false
 	var group: Dictionary = game_state.formations.get(id,{})
@@ -516,7 +568,7 @@ func intercept(id: String) -> bool:
 		if id not in candidate.participants:
 			continue
 		var other_id: String = candidate.participants[1] if candidate.participants[0]==id else candidate.participants[0]
-		if game_state.engaged(other_id):
+		if (expected!="" and expected!=other_id) or game_state.engaged(other_id):
 			continue
 		var enemy: Dictionary = game_state.formations[other_id]
 		var site := formation_location(id)
@@ -529,7 +581,8 @@ func intercept(id: String) -> bool:
 			continue
 		var key := Engagement.begin(game_state,[id,other_id],group.origin)
 		_open_field(key)
-		enter_battle(key)
+		if manual:
+			enter_battle(key)
 		return true
 	return false
 

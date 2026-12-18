@@ -1,0 +1,10 @@
+{
+  "hubs": {"usa":[-77.04,38.9],"gbr":[-0.12,51.5],"fra":[2.35,48.85]},
+  "lift_speed_kmh": 550,
+  "assembly_minutes": 90,
+  "investment_order": ["farm","power_plant","oil_refinery","military_components_factory","steel_mill"],
+  "cash_floor": 4000,
+  "training_floor": 900,
+  "kit_floor": 80,
+  "trade_batch_milli": 10000
+}

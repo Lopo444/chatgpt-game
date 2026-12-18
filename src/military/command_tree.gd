@@ -48,7 +48,7 @@ static func leaves(s, id: String) -> Array:
 
 static func valid(data: Dictionary) -> bool:
 	var nodes = data.get("commands",{})
-	if not nodes is Dictionary:
+	if not nodes is Dictionary or not data.get("formations") is Dictionary:
 		return false
 	for id in nodes.keys()+data.formations.keys():
 		var node = nodes.get(id,data.formations.get(id))
@@ -59,12 +59,14 @@ static func valid(data: Dictionary) -> bool:
 			return false
 		if nodes.has(id):
 			var prefix := "hq_%s_" % node.owner
-			if not id is String or not id.begins_with(prefix) or not id.trim_prefix(prefix).is_valid_int() or int(id.trim_prefix(prefix))>=data.depots[node.owner].serial:
+			if not id is String or not id.begins_with(prefix) or not id.trim_prefix(prefix).is_valid_int() or int(id.trim_prefix(prefix))<=0 or int(id.trim_prefix(prefix))>=data.depots[node.owner].serial:
 				return false
 		var name = node.get("callsign","")
 		if not name is String or name.length()>32:
 			return false
 		var parent = node.get("hq","")
+		if not parent is String:
+			return false
 		if parent!="":
 			var p = nodes.get(parent)
 			if not p is Dictionary or p.get("owner")!=node.owner or p.get("level")!=level+1:

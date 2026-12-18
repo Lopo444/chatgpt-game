@@ -128,6 +128,26 @@ func construct_industry(
 	request_id: String,
 	region_id: String = ""
 ) -> bool:
+	return _construct(state,country_id,industry_type_id,ownership,request_id,region_id,false)
+
+func invest_in_shortage(state: GameState, country: String, plant: String, floor_cash: int) -> bool:
+	if not ready or not state.economic_state.has(country) or country in state.player_controlled_country_ids:
+		return false
+	var spec := economy_data.get_industry_type(plant)
+	var e: Dictionary = state.economic_state[country]
+	if spec.is_empty() or e.treasury<floor_cash+spec.construction_cost_milli or e.unemployment<spec.workforce_required:
+		return false
+	if not spec.outputs.any(func(o): return e.shortages.get(o.good_id,0)>0):
+		return false
+	for item in spec.construction_inputs:
+		if e.inventories[item.good_id]<item.quantity_milli:
+			return false
+	var request := "investment_%s_%s_%d"%[country,plant,state.simulation_unix_time]
+	if request in e.processed_construction_request_ids:
+		return false
+	return _construct(state,country,plant,"government",request,"",true)
+
+func _construct(state: GameState, country_id: String, industry_type_id: String, ownership: String, request_id: String, region_id: String, autonomous: bool) -> bool:
 	if not ready:
 		push_error("Economic definitions are not ready.")
 		return false
@@ -137,7 +157,7 @@ func construct_industry(
 	if not state.countries.has(country_id):
 		push_error("Invalid construction country: " + country_id)
 		return false
-	if not state.player_controlled_country_ids.has(country_id):
+	if autonomous==state.player_controlled_country_ids.has(country_id):
 		push_error("Construction country is not player controlled.")
 		return false
 	if not economy_data.get_industry_types().has(industry_type_id):

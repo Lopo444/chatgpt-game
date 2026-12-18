@@ -65,7 +65,7 @@ func run() -> void:
 	for i in 180:
 		game._process(1.0)
 	print("8x day including production us ",Time.get_ticks_usec()-start)
-	check(deliveries.size()==3,"one event per order")
+	check(deliveries.filter(func(event): return event[0]=="usa").size()==3,"one event per order")
 	check(d.queue.is_empty() and d.stock.main_battle_tank==4 and d.stock.personnel==920,"manufacturing")
 	s.formations[id].personnel -= 30
 	s.formations[id].equipment.main_battle_tank -= 2

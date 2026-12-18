@@ -58,6 +58,7 @@ static func settle(g: Dictionary, point: Dictionary, now: int) -> void:
 	g.supply = stock.x
 	g.readiness = stock.y
 	g.rest = now
+	g.erase("lift")
 	g.origin = point.duplicate()
 	g.target = {}
 	g.route = []
@@ -133,6 +134,8 @@ static func migrate(groups: Dictionary, now: int, control: Dictionary) -> void:
 				push_warning("Legacy order held at origin because no supported route was found.")
 
 static func valid_route(g: Dictionary, now: int, treaties := {}) -> bool:
+	if not g.get("lift",false) is bool or (g.get("lift",false) and g.target.is_empty()):
+		return false
 	if not g.get("route") is Array or not whole(g.get("rest")) or g.rest>now:
 		return false
 	for key in ["supply","readiness"]:
@@ -145,6 +148,19 @@ static func valid_route(g: Dictionary, now: int, treaties := {}) -> bool:
 	var p := xy(g.origin)
 	var router := Router.new()
 	router.treaties = treaties
+	if g.get("lift",false):
+		var policy = preload("res://src/military/national_policy.gd")
+		if g.origin.is_empty() or g.origin.adm0!=g.owner or g.kind not in ["line","platoon"] or not policy.policy.hubs.has(g.target.adm0) or g.target.adm0==g.owner:
+			return false
+		var end: Vector2 = policy.hub(g.target.adm0)+Vector2(0.06,0)
+		var expected: Array = policy.lift_step(p,end)
+		if g.route.size()!=1 or not g.route[0] is Array or g.route[0].size()!=4:
+			return false
+		for i in 4:
+			var n = g.route[0][i]
+			if typeof(n) not in [TYPE_FLOAT,TYPE_INT] or (absf(n-expected[i])>0.000001 if i<2 else n!=expected[i]):
+				return false
+		return xy(g.target)==end and GeographicProjection.distance_km(p,policy.hub(g.owner))<=25 and g.arrival==g.departure+expected[2] and expected[3]<=g.supply and ceili(expected[3]*0.65)<=g.readiness
 	var previous := Router.cell(p)
 	for step in g.route:
 		if not step is Array or step.size()!=4:
