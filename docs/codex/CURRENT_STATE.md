@@ -1,5 +1,7 @@
 # Current State
 
+Phase 2L adds a command tree, funded international movement, real contacts, sector entry and hourly national reviews. See docs/architecture/STRATEGIC_OPERATIONS.md for controls, save compatibility, verification and measurements.
+
 Phase 2K keeps the canonical tactical scene and format 8. See docs/architecture/TACTICAL_SCALE.md for simulation cadence, squad planning, profiling, measured limits and the local benchmark commands.
 
 Phase 2J adds transport, finite field supply, repairs, terrain routing and eye control. See docs/architecture/MECHANIZED_OPERATIONS.md for controls, compatibility and test results. Older phase entries below are historical.

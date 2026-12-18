@@ -1,4 +1,6 @@
-# Phase 2K | Tactical scale
+# Phase 2L | Strategic operations
+
+Phase 2L adds a command tree, funded international movement, real contacts, sector entry and hourly national reviews. See docs/architecture/STRATEGIC_OPERATIONS.md for controls, save compatibility, verification and measurements.
 
 Phase 2K keeps the canonical tactical scene and format 8. See docs/architecture/TACTICAL_SCALE.md for simulation cadence, squad planning, profiling, measured limits and the local benchmark commands.
 

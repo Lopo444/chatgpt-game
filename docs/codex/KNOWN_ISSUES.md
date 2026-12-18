@@ -1,5 +1,7 @@
 # Known Issues
 
+Phase 2L has one support wave per field, three simulated economies, fixed air staging areas and a simplified bilateral policy. Concurrent graphical tests report OpenGL texture leaks at shutdown. See docs/architecture/STRATEGIC_OPERATIONS.md for evidence and limitations.
+
 Phase 2K keeps full physics worlds for hidden engagements. Crowded routes can still trigger repeated path recovery. The 500-actor benchmark is experimental. See docs/architecture/TACTICAL_SCALE.md.
 
 Phase 2I uses assisted target selection and approximate stance silhouettes. Actors still represent grouped campaign inventory. Hidden fields retain physics and memory. See docs/architecture/FIELD_CONTROL.md.
