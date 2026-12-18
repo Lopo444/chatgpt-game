@@ -1,6 +1,15 @@
 extends RefCounted
 
 static var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/loadouts.json"))
+static var packages: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/field_packages.json"))
+const TRACK := 1
+const ENGINE := 2
+const TRAVERSE := 4
+const BREECH := 8
+var failures := 0
+var family: Dictionary = {}
+var variant := "line"
+var package: Dictionary = {}
 var item: String
 var spec: Dictionary
 var pools := {}
@@ -15,17 +24,54 @@ var drive_fault := false
 var sight_fault := false
 var spares := 0
 
+func configure_package(id: String) -> void:
+	variant = id
+	package = family.variants[id] if not family.is_empty() else {}
+	spec = data.profiles[item]
+	if not package.is_empty():
+		spec = spec.duplicate()
+		spec.name = package.name
+		spec.armor = roundi(spec.armor*package.get("armor_scale",1.0))
+
+func handling() -> Dictionary:
+	return packages.handling.get(spec.arms[slot],{})
+
+func immobilized() -> bool:
+	return (failures & (TRACK|ENGINE))!=0
+
+func jammed() -> bool:
+	return (failures & (TRAVERSE|BREECH))!=0
+
+func damage_component(aspect: float) -> void:
+	# A repeated qualifying impact on a degraded system can disable it.
+	if aspect>0.45:
+		if sight_fault and item=="main_battle_tank":
+			failures |= BREECH if failures & TRAVERSE else TRAVERSE
+		sight_fault = true
+	else:
+		if drive_fault and item=="main_battle_tank":
+			failures |= ENGINE if aspect< -0.45 else TRACK
+		drive_fault = true
+
 func repair() -> bool:
 	if spares<=0 or not (drive_fault or sight_fault):
 		return false
 	spares -= 1
-	if drive_fault:
+	if failures:
+		failures &= failures-1
+	elif drive_fault:
 		drive_fault = false
 	else:
 		sight_fault = false
 	return true
 
 func condition() -> String:
+	if failures:
+		var labels := PackedStringArray()
+		for pair in [[TRACK,"Track"],[ENGINE,"Engine"],[TRAVERSE,"Turret"],[BREECH,"Gun"]]:
+			if failures & pair[0]:
+				labels.append(pair[1])
+		return "+".join(labels)+" out"
 	if drive_fault and sight_fault:
 		return "Drive + sight"
 	if drive_fault:
@@ -36,7 +82,8 @@ func condition() -> String:
 
 func _init(key: String) -> void:
 	item = key
-	spec = data.profiles[key]
+	family = packages.families.get(key,{})
+	configure_package("line")
 	if spec.armor>0:
 		spares = int(data.components.spares)
 	for id in spec.arms:
@@ -81,7 +128,7 @@ func advance(dt: float) -> void:
 		a[1] -= n
 
 func spend() -> bool:
-	if remaining>0 or rounds()[0]<=0:
+	if jammed() or remaining>0 or rounds()[0]<=0:
 		return false
 	rounds()[0] -= 1
 	if rounds()[0]==0:
@@ -89,9 +136,11 @@ func spend() -> bool:
 	return true
 
 func snapshot() -> Dictionary:
-	return {"drive":drive_fault,"sight":sight_fault,"spares":spares,"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
+	return {"package":variant,"failures":failures,"drive":drive_fault,"sight":sight_fault,"spares":spares,"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
 
 func restore(row: Dictionary) -> void:
+	configure_package(row.get("package","line"))
+	failures = int(row.get("failures",0))
 	for id in spec.arms:
 		pools[id] = [int(row.pools[id][0]),int(row.pools[id][1])]
 	slot = int(row.slot)
@@ -107,6 +156,14 @@ func restore(row: Dictionary) -> void:
 
 static func valid(row: Variant, key: String) -> bool:
 	if not row is Dictionary or row.get("item")!=key or not row.get("pools") is Dictionary:
+		return false
+	var choice = row.get("package","line")
+	if not choice is String or (choice!="line" and not packages.families.get(key,{}).get("variants",{}).has(choice)):
+		return false
+	var state = row.get("failures",0)
+	if not GameState.Forces.whole(state) or state>15 or (state!=0 and key!="main_battle_tank"):
+		return false
+	if (int(state)&3 and not row.get("drive",false)) or (int(state)&12 and not row.get("sight",false)):
 		return false
 	var arms: Array = data.profiles[key].arms
 	if not row.get("drive",false) is bool or not row.get("sight",false) is bool:

@@ -1,0 +1,24 @@
+{
+  "families": {
+    "main_battle_tank": {
+      "models": ["abrams","leopard"],
+      "crew": ["driver","gunner","loader","commander"],
+      "traverse": 1.65, "elevation": 0.55, "min_pitch": -0.15, "max_pitch": 0.35,
+      "variants": {
+        "line": {"name":"Line","paint":"f2eee2","armor_scale":1.0,"pace":1.0,"sensor":"standard","kit":"standard"},
+        "guard": {"name":"Guard","paint":"a5b190","armor_scale":1.12,"pace":0.88,"sensor":"standard","kit":"skirts"}
+      }
+    },
+    "rifle_squad": {
+      "variants": {
+        "line": {"name":"Rifleman","kit":"standard"},
+        "observer": {"name":"Observer","kit":"optic","steady":1.08,"cycle":1.12}
+      }
+    }
+  },
+  "handling": {
+    "service_rifle":{"family":"carbine","modes":["semi"],"kick":0.024,"rise":0.065,"recover":6.5,"flash":0.048,"muzzle":[-0.125,1.392,0.665],"eject":[-0.16,1.39,0.3],"sockets":["optic"],"action":"fire"},
+    "sidearm":{"family":"pistol","modes":["semi"],"kick":0.035,"rise":0.116,"recover":5.4,"flash":0.033,"muzzle":[-0.125,1.392,0.405],"eject":[-0.147,1.388,0.294],"sockets":[],"action":"fire"},
+    "tank_gun_120mm":{"family":"cannon","modes":["single"],"kick":0.145,"recover":4.5,"flash":0.235}
+  }
+}

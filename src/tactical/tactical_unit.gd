@@ -73,6 +73,10 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     tactical_id = identifier
     rng.seed = seed_value
     kit = Kit.new(definition.id)
+    if definition.id=="main_battle_tank" and (identifier>>1)%2==1:
+        kit.configure_package("guard")
+    if definition.id=="rifle_squad" and (identifier>>1)%4==1:
+        kit.configure_package("observer")
     cargo = int(kit.spec.get("cargo",0))
     kit.facing = PI if side==1 else 0.0
     primary = definition.weapon
@@ -83,6 +87,7 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     weapon_damage = definition.weapon.damage
     cooldown = definition.weapon.cooldown
     base_accuracy = definition.weapon.base_accuracy
+    apply_weapon()
     hp = max_hp
     move_goal = global_position
     last_position = global_position
@@ -142,7 +147,7 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
 func apply_weapon() -> void:
     var w: Dictionary = kit.rule() if kit.rule().has("damage") else primary
     weapon_range = w.range
-    cooldown = w.cooldown
+    cooldown = w.cooldown*(kit.package.get("cycle",1.0) if kit.slot==0 else 1.0)
     base_accuracy = w.base_accuracy
     penetration = w.penetration
     weapon_damage = w.damage
@@ -186,10 +191,9 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
         return
     if kind=="vehicle" and amount>=max_hp*Kit.data.components.threshold and incoming.length_squared()>0:
         var front := Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
-        if front.dot(incoming.normalized())>0.45:
-            kit.sight_fault = true
-        else:
-            kit.drive_fault = true
+        kit.damage_component(front.dot(incoming.normalized()))
+        if kit.immobilized():
+            velocity = Vector3.ZERO
     var previous := hp
     hp = maxf(0.0, hp - amount)
     if show_effect and hp < previous and is_inside_tree():
@@ -257,7 +261,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     if possessed and not trigger:
         target = null
         nearest = null
-    if target == null and nearest != null and not possessed:
+    if not kit.jammed() and target == null and nearest != null and not possessed:
         if kit.rounds()[0]>0 or kit.remaining>0:
             if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles):
                 _fire(nearest, battle)
@@ -279,7 +283,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         stuck_seconds += dt
         velocity = Vector3.ZERO
         return
-    if seated:
+    if seated or kit.immobilized():
         velocity = Vector3.ZERO
         return
     # In large fields integrate ongoing infantry locomotion on alternating
@@ -341,6 +345,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         var desired := atan2(-direction.x,-direction.z)
         kit.facing = rotate_toward(kit.facing,desired,kit.spec.turn*dt)
         direction = Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
+        pace *= kit.package.get("pace",1.0)
         pace *= maxf(0.0,cos(kit.facing-desired))*(Kit.data.components.mobility if kit.drive_fault else 1.0)
     elif kit.walking:
         pace *= 0.6
@@ -494,6 +499,8 @@ func _fire(
         )
 
     accuracy *= movement_multiplier
+    if kit.slot==0 and velocity.length_squared()<0.01:
+        accuracy *= kit.package.get("steady",1.0)
 
     #
     # Accuracy decreases toward maximum weapon range.
