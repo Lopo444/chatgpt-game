@@ -68,6 +68,7 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 	var energy := power
 	var surface := ""
 	var wall := -1
+	var rock := -1
 	var contact = null
 	var roll := ""
 	var ray := (end-origin).normalized()
@@ -108,6 +109,8 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 		var material: String = {"forest_cluster":"vegetation","wood":"wood","tree":"wood","metal":"metal","vegetation":"vegetation"}.get(item.get("kind",""),"concrete")
 		var result := response(energy,rules.resistance[material],layer[2])
 		energy = result.remaining
+		if item.get("kind")=="rock" and weapon=="tank_gun_120mm":
+			rock = field.obstacles.find(item)
 		if item.has("garrison") and wall<0:
 			wall = field.obstacles.find(item)
 		if result.result!="penetrated":
@@ -132,7 +135,7 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 	if contact:
 		surface = "armor" if contact.kind=="vehicle" else "person"
 	var event := {"type":ammo,"time":flight,"from":pack(origin),"end":pack(end),"hit":pack(hit_point),
-		"unit":contact.tactical_id if contact else 0,"wall":wall,"breach":int(shooter.kit.rule().get("breach",2)),
+		"unit":contact.tactical_id if contact else 0,"rock":rock,"wall":wall,"breach":int(shooter.kit.rule().get("breach",2)),
 		"power":energy,"damage":shooter.weapon_damage*spec.damage*energy/maxf(.01,power),
 		"team":shooter.team,"surface":surface,"result":roll,"seed":radial}
 	launched += 1
@@ -165,6 +168,10 @@ func impact(field, e: Dictionary) -> void:
 	last = e
 	var point := vec(e.end)
 	var incoming := vec(e.from)-point
+	if e.get("rock",-1)>=0:
+		field.damage.remove_cover(field,int(e.rock))
+	if e.type=="solid" and e.surface in ["soil","pavement"]:
+		field.damage.crater(field,point)
 	if e.wall>=0 and e.wall<field.obstacles.size():
 		field.damage_structure(int(e.wall),int(e.breach))
 	var victim = field.units[int(e.unit)-1] if e.unit>0 else null

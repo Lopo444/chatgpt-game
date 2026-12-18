@@ -636,6 +636,7 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 	for id in record.waves.keys():
 		if id not in record.participants:
 			_halt(id,false)
+	record.terrain_changes = field.damage.snapshot(field)
 	withdrawn = withdrawn or field.operation.retreat[0]
 	var result := Engagement.resolve(game_state,key,field.winner_team,field.units,withdrawn,field.operation.retreat[1])
 	_close_field(key)

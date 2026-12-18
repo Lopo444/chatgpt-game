@@ -25,6 +25,11 @@ static func begin(state: GameState, ids: Array, site: Dictionary) -> String:
 	state.active_battle_refs.append(key)
 	state.battles[key] = {"participants":ids.duplicate(),"site":site.duplicate(),"seed":state.simulation_unix_time,
 		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size(),"waves":{}}
+	for i in range(state.battle_history.size()-1,-1,-1):
+		var prior: Dictionary = state.battle_history[i]
+		if prior.has("terrain_changes") and GameState.Forces.xy(prior.site).distance_to(GameState.Forces.xy(site))<.0001:
+			state.battles[key].terrain_changes = prior.terrain_changes.duplicate(true)
+			break
 	return key
 
 static func resolve(state: GameState, key: String, winner: int, units: Array, withdrawn: bool, red_out := false) -> Dictionary:
@@ -74,6 +79,8 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 		if (withdrawn and team==0) or (team==1 and red_out):
 			g.origin = {}
 			g.readiness = maxi(0,g.readiness-2000)
+	if record.has("terrain_changes"):
+		summary.terrain_changes = record.terrain_changes
 	state.battles.erase(key)
 	state.active_battle_refs.erase(key)
 	state.battle_history.append(summary)
@@ -162,6 +169,8 @@ static func valid_all(data: Dictionary) -> bool:
 	for entry in data.battle_history:
 		if not entry is Dictionary or not entry.get("site") is Dictionary or not entry.site.get("name") is String or not entry.get("id") is String or not number(entry.get("winner")):
 			return false
+		if entry.has("terrain_changes") and not preload("res://src/tactical/field_damage.gd").valid(entry.terrain_changes):
+			return false
 		if archived.has(entry.id) or data.battles.has(entry.id) or (entry.id.begins_with("battle_field_") and int(entry.id.trim_prefix("battle_field_"))>=data.next_battle):
 			return false
 		archived[entry.id] = true
@@ -229,6 +238,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 			return false
 		if u.get("intent",[])!=[] and not vector_ok(u.intent):
 			return false
+	if snap.has("terrain_changes") and not preload("res://src/tactical/field_damage.gd").valid(snap.terrain_changes):
+		return false
 	if snap.has("operation") and not preload("res://src/tactical/operation.gd").valid(snap.operation):
 		return false
 	if snap.has("intel") and not preload("res://src/tactical/field_intel.gd").valid(snap.intel,expected.size()):

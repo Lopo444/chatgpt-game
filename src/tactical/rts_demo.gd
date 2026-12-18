@@ -17,6 +17,7 @@ var campaign := {}
 var boarding := false
 var feedback := ""
 var field_control := false
+var damage := preload("res://src/tactical/field_damage.gd").new()
 var triage := preload("res://src/tactical/triage.gd").new()
 var operation := preload("res://src/tactical/operation.gd").new()
 var intel := preload("res://src/tactical/field_intel.gd").new()
@@ -110,6 +111,8 @@ func _ready() -> void:
 	neighborhood.index_obstacles(obstacles,terrain_services.bridge_features)
 	navigation = NavigationScript.new()
 	navigation.setup(obstacles, battlefield_half, catalog.units, terrain_services)
+	if campaign.get("snapshot",{}).is_empty() and campaign.has("terrain_changes"):
+		damage.restore(self,campaign.terrain_changes,true)
 	if not campaign.is_empty():
 		camera_position = Vector3(0,106,92)
 		camera_pitch = -1.02
@@ -430,6 +433,8 @@ func _step_field(dt: float) -> void:
 		next_order = time_elapsed+0.5
 		tactics.advance(self)
 	var presenting := campaign.is_empty() or field_control
+	if presenting:
+		damage.present(self)
 	var cleanup := Time.get_ticks_usec() if profile else 0
 	navigation.cleanup_reservations(time_elapsed)
 	if profile:
@@ -807,7 +812,8 @@ func terrain_height_at(position: Vector3) -> float:
 	return terrain_services.elevation_at(position) if terrain_services != null else 0.0
 
 func terrain_movement_multiplier(position: Vector3, kind: String) -> float:
-	return terrain_services.movement_multiplier(position, kind) if terrain_services != null else 1.0
+	var base := terrain_services.movement_multiplier(position, kind) if terrain_services != null else 1.0
+	return base*.46 if not damage.craters.is_empty() and damage.craters.has(navigation.to_cell(position)) else base
 
 # ACCURACY_COVER_MODEL_V2
 func target_cover_accuracy_multiplier(
@@ -939,6 +945,7 @@ func snapshot_field() -> Dictionary:
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.combat_version = 1
+	snap.terrain_changes = damage.snapshot(self)
 	snap.priority = triage.priority
 	snap.next_aid = triage.next
 	snap.operation = operation.snapshot()
@@ -960,6 +967,7 @@ func snapshot_field() -> Dictionary:
 
 func restore_field(snap: Dictionary) -> void:
 	field_step = int(snap.get("step",0))
+	damage.restore(self,snap.get("terrain_changes",{}),false)
 	triage.priority = int(snap.get("priority",0))
 	triage.next = snap.get("next_aid",0)
 	operation.restore(snap.get("operation",{}))

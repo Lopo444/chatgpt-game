@@ -21,7 +21,7 @@ func open(game: GameManager, record: Dictionary) -> void:
 	field.campaign = record
 	field.host = self
 	field.map_size = "small"
-	field.map_seed = int(record.seed)
+	field.map_seed = int(record.get("terrain_changes",{}).get("seed",record.seed))
 	field.set_campaign_location(record.site)
 	viewport_node.add_child(field)
 	var back := Button.new()
