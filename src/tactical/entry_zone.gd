@@ -39,6 +39,9 @@ static func positions(field, counters: Array, lane: int, team := 0, initial := f
 	var base: Vector3 = field.blue_spawn if team==0 else field.red_spawn
 	var sign_z := 1 if team==0 else -1
 	var slots := []
+	var large: bool = field.battlefield_half>=1000
+	var inside: float = field.battlefield_half-250. if large else field.battlefield_half*.38
+	var outside: float = field.battlefield_half-(24. if large else 4.)
 	var sector: bool = not initial and not field.campaign.is_empty()
 	var width := 4 if sector else mini(32,floori((field.battlefield_half-2.)/nav.cell_size))
 	var counts := {"infantry":0,"vehicle":0}
@@ -55,28 +58,31 @@ static func positions(field, counters: Array, lane: int, team := 0, initial := f
 		indices[kind] += 1
 		var vehicle := kind=="vehicle"
 		var stride := maxi(1,ceili((ARMOR if vehicle else (7. if sector else FOOT))/nav.cell_size))
-		var columns := mini(counts[kind],mini(8 if vehicle else 6,1+2*width/stride))
+		var frontage := 8 if vehicle else (18 if large and initial and counts[kind]>36 else 6)
+		var columns := mini(counts[kind],mini(frontage,1+2*width/stride))
 		var row := index/columns
 		var col := index%columns
 		var desired_x := roundi((col-(columns-1)*.5)*stride)+(row%2 if not vehicle else 0)
 		var depth := row*(stride+1)+(-1 if vehicle and not sector else 2)
+		if large and initial and counters.size()>24:
+			depth += 12 # Reserve the rear lanes for arriving formations.
 		var center := Vector2i(clampi(desired_x,-width,width),depth)
 		var placed := false
 		# Widen around each staggered line slot, retaining the chosen sector.
 		for radius in range(0,12 if sector else 36):
 			for y in range(maxi(-2,center.y-radius),mini(32,center.y+radius)+1):
 				for x in range(maxi(-width,center.x-radius),mini(width,center.x+radius)+1):
-					if maxi(absi(x-center.x),absi(y-center.y))!=radius or (sector and y<0):
+					if maxi(absi(x-center.x),absi(y-center.y))!=radius or (sector and (y<0 or (large and y>=10))):
 						continue
 					var cell := anchor+Vector2i(lane*9+x,-sign_z*y)
 					if not grid.region.has_point(cell) or grid.is_point_solid(cell):
 						continue
 					var point: Vector3 = nav.to_world(cell)
-					if point.z*sign_z<field.battlefield_half*.38 or (sector and maxf(absf(point.x),absf(point.z))>field.battlefield_half-4):
+					if point.z*sign_z<inside or ((sector or large) and maxf(absf(point.x),absf(point.z))>outside):
 						continue
 					var available := true
 					for u in field.units:
-						if u.deployed() and not separated(point,u.position,kind,u.kind,28. if u.team!=team else (7. if sector else 0.)):
+						if u.deployed() and not separated(point,u.position,kind,u.kind,(90. if large else 28.) if u.team!=team else (7. if sector else 0.)):
 							available = false
 							break
 					if not available:

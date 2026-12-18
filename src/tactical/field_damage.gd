@@ -124,7 +124,7 @@ func snapshot(f) -> Dictionary:
 		var o: Dictionary = f.obstacles[i]
 		if o.has("garrison") and o.garrison.integrity<100:
 			walls.append([i,o.garrison.integrity])
-	return {"seed":f.map_seed,"hulls":hulls.values().duplicate(true),"holes":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
+	return {"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"holes":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
 
 func restore(f,marks: Dictionary, buildings: bool) -> void:
 	if marks.get("seed")!=f.map_seed:
@@ -140,7 +140,7 @@ func restore(f,marks: Dictionary, buildings: bool) -> void:
 			f.damage_structure(int(row[0]),100-int(row[1]),false)
 
 static func valid(m) -> bool:
-	if not m is Dictionary or not B.number(m.get("seed")):
+	if not m is Dictionary or not B.number(m.get("seed")) or not ProceduralBattlefieldGenerator.SIZE_HALF.has(m.get("map_size","small")):
 		return false
 	for k in ["holes","removed","walls"]:
 		if not m.get(k) is Array or m[k].size()>4096:

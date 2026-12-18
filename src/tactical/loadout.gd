@@ -125,12 +125,15 @@ func rounds() -> Array:
 	return pools[spec.arms[slot]]
 
 func cycle() -> bool:
-	if remaining>0 or spec.arms.size()<2:
+	return equip((slot+1)%spec.arms.size())
+
+func equip(index: int) -> bool:
+	if remaining>0 or index==slot or index<0 or index>=spec.arms.size():
 		return false
 	if fire:
 		fire.reset_input()
 		fire.impulse = 0.
-	slot = (slot+1)%spec.arms.size()
+	slot = index
 	return true
 
 func reload_weapon() -> bool:

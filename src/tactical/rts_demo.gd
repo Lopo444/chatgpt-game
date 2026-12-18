@@ -73,6 +73,7 @@ var time_elapsed := 0.0
 var catalog := preload("res://src/tactical/battle_catalog.gd").new()
 var rng := RandomNumberGenerator.new()
 var host
+var direct = preload("res://src/tactical/direct_input.gd").new(self)
 var orders = preload("res://src/tactical/command_mode.gd").new(self)
 var hud
 var purchases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/purchases.json"))
@@ -92,7 +93,17 @@ var statistics: TacticalBattleStatistics
 var winner_team: int = -1
 var reinforcement_cooldown: float = 0.0
 
+func _exit_tree() -> void:
+	if orders.actor:
+		orders.leave()
+
+func _input(event: InputEvent) -> void:
+	if campaign.is_empty() and direct.handle(event):
+		get_viewport().set_input_as_handled()
+
 func _ready() -> void:
+	get_window().focus_exited.connect(direct.focus.bind(false))
+	get_window().focus_entered.connect(direct.focus.bind(true))
 	if campaign.is_empty() and get_tree().current_scene==self:
 		if map_size=="medium":
 			map_size = "sector"
@@ -114,10 +125,10 @@ func _ready() -> void:
 	if campaign.get("snapshot",{}).is_empty() and campaign.has("terrain_changes"):
 		damage.restore(self,campaign.terrain_changes,true)
 	if not campaign.is_empty():
-		camera_position = Vector3(0,106,92)
+		camera_position = Vector3(0,106,blue_spawn.z+32.) if battlefield_half>=1000 else Vector3(0,106,92)
 		camera_pitch = -1.02
 	else:
-		camera_position.z = battlefield_half+34
+		camera_position.z = blue_spawn.z+40 if battlefield_half>=1000 else battlefield_half+34
 		paused = true
 		feedback = "Plan deployment, then press Space to begin."
 	_build_camera()
@@ -204,9 +215,14 @@ func _build_world() -> void:
 	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
 	obstacles = result.get("obstacles", [])
 	battlefield_half = float(result.get("half_extent", 100.0))
+	terrain_services = result.get("terrain_services") as TacticalTerrainServices
 	blue_spawn = result.get("blue_spawn", Vector3(0, 0, battlefield_half - 12.0))
 	red_spawn = result.get("red_spawn", Vector3(0, 0, -battlefield_half + 12.0))
-	terrain_services = result.get("terrain_services") as TacticalTerrainServices
+	if battlefield_half>=1000:
+		blue_spawn.z = battlefield_half-48.
+		red_spawn.z = -blue_spawn.z
+		blue_spawn.y = terrain_height_at(blue_spawn)
+		red_spawn.y = terrain_height_at(red_spawn)
 	procedural_objectives = result.get("objective_positions", [])
 	generation_report = result.get("report", {})
 func _build_camera() -> void:
@@ -268,6 +284,7 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	position.y = terrain_services.elevation_at(position)
 	unit.global_position = position
 	unit.autonomy = 2 if team==1 or not campaign.is_empty() else 0
+	unit.task = "Deploy" if unit.autonomy else "Hold"
 	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.equipment.get(item,catalog.units[kind]))
 	if kind=="infantry":
 		var last := 0
@@ -308,7 +325,9 @@ func _process(dt: float) -> void:
 	if not campaign.is_empty() and not field_control:
 		return
 	if orders.actor:
-		orders.camera_step(dt)
+		direct.sync()
+		if direct.captured:
+			orders.camera_step(dt)
 		_refresh(dt)
 		_clean_tracers(dt)
 		return
@@ -429,9 +448,10 @@ func _step_field(dt: float) -> void:
 	intel.advance(self)
 	if not campaign.is_empty():
 		operation.tick(self)
-	if time_elapsed>=next_order:
-		next_order = time_elapsed+0.5
-		tactics.advance(self)
+	if time_elapsed+.000001>=next_order:
+		var slices := tactics.SLICES if battlefield_half>=1000 and units.size()>=64 else 1
+		next_order = time_elapsed+.5/slices
+		tactics.advance(self,slices)
 	var presenting := campaign.is_empty() or field_control
 	if presenting:
 		damage.present(self)
@@ -477,8 +497,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not campaign.is_empty():
 		if not field_control or (event is InputEventKey and event.keycode in [KEY_SPACE,KEY_F,KEY_F5]):
 			return
-	if orders.actor and event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:
-		orders.look(event.relative)
+	if orders.actor:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -501,7 +520,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H: _cycle_stance()
 			KEY_F: _reinforce()
 			KEY_F5: get_tree().reload_current_scene()
-			KEY_ESCAPE: orders.leave()
+			KEY_ESCAPE: paused = not paused if campaign.is_empty() else paused
 			_: orders.command(event.keycode)
 	if orders.actor:
 		return
@@ -962,6 +981,7 @@ func snapshot_field() -> Dictionary:
 	snap.flights = ballistics.pending.duplicate(true)
 	snap.bodies = remains.snapshot()
 	snap.cohort = tactics.cohort
+	snap.route_slice = tactics.route_slice
 	snap.next_ai = maxf(0,next_order-time_elapsed)
 	snap.district_version = 1 if battlefield_generator.coordinated else 0
 	snap.clear_routes = battlefield_generator.clear_routes
@@ -985,6 +1005,7 @@ func restore_field(snap: Dictionary) -> void:
 	ballistics.pending = snap.get("flights",[]).duplicate(true)
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))
+	tactics.route_slice = int(snap.get("route_slice",0))
 	next_order = time_elapsed+snap.get("next_ai",0)
 	for team in 2:
 		objectives.tickets[team] = snap.tickets[team]

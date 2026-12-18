@@ -55,8 +55,8 @@ func prioritize(f, point: Vector3) -> void:
 			distance = d
 	f.feedback = "Aid priority #%d" % priority if priority else "Point near a casualty and press F9"
 
-func stabilize(medic,patient) -> bool:
-	if medic.team!=patient.team or not medic.deployed() or medic.possessed or medic.kind!="infantry" or medic.medical.dressings<1:
+func stabilize(medic,patient,manual := false) -> bool:
+	if medic.team!=patient.team or not medic.deployed() or (medic.possessed and not manual) or medic.kind!="infantry" or medic.medical.dressings<1:
 		return false
 	if not patient.alive or patient.exited or patient.carrier or patient.medical.bleed<=0 or medic.position.distance_squared_to(patient.position)>25:
 		return false

@@ -29,7 +29,14 @@ static func mesh(id: String) -> ArrayMesh:
     mat.metallic = .42
     mat.roughness = .59
     st.set_material(mat)
-    if id=="optic":
+    if id=="service_rifle":
+        var body := Vector3(-.084,1.425,.34)
+        box(st,body,Vector3(.053,.078,.41),STEEL)
+        box(st,body+Vector3(0,-.09,-.02),Vector3(.045,.15,.073),DARK)
+        tube(st,body+Vector3.BACK*.28,.012,.26,DARK)
+        for z in [.18,.51]:
+            box(st,Vector3(-.084,1.477,z),Vector3(.008,.032,.016),EDGE)
+    elif id=="optic":
         var center := Vector3(-.085,1.495,.374)
         box(st,center+Vector3.DOWN*.038,Vector3(.035,.037,.103),DARK)
         tube(st,center,.023,.185,STEEL)

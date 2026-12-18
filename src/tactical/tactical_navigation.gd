@@ -34,9 +34,13 @@ func rebuild(obstacles: Array) -> void:
     last_expiry = -3
     for kind in definitions:
         paths[kind] = {}
-        grids[kind] = _build_grid(obstacles, definitions[kind].navigation_clearance)
+        grids[kind] = _build_grid(obstacles, routing_clearance(kind))
         if terrain:
             _apply_costs(kind)
+
+# Reserve turning and chord clearance between grid samples on sector maps.
+func routing_clearance(kind: String) -> float:
+    return definitions[kind].navigation_clearance+(minf(cell_size*.5,4.) if half_extent>=1000 else 0.)
 
 func _apply_costs(kind: String) -> void:
     var grid: AStarGrid2D = grids[kind]
@@ -194,7 +198,7 @@ func remove_blocker(item: Dictionary, obstacles: Array) -> void:
 # Recompute the affected footprint including overlapping cover and terrain.
 func refresh_blocker(item: Dictionary, obstacles: Array) -> void:
     for kind in grids:
-        var clearance: float = definitions[kind].navigation_clearance
+        var clearance: float = routing_clearance(kind)
         var radius: float = item.radius+clearance
         var first := to_cell(item.position-Vector3.ONE*radius)
         var last := to_cell(item.position+Vector3.ONE*radius)

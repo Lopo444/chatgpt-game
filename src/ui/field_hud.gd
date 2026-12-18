@@ -261,6 +261,35 @@ func select_all(only = null) -> void:
 		if active:
 			field.selected.append(unit)
 
+func intent_text(u) -> String:
+	var route: bool = u.path_index<u.path.size()
+	var state := "Holding"
+	if u.seated:
+		state = "Garrison"
+	elif u.target and field.intel.observed(0,u.target):
+		state = "Attacking" if u.position.distance_to(u.target.position)<=u.weapon_range else "Closing"
+	elif u.replan_cooldown>0 or u.stuck_seconds>1.:
+		state = "Replanning" if u.replan_cooldown<=0 else "Replanned"
+	elif route:
+		state = "Attack move" if u.attack_move else "Moving"
+	var goal: Vector3 = u.move_goal if route else u.intent
+	var label := "Hold position"
+	if goal.is_finite():
+		label = "Grid %d, %d" % [goal.x,goal.z]
+		for point in field.objectives.objectives:
+			if point.position.distance_to(goal)<32:
+				label = point.name
+				break
+	var seen := 0
+	var reports := 0
+	for contact in field.intel.contacts[0].values():
+		if field.intel.B.vec(contact.p).distance_to(u.position)<90:
+			if contact.state=="observed":
+				seen += 1
+			else:
+				reports += 1
+	return "F6  %s  /  %s\n%s  /  %s\nNearby   %d seen   %d reports" % [field.tactics.MODES[u.autonomy],u.task,state,label,seen,reports]
+
 func refresh(dt: float) -> void:
 	tick -= dt
 	if tick>0:
@@ -277,7 +306,7 @@ func refresh(dt: float) -> void:
 	feedback.text = field.feedback
 	if field.selected and not field.orders.actor:
 		var lead = field.selected[0]
-		feedback.text += "\nF6   %s / %s" % [field.tactics.MODES[lead.autonomy],lead.task]
+		feedback.text += "\n"+intent_text(lead)
 	var obj = field.objectives
 	var state := "PAUSED" if field.paused else "LIVE"
 	if field.ended:
@@ -336,7 +365,7 @@ func refresh(dt: float) -> void:
 		var u = field.selected[0]
 		var infantry: bool = u.kind=="infantry"
 		for i in strip.get_child_count():
-			strip.get_child(i).visible = (infantry and i<8) or i in [4,7] or (i>=8 and u.kit.spec.has("seats")) or (i==11 and not infantry)
+			strip.get_child(i).visible = (infantry and i<8) or i in [4,5,7] or (i>=8 and u.kit.spec.has("seats")) or (i==11 and not infantry)
 		if u.kit.item=="main_battle_tank":
 			var machine = u.kit.vehicle
 			crew_panel.get_parent().show()
@@ -357,7 +386,7 @@ func refresh(dt: float) -> void:
 		var order := "Inside" if u.seated else ("Entering" if u.shelter>=0 else ("Attack" if u.target else ("Moving" if u.velocity.length()>0.1 else "Idle")))
 		if not infantry:
 			order += " / %s / %d spare" % [u.kit.condition(),u.kit.spares]
-		if u.kit.item=="dragoon":
+		if u.kit.item=="dragoon" and not field.orders.actor:
 			feedback.text += "\nCtrl + RMB   Fire / Shift   Smoke"
 		var title: String = u.kit.spec.name
 		if u.presentation and u.presentation.finish:
@@ -383,6 +412,12 @@ func pan(event: InputEvent) -> void:
 
 func draw_map() -> void:
 	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("0a1724"))
+	if field.battlefield_half>=1000:
+		var depth: float = 226.*map.size.y/(2.*field.battlefield_half)
+		var margin: float = 24.*map.size.y/(2.*field.battlefield_half)
+		for side in 2:
+			var y: float = margin if side else map.size.y-depth-margin
+			map.draw_rect(Rect2(0,y,map.size.x,depth),Color("ae554348") if side else Color("278b8055"))
 	for eye in field.intel.observers:
 		map.draw_circle(project(eye[0]),eye[1]*map.size.x/(2*field.battlefield_half),Color("28474a"))
 	for c in field.intel.contacts[0].values():
@@ -392,6 +427,8 @@ func draw_map() -> void:
 			map.draw_circle(at,6 if c.source=="sound" else 4,paint,false,1.)
 			if c.source=="sound":
 				map.draw_string(ThemeDB.fallback_font,at+Vector2(-3,4),"?",0,-1,11,paint)
+	if field.battlefield_half>=1000:
+		map.draw_string(ThemeDB.fallback_font,Vector2(4,map.size.y*.46),"%d km" % (field.battlefield_half/500.),0,-1,12,Color.WHITE)
 	var plan = field.battlefield_generator.district
 	if plan:
 		for road in plan.roads:
@@ -428,8 +465,8 @@ func draw_weapon(u) -> void:
 	if kit.remaining>0:
 		draw_rect(Rect2(base+Vector2(4,81),Vector2(288*(1.-kit.remaining/kit.rule().reload),3)),accent)
 	var start := Vector2(24,viewport.y-63)
-	draw_rect(Rect2(start,Vector2(642,40)),ink)
-	draw_string(font,start+Vector2(13,25),"#%d    RMB  Look      Shift  Aim      LMB  Fire      R  Reload / cancel      Y  Swap      I  View      V  RTS" % u.tactical_id,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("dae4df"))
+	draw_rect(Rect2(start,Vector2(680,40)),ink)
+	draw_string(font,start+Vector2(13,25),"#%d    RMB  Aim    LMB  Fire    Shift  Sprint    Ctrl  Crouch    Z  Prone    R  Reload    M  Mode    V  RTS" % u.tactical_id,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("dae4df"))
 	if not kit.fire.aiming:
 		for axis in [Vector2.UP,Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN]:
 			var tip: Vector2 = center+axis*(7+kit.fire.impulse*11+u.velocity.length())
@@ -438,11 +475,37 @@ func draw_weapon(u) -> void:
 	draw_circle(center,2.2,ink)
 	draw_circle(center,1.4,GOLD if kit.fire.aiming else Color.WHITE)
 
+func direct_strip(u) -> void:
+	var input = field.direct
+	var font := ThemeDB.fallback_font
+	var items: Dictionary = input.slots(u)
+	var x := (get_viewport_rect().size.x-382.-65.*items.size())*.5
+	for i in range(1,10):
+		var item: Dictionary = items.get(i,{})
+		var active: bool = item.get("kind","-")==input.tool or (input.tool=="" and item.get("index",-1)==u.kit.slot)
+		var width := 103. if item else 38.
+		draw_rect(Rect2(x,16,width,32),MINT if active else Color("0b171de6"))
+		var title := "%d  %s" % [i,item.get("name","–")]
+		draw_string(font,Vector2(x+6,37),title,0,width-8,14,Color("092120") if active else (Color.WHITE if item else Color("818f92")))
+		x += width+5
+	var label: String = "LMB   Treat self or nearby casualty" if input.tool else ("SPRINT" if u.sprinting else "")
+	if input.until>Time.get_ticks_msec():
+		label = input.message
+	if label:
+		draw_rect(Rect2(0,55,get_viewport_rect().size.x,26),Color("0b171dbb"))
+		draw_string(font,Vector2(0,74),label,HORIZONTAL_ALIGNMENT_CENTER,get_viewport_rect().size.x,15,MINT)
+
 func _draw() -> void:
 	if not field or not field.objectives:
 		return
+	if field.orders.actor and not field.direct.captured:
+		var w := get_viewport_rect().size.x
+		draw_rect(Rect2(0,200,w,42),Color("0b171def"))
+		draw_string(ThemeDB.fallback_font,Vector2(0,227),"Paused   /   Esc to resume   /   V for RTS" if field.paused else "Return to the window to resume control",HORIZONTAL_ALIGNMENT_CENTER,w,19,MINT)
 	if field.orders.first_person and field.orders.actor and field.orders.actor.kit.fire:
-		draw_weapon(field.orders.actor)
+		direct_strip(field.orders.actor)
+		if not field.direct.tool:
+			draw_weapon(field.orders.actor)
 		return
 	for p in field.objectives.objectives:
 		var point: Vector3 = p.position
@@ -455,7 +518,7 @@ func _draw() -> void:
 		draw_arc(at,13,0,TAU,24,color,2,true)
 		draw_string(ThemeDB.fallback_font,at+Vector2(-5,5),p.name.left(1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
 	if field.orders.actor:
-		var center: Vector2 = get_viewport().get_mouse_position()
+		var center: Vector2 = get_viewport_rect().size*.5
 		draw_arc(center,8,0,TAU,24,Color.BLACK,3)
 		draw_arc(center,8,0,TAU,24,MINT,1)
 	for e in field.ballistics.pending:

@@ -9,6 +9,7 @@ var flash: MeshInstance3D
 var flash_time := 0.0
 var slot := -1
 var elapsed := 0.0
+var ads := 0.
 var kick := 0.0
 var previous := 0
 var phase := 0.0
@@ -110,7 +111,7 @@ func update_pose(unit, dt: float) -> void:
         slot = unit.kit.slot
         elapsed = 0.
         kick = 0.
-        rifle.mesh = unit.presentation.motion.weapon.mesh
+        rifle.mesh = unit.presentation.motion.weapon.mesh if unit.presentation and unit.presentation.motion else Parts.mesh("service_rifle" if slot==0 else "sidearm")
         rifle.position = Vector3(-.084,-1.425,.149) if slot==0 else Vector3(-.125,-1.37,.196)
         sight.visible = slot==0 and unit.kit.variant=="observer"
         flash.position = Parts.socket(profile.muzzle)+Vector3.BACK*.05
@@ -132,6 +133,9 @@ func update_pose(unit, dt: float) -> void:
     var settle := clampf(1.-pace,0.,1.)*(1.-dip)
     position = Vector3(.094-.022*settle+sin(phase)*pace*.012,-.115+dip*.035+cos(phase*2)*pace*.006+sin(elapsed*2)*sway,-.245+kick*profile.kick)
     rotation = Vector3(.054+kick*profile.rise-dip*.16,.095,-.02+dip*.58)
+    ads = move_toward(ads,1. if unit.kit.fire.aiming and unit.kit.remaining<=0 else 0.,dt*6.)
+    position = position.lerp(Vector3(0,-.07 if slot==0 else -.052,-.29),ads)
+    rotation = rotation.lerp(Vector3(kick*profile.rise,0,0),ads)
     hand.position = (Vector3(-.019,-.088,-.321) if slot==0 else Vector3(-.026,-.084,-.059))+Vector3(-.028,-.059,.117)*reload_phase
     var elbow := Vector3(-.21,-.27,.015)
     var wrist := hand.position+Vector3(-.017,-.024,.052)

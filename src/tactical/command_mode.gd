@@ -20,6 +20,9 @@ func _init(owner) -> void:
 func leave() -> void:
 	if not actor:
 		return
+	field.direct.clear_input()
+	field.direct.tool = ""
+	field.direct.message = ""
 	if is_instance_valid(view):
 		view.hide()
 		view.queue_free()
@@ -40,6 +43,7 @@ func leave() -> void:
 	actor.move_goal = actor.position
 	actor.velocity = Vector3.ZERO
 	actor = null
+	field.direct.sync()
 	follow = false
 	field.camera.global_transform = old_camera
 	field.feedback = "RTS control"
@@ -51,8 +55,8 @@ func toggle() -> void:
 	if field.selected.is_empty() or field.ended:
 		return
 	var unit: TacticalUnit = field.selected[0]
-	if not unit.deployed() or (unit.kind!="infantry" and unit.kit.item!="main_battle_tank") or unit.shelter>=0:
-		field.feedback = "Select a tank or infantry outside a building"
+	if not unit.deployed() or (unit.kind!="infantry" and not unit.kit.vehicle) or unit.shelter>=0:
+		field.feedback = "Select armor or infantry outside a building"
 		return
 	field.hud.select_all(unit)
 	field.hud.stop_units()
@@ -65,11 +69,14 @@ func toggle() -> void:
 	eye_height = unit.kit.eye_height()
 	yaw = unit.kit.vehicle.yaw if unit.kit.vehicle else field.camera_yaw
 	actor = unit
+	first_person = actor.kind=="infantry"
+	actor.visible = not first_person
+	field.direct.sync()
 	actor.pending_motion = 0.0
 	actor.retry_motion = 0.0
 	actor.possessed = true
 	pitch = 0.0
-	field.feedback = "RMB look / I view / LMB fire / K follow / V RTS"
+	field.feedback = "Mouse look / LMB fire / V RTS / Esc pause"
 	camera_step(0)
 
 func camera_step(dt: float) -> void:
@@ -94,21 +101,14 @@ func camera_step(dt: float) -> void:
 			field.camera.global_position = follow_pos
 			field.camera.look_at(eye+forward*6.)
 		return
-	var p := eye
-	if not first_person:
-		var desired := eye-forward*5.5+Vector3.UP*1.95
-		var query := PhysicsRayQueryParameters3D.create(eye,desired,1,[actor.get_rid()])
-		var hit := actor.get_world_3d().direct_space_state.intersect_ray(query)
-		p = desired if hit.is_empty() else hit.position+hit.normal*0.25
-		p.y = maxf(p.y,field.terrain_height_at(p)+0.45)
-	field.camera.global_position = p
+	field.camera.global_position = eye
 	field.camera.look_at(eye+forward*7)
-	if first_person and actor.presentation and actor.presentation.motion:
+	if first_person:
 		if not is_instance_valid(view):
-			view = ArmView.new() if ArmView.available() else WeaponView.new()
+			view = ArmView.new() if actor.presentation and actor.presentation.motion and ArmView.available() else WeaponView.new()
 			field.camera.add_child(view)
 			view.build(actor)
-		view.show()
+		view.visible = field.direct.tool==""
 		view.update_pose(actor,0.0 if field.paused else dt)
 		if view is ArmView:
 			field.camera.fov = lerpf(normal_fov,view.aim_fov,smoothstep(0.,1.,view.ads))
@@ -157,15 +157,23 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 		actor.presentation.rotation.y = atan2(-aim.x,-aim.z)
 
 func poll() -> void:
-	var axis := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	var view: Viewport = field.get_viewport()
-	var centered: bool = first_person and actor.kit.fire!=null
-	if actor.kit.fire:
-		actor.kit.fire.aiming = centered and Input.is_key_pressed(KEY_SHIFT)
-	drive(axis,view.get_visible_rect().size*.5 if centered else view.get_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and view.gui_get_hovered_control()==null)
+	field.direct.poll()
 
 func command(key: Key) -> void:
-	if key==KEY_I and actor:
+	if actor and actor.kit.fire:
+		if key>=KEY_1 and key<=KEY_9:
+			field.direct.select_slot(key-KEY_1+1)
+			return
+		if key in [KEY_CTRL,KEY_Z]:
+			var posture := 1 if key==KEY_CTRL else 2
+			actor.set_posture(0 if actor.kit.posture==posture else posture)
+			return
+		if key==KEY_Y:
+			field.direct.select_slot(1+(actor.kit.slot+1)%actor.kit.spec.arms.size())
+			return
+		if key==KEY_I or (field.direct.tool!="" and key in [KEY_M,KEY_R]):
+			return
+	if key==KEY_I and actor and actor.kit.vehicle and actor.kit.vehicle.tracked:
 		first_person = not first_person
 		if actor.kit.fire and not first_person:
 			actor.kit.fire.aiming = false

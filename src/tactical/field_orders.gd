@@ -4,6 +4,8 @@ const MODES := ["Direct","Assist","Autonomous"]
 var risks := [{},{}]
 var next_risk := 0.
 var cohort := 0
+var route_slice := 0
+const SLICES := 5
 
 func set_mode(field, mode: int) -> void:
 	for u in field.selected:
@@ -175,13 +177,17 @@ func objective(field, lead: TacticalUnit, base: Vector3, guard: bool) -> Vector3
 			score = cost
 	return goal
 
-func advance(field) -> void:
+func advance(field, slices := 1) -> void:
 	var start := Time.get_ticks_usec()
 	coordinate(field)
 	if field.time_elapsed>=next_risk:
 		update_risk(field)
 		next_risk = field.time_elapsed+2.
+	# Share the same two-second rotation across smaller batches on busy
+	# sectors. Slice IDs use the permanent roster number, including losses.
 	for unit in field.units:
+		if (unit.tactical_id >> 2)%slices!=route_slice:
+			continue
 		if unit.task=="Aid" and unit.path_index<unit.path.size():
 			continue
 		if field.operation.retreat[unit.team] or not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
@@ -232,5 +238,7 @@ func advance(field) -> void:
 		if not path.is_empty():
 			unit.order_move(path,unit.suppression<0.48)
 		decisions += 1
-	cohort = (cohort+1)%4
+	route_slice = (route_slice+1)%slices
+	if route_slice==0:
+		cohort = (cohort+1)%4
 	elapsed_us += Time.get_ticks_usec()-start

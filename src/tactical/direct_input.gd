@@ -1,0 +1,149 @@
+extends RefCounted
+## Only the foreground field owns the OS pointer. Never change global input
+## on behalf of a parked campaign viewport.
+var field
+var focused := true
+var captured := false
+var movement := {}
+var held := false
+var pressed := false
+var aiming := false
+var tool := ""
+var message := ""
+var until := 0
+
+func _init(owner) -> void:
+	field = owner
+
+func sync() -> void:
+	var active: bool = field.orders.actor!=null and focused and not field.paused and not field.ended and (field.campaign.is_empty() or field.field_control)
+	if active==captured:
+		return
+	captured = active
+	if active:
+		field.get_viewport().gui_release_focus()
+		field.get_window().gui_release_focus()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		clear_input()
+
+func clear_input(reset_movement := true) -> void:
+	if reset_movement:
+		movement.clear()
+	held = false
+	pressed = false
+	aiming = false
+	var u = field.orders.actor
+	if u:
+		u.trigger = false
+		u.sprinting = false
+		u.target = null
+		u.move_goal = u.position
+		if u.kit.fire:
+			u.kit.fire.aiming = false
+
+func focus(value: bool) -> void:
+	focused = value
+	sync()
+
+func hint(text: String) -> void:
+	message = text
+	until = Time.get_ticks_msec()+1500
+
+func slots(u) -> Dictionary:
+	var items := {}
+	for index in mini(9,u.kit.spec.arms.size()):
+		var id: String = u.kit.spec.arms[index]
+		items[index+1] = {"kind":"weapon","index":index,"name":u.Kit.data.weapons[id].name}
+	for entry in u.kit.spec.get("equipment",[]):
+		var key := int(entry.slot)
+		if not items.has(key) and entry.kind=="dressing" and u.medical.dressings>0:
+			items[key] = entry
+	return items
+
+func select_slot(key: int) -> void:
+	var u = field.orders.actor
+	var entry: Dictionary = slots(u).get(key,{})
+	if entry.is_empty():
+		hint("Slot %d empty" % key)
+		return
+	if u.kit.remaining>0 or u.kit.fire.burst>0:
+		hint("Finish reload or burst first")
+		return
+	if entry.kind=="weapon":
+		if u.kit.slot!=entry.index:
+			if not u.kit.equip(entry.index):
+				return
+			u.apply_weapon()
+		tool = ""
+	else:
+		tool = entry.kind
+	clear_input(false)
+	hint(entry.name)
+
+func apply_dressing(u) -> void:
+	var patient = null
+	for other in field.units:
+		if other.team!=u.team or not other.alive or other.carrier or other.exited or other.medical.bleed<=0:
+			continue
+		if other!=u and (u.position.distance_to(other.position)>5 or not u._clear_line(other,field.obstacles)):
+			continue
+		if not patient or field.triage.urgency(other)>field.triage.urgency(patient):
+			patient = other
+	if patient and field.triage.stabilize(u,patient,true):
+		hint("Stabilized #%d" % patient.tactical_id)
+		tool = ""
+		clear_input(false)
+	else:
+		hint("No bleeding casualty within 5 m")
+
+func handle(event: InputEvent) -> bool:
+	var u = field.orders.actor
+	if not u or not focused:
+		return false
+	if event is InputEventKey:
+		if captured and event.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_SHIFT]:
+			movement[event.keycode] = event.pressed
+			return true
+		if event.pressed and not event.echo:
+			var key: Key = event.keycode
+			if key==KEY_ESCAPE or (key==KEY_SPACE and field.campaign.is_empty()):
+				if field.host:
+					field.host.manager.set_paused(not field.paused)
+				else:
+					field.paused = not field.paused
+				sync()
+			elif key==KEY_V:
+				field.orders.leave()
+			elif captured:
+				field.orders.command(key)
+		return true
+	if not captured:
+		return false
+	if event is InputEventMouseMotion:
+		field.orders.look(event.screen_relative if event.screen_relative!=Vector2.ZERO else event.relative)
+		return true
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT:
+			held = event.pressed
+			pressed = pressed or held
+		elif event.button_index==MOUSE_BUTTON_RIGHT:
+			aiming = event.pressed
+		return true
+	return false
+
+func poll() -> void:
+	sync()
+	if not captured:
+		return
+	var u = field.orders.actor
+	var axis := Vector2(int(movement.get(KEY_D,false))-int(movement.get(KEY_A,false)),int(movement.get(KEY_S,false))-int(movement.get(KEY_W,false)))
+	var fire := (pressed or held) and tool==""
+	if u.kit.fire:
+		if tool=="dressing" and pressed:
+			apply_dressing(u)
+		u.kit.fire.aiming = aiming and tool=="" and u.kit.remaining<=0
+		u.sprinting = movement.get(KEY_SHIFT,false) and axis.y<0 and not fire and not u.kit.fire.aiming and u.kit.posture==0 and not u.kit.walking and u.kit.remaining<=0 and u.medical.zone!="leg"
+	field.orders.drive(axis,field.get_viewport().get_visible_rect().size*.5,fire)
+	pressed = false

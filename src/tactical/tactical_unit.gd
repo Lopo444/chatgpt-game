@@ -34,6 +34,7 @@ func deployed() -> bool:
 var primary: Dictionary
 var penetration := 0.0
 var possessed := false
+var sprinting := false
 var trigger := false
 var pending_motion := 0.0
 var retry_motion := 0.0
@@ -379,11 +380,19 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         offset.y = 0.0
         var limit: float = float(item["radius"]) + (1.7 if kind == "vehicle" else 0.8)
         if offset.length() > 0.1 and offset.length() < limit + 3.0:
-            direction += offset.normalized() * 1.4
+            if bounds<1000:
+                direction += offset.normalized() * 1.4
+            elif direction.dot(offset)<0:
+                var outward := offset.normalized()
+                var tangent := outward.cross(Vector3.UP)
+                if tangent.dot(direction)<0:
+                    tangent = -tangent
+                var weight := clampf((limit+3.-offset.length())/3.,0.,1.)
+                direction += (outward+tangent)*weight
     # Priority/yield: same-team units temporarily yield to the nearer unit's progress.
     # Collision remains enabled for both teams. No permanent collision-mask changes.
     var neighbor_pressure := 0
-    var gap_limit := 4.2 if kind=="vehicle" else 2.5
+    var gap_limit := 4.2 if kind=="vehicle" else (3.2 if bounds>=1000 else 2.5)
     var here := position
     for other: TacticalUnit in (neighborhood.candidates(here,gap_limit,neighborhood.nearby) if neighborhood else enemies):
         if other==self or not other.deployed():
@@ -395,6 +404,15 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             close = true
         if other.team==team and gap<gap_limit*gap_limit:
             neighbor_pressure += 1
+            # An occupied waypoint can be valid on the terrain grid. Steer
+            # around a stopped ally instead of replanning into the same cell.
+            if bounds>=1000 and not possessed and other.velocity.length_squared()<.1:
+                var ahead := other.position-here
+                ahead.y = 0.
+                var lateral := direction.normalized().cross(Vector3.UP)
+                var across := lateral.dot(ahead)
+                if direction.dot(ahead)>0. and absf(across)<reach:
+                    direction += lateral*(-1.6 if across>.001 else 1.6)
             if other.path_index > path_index and yield_seconds <= 0.0:
                 yield_seconds = 0.18
     var slowdown := 0.35 if yield_seconds > 0.0 else 1.0
@@ -426,6 +444,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             kit.vehicle.speed = 0.
             stuck_seconds += dt
     else:
+        if possessed and not sprinting and kit.posture==0:
+            pace *= .56 if kit.fire.aiming else .72
         if medical.zone=="leg":
             pace *= .62
         if kit.walking:

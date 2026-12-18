@@ -20,7 +20,7 @@ func open(game: GameManager, record: Dictionary) -> void:
 	field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	field.campaign = record
 	field.host = self
-	field.map_size = "small"
+	field.map_size = record.get("map_size","small")
 	field.map_seed = int(record.get("terrain_changes",{}).get("seed",record.seed))
 	field.set_campaign_location(record.site)
 	viewport_node.add_child(field)
@@ -55,8 +55,13 @@ func open(game: GameManager, record: Dictionary) -> void:
 func refresh_clock() -> void:
 	clock.text = "Earth   "+Time.get_datetime_string_from_unix_time(manager.game_state.simulation_unix_time,true).left(16)
 
+func _input(event: InputEvent) -> void:
+	if visible and field.field_control and field.direct.handle(event):
+		get_viewport().set_input_as_handled()
+
 func set_paused(value: bool) -> void:
 	field.paused = value
+	field.direct.sync()
 
 func focus_battle(show_field: bool) -> void:
 	if not show_field:

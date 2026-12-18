@@ -23,12 +23,13 @@ static func begin(state: GameState, ids: Array, site: Dictionary) -> String:
 	for id in ids:
 		counters.append_array(roster(state.formations[id]))
 	state.active_battle_refs.append(key)
-	state.battles[key] = {"participants":ids.duplicate(),"site":site.duplicate(),"seed":state.simulation_unix_time,
+	state.battles[key] = {"map_size":"sector","participants":ids.duplicate(),"site":site.duplicate(),"seed":state.simulation_unix_time,
 		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size(),"waves":{}}
 	for i in range(state.battle_history.size()-1,-1,-1):
 		var prior: Dictionary = state.battle_history[i]
 		if prior.has("terrain_changes") and GameState.Forces.xy(prior.site).distance_to(GameState.Forces.xy(site))<.0001:
 			state.battles[key].terrain_changes = prior.terrain_changes.duplicate(true)
+			state.battles[key].map_size = prior.terrain_changes.get("map_size","small")
 			break
 	return key
 
@@ -199,6 +200,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if not GameState.Forces.whole(record.get("seed")) or not record.get("site") is Dictionary:
 		return false
+	if record.get("map_size","small") not in ["small","sector"]:
+		return false
 	if record.has("terrain_changes") and not preload("res://src/tactical/field_damage.gd").valid(record.terrain_changes):
 		return false
 	var expected := []
@@ -222,6 +225,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 			return false
 	var snap: Variant = record.get("snapshot")
 	if not snap is Dictionary or not snap.get("units") is Array or snap.units.size()!=expected.size():
+		return false
+	if not GameState.Forces.whole(snap.get("route_slice",0)) or snap.get("route_slice",0)>=preload("res://src/tactical/field_orders.gd").SLICES:
 		return false
 	if not GameState.Forces.whole(snap.get("cohort",0)) or snap.get("cohort",0)>3 or not number(snap.get("next_ai",0)) or snap.get("next_ai",0)<0 or snap.get("next_ai",0)>0.51:
 		return false
