@@ -35,7 +35,7 @@ func wound(f,u,amount: float,incoming: Vector3,zone: String,show_fx: bool) -> vo
 		f.selected.erase(u)
 		f.release_route_reservation(u.tactical_id)
 		u.select(false)
-		u.set_posture(2)
+		u.show_casualty()
 		u.velocity = Vector3.ZERO
 		u.path.clear()
 		u.target = null
@@ -57,7 +57,7 @@ func prioritize(f, point: Vector3) -> void:
 func stabilize(medic,patient) -> bool:
 	if medic.team!=patient.team or not medic.deployed() or medic.possessed or medic.kind!="infantry" or medic.medical.dressings<1:
 		return false
-	if not patient.alive or patient.medical.bleed<=0 or medic.position.distance_squared_to(patient.position)>25:
+	if not patient.alive or patient.exited or patient.carrier or patient.medical.bleed<=0 or medic.position.distance_squared_to(patient.position)>25:
 		return false
 	medic.medical.dressings -= 1
 	patient.medical.bleed = 0.
@@ -92,6 +92,7 @@ func advance(f) -> void:
 		var m: Dictionary = u.medical
 		if m.state=="evacuated" and not u.carrier:
 			m.state = "stable"
+			u.show_casualty()
 		if m.bleed>0:
 			if m.state=="wounded" and u.hp-m.bleed*dt<u.max_hp*.22:
 				wound(f,u,0.,Vector3.ZERO,m.zone,false)

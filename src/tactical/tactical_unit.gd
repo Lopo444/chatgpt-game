@@ -175,6 +175,14 @@ func set_posture(value: int) -> void:
         if not presentation:
             model.position.y = 1.2*model.scale.y
 
+func show_casualty() -> void:
+    set_posture(2)
+    if presentation and presentation.motion:
+        presentation.motion.posture = 2
+        presentation.motion.hold = 0.
+        presentation.motion.start("flat",1.,0.)
+        presentation.player.advance(0.)
+
 func select(value: bool) -> void:
     selected = value
     indicator.visible = value
@@ -270,8 +278,6 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         target = null
     if tracked and not battle.intel.observed(team,tracked):
         tracked = null
-    if target != null and not target.deployed():
-        target = null
     scan_wait -= dt
     var nearest: TacticalUnit = null
     if not possessed and (stance == 2 or (stance == 1 and retaliate_time > 0.0)):
@@ -283,10 +289,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             var origin := position
             var range_sq := weapon_range*weapon_range
             for enemy: TacticalUnit in (neighborhood.candidates(origin,weapon_range,neighborhood.threats) if neighborhood else enemies):
-                if enemy.team==team or not enemy.deployed() or not battle.intel.detect(battle,self,enemy,obstacles):
+                if enemy.team==team or not enemy.deployed():
                     continue
                 var distance := origin.distance_squared_to(enemy.position)
-                if distance>range_sq:
+                if distance>range_sq or not battle.intel.detect(battle,self,enemy,obstacles):
                     continue
                 var cost := sqrt(distance)
                 if enemy.kind=="vehicle":

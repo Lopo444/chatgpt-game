@@ -74,6 +74,14 @@ func decay(now: float) -> void:
 				c.state = "identified" if age<2. else "last known"
 	smoke = smoke.filter(func(s): return s.until>now)
 
+func refresh_view(f) -> void:
+	observers.clear()
+	for u in f.units:
+		if u.team==0 and u.deployed():
+			observers.append([u.position,range_for(u)])
+		elif u.team==1:
+			u.visible = u.deployed() and observed(0,u)
+
 func advance(f) -> void:
 	if f.time_elapsed<next:
 		return

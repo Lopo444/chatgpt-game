@@ -34,7 +34,7 @@ static func issue(u, row: Dictionary) -> void:
 	if u.medical.state=="evacuated":
 		u.medical.state = "stable"
 	if u.medical.state in ["stable","down"]:
-		u.set_posture(2)
+		u.show_casualty()
 		u.collision_layer = 0
 		u.collision_mask = 0
 

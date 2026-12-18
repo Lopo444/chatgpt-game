@@ -455,7 +455,7 @@ func _step_field(dt: float) -> void:
 				var start := Time.get_ticks_usec()
 				u.presentation.advance(u.velocity, dt)
 				animation_us += Time.get_ticks_usec()-start
-				if raise_dust and u.kind=="vehicle" and u.velocity.length_squared()>12:
+				if u.visible and raise_dust and u.kind=="vehicle" and u.velocity.length_squared()>12:
 					effects.dust(u.global_position-u.velocity.normalized()*2.6+Vector3.UP*0.3)
 			if u.shelter>=0 and not u.seated:
 				_check_entry(u)
@@ -1015,6 +1015,7 @@ func restore_field(snap: Dictionary) -> void:
 		u.identity = row.get("identity",u.identity)
 		u.medical = row.get("medical",u.medical).duplicate()
 		if u.medical.state in ["down","stable"]:
+			u.show_casualty()
 			u.collision_layer = 0
 			u.collision_mask = 0
 		u.exited = row.get("exited",false)
@@ -1060,3 +1061,4 @@ func restore_field(snap: Dictionary) -> void:
 				if u.seated:
 					u.collision_layer = 0
 					u.collision_mask = 0
+	intel.refresh_view(self)

@@ -119,13 +119,18 @@ static func reorganize(state, id: String, action: String, other := "") -> bool:
 		"split":
 			if g.personnel<2 or g.equipment.rifle_squad<2:
 				return false
+			var original := g.duplicate(true)
 			var half := g.duplicate(true)
 			half.personnel = floori(g.personnel*0.5)
 			g.personnel -= half.personnel
 			for item in g.equipment:
 				half.equipment[item] = floori(g.equipment[item]*0.5)
 				g.equipment[item] -= half.equipment[item]
-			preload("res://src/military/veterans.gd").divide(g,half)
+			if g.has("veterans"):
+				preload("res://src/military/veterans.gd").divide(g,half)
+				if not g.equipment.rifle_squad or not half.equipment.rifle_squad:
+					g.merge(original,true)
+					return false
 			half.supply = floori(g.supply*0.5)
 			g.supply -= half.supply
 			half.erase("callsign")
@@ -141,7 +146,8 @@ static func reorganize(state, id: String, action: String, other := "") -> bool:
 			for item in g.equipment:
 				if b.equipment[item]+g.equipment[item]>spec.equipment[item]:
 					return false
-			g.veterans = g.get("veterans",[])+b.get("veterans",[])
+			if b.has("veterans"):
+				g.veterans = g.get("veterans",[])+b.veterans
 			g.personnel += b.personnel
 			for item in g.equipment:
 				g.equipment[item] += b.equipment[item]

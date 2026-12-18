@@ -78,6 +78,7 @@ func setup(game) -> void:
 			attribution.add_theme_constant_override("outline_size",5)
 			attribution.position = Vector2(15,237)
 			add_child(attribution)
+	map.get_parent().clip_contents = true
 	map.draw.connect(draw_map)
 	map.gui_input.connect(pan)
 	box(Rect2(340,14,600,72),overview)
@@ -478,14 +479,32 @@ func _draw() -> void:
 	for unit in field.selected:
 		if field.camera.is_position_behind(unit.position):
 			continue
+		if not field.orders.actor and unit.path_index<unit.path.size() and unit==field.selected[0]:
+			var start: Vector2 = field.camera.unproject_position(unit.position)
+			for i in range(unit.path_index,mini(unit.path.size(),unit.path_index+64)):
+				var goal: Vector3 = unit.path[i]
+				goal.y = field.terrain_height_at(goal)+.15
+				if field.camera.is_position_behind(goal):
+					break
+				var stop: Vector2 = field.camera.unproject_position(goal)
+				draw_dashed_line(start,stop,Color("80e6cecd"),2.,7.)
+				start = stop
+			draw_arc(start,7,0,TAU,16,MINT,2.)
 		var at: Vector2 = field.camera.unproject_position(unit.position+Vector3.UP*2.4)
 		draw_rect(Rect2(at-Vector2(10,0),Vector2(20,4)),Color("122131"))
 		draw_rect(Rect2(at-Vector2(10,0),Vector2(20*unit.hp/unit.max_hp,3)),MINT)
 	for item in field.obstacles:
-		if not item.has("garrison") or item.destroyed or (not field.boarding and item.garrison.occupants.is_empty()):
+		if not item.has("garrison") or item.destroyed:
+			continue
+		var known := 0
+		for index in item.garrison.occupants:
+			var occupant = field.units[index]
+			if occupant.team==0 or field.intel.observed(0,occupant):
+				known += 1
+		if not field.boarding and not known:
 			continue
 		if field.camera.is_position_behind(item.position):
 			continue
 		var at: Vector2 = field.camera.unproject_position(item.position+Vector3.UP*3)
 		draw_rect(Rect2(at-Vector2(22,12),Vector2(44,24)),Color("102236"))
-		draw_string(ThemeDB.fallback_font,at+Vector2(-15,5),"%d / %d" % [item.garrison.occupants.size(),item.garrison.capacity],HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
+		draw_string(ThemeDB.fallback_font,at+Vector2(-15,5),"%d / %d" % [known,item.garrison.capacity],HORIZONTAL_ALIGNMENT_LEFT,-1,14,GOLD)
