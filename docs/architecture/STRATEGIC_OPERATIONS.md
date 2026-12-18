@@ -6,6 +6,12 @@ Work began at the clean f3f67bd merge of fe9a763 and a9ac17a. The new branch is 
 
 The path checker exempts only the specific external motions input and the shadow survey screenshot prefix in the two source files that consume them. The editor import produced dummy-renderer texture warnings. For local validation, use a writable per-test application data directory. Default sandbox log rotation failed before startup. Blender itself was not launched. Its bundled Python 3.13.13 handled local verification because the Windows Python aliases failed.
 
+## Field command on Earth
+
+Click a friendly marker to inspect it. Click again to cycle a stack. Ctrl-click adds or removes a formation. Gold rings show selection, cyan rings indicate support and orange rings indicate combat. The card describes the last selected formation. Organize opens the chain of command with the map selection. Headquarters summarize their subordinates without owning additional inventory.
+
+Right-click land to order the selected units. Each order is validated separately. If some fail, the status line reports how many were accepted. Halt or Shift-right-click stops eligible units. Select one formation to intercept a wartime contact or return to its assigned field. The tactical wave selector shows the current wave number and total. A blocked attempt keeps its sector warning until a retry or field reload. The order, arrival and successful entry survive saves. Selection and warning messages are temporary.
+
 ## Play the first operation
 
 1. Start as the United Kingdom. Open Diplomacy with D, choose France, and confirm Declare war. Existing scenario hostility alone grants no transport access.

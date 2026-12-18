@@ -11,6 +11,7 @@ var entry: HBoxContainer
 var support: OptionButton
 var feedback := Label.new()
 var waves: OptionButton
+var blocked := {}
 var last_ids := []
 var last_pool := []
 var buttons := {}
@@ -96,11 +97,14 @@ func setup(game) -> void:
 		action(menu,"Pause / resume",func(): field.paused = not field.paused,"Space   /   Queue before resuming")
 	else:
 		support = OptionButton.new()
+		support.fit_to_longest_item = false
+		support.clip_text = true
 		menu.add_child(support)
 		action(menu,"Request support",request_support,"Dispatch an idle formation from Earth")
 		waves = OptionButton.new()
 		waves.fit_to_longest_item = false
 		waves.clip_text = true
+		waves.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		menu.add_child(waves)
 		entry = HBoxContainer.new()
 		menu.add_child(entry)
@@ -153,6 +157,7 @@ func refresh_waves(s: GameState, record: Dictionary) -> void:
 	waves.visible = not ids.is_empty()
 	entry.hide()
 	status.text = "SUPPORT"
+	status.modulate = GOLD
 	if last_ids!=ids:
 		last_ids = ids
 		waves.clear()
@@ -166,23 +171,50 @@ func refresh_waves(s: GameState, record: Dictionary) -> void:
 		var g: Dictionary = s.formations[id]
 		var wave: Dictionary = record.waves[id]
 		var label := "Arrived / choose entry"
+		if blocked.has(id):
+			label = blocked[id]
 		if not g.target.is_empty():
 			label = "Traveling / %dm" % ceili((wave.arrival-s.simulation_unix_time)/60.0)
 		elif wave.sector!="":
 			label = "Deployed / "+wave.sector
-		var title := id.trim_prefix("formation_")+" / "+label
+		var title := GameState.Command.title(s,id)+" / "+label
 		if waves.get_item_text(i)!=title:
 			waves.set_item_text(i,title)
 		if i==waves.selected:
+			var caption := "%d/%d   %s" % [i+1,ids.size(),GameState.Command.title(s,id)]
+			if waves.text!=caption:
+				waves.text = caption
+			waves.tooltip_text = title
 			entry.visible = g.target.is_empty() and wave.sector==""
 			var items := PackedStringArray()
 			for item in g.equipment:
-				items.append("%d %s" % [g.equipment[item],item.replace("_"," ")])
+				items.append("%d %s" % [g.equipment[item],item.replace("_"," ").replace("rifle squad","squad kits")])
+			status.modulate = GOLD if blocked.has(id) else MINT
 			status.text = "%s / %d people\n%s\n%s" % [GameState.Forces.templates[g.kind].name,g.personnel,", ".join(items),label]
 
 func land(lane: int) -> void:
 	var host = field.host
-	field.feedback = "Wave deployed" if host.manager.deploy_support(host.key,lane,waves.get_item_metadata(waves.selected)) else "Blocked or unsafe. Try another sector."
+	if waves.selected<0:
+		return
+	var id: String = waves.get_item_metadata(waves.selected)
+	var record: Dictionary = field.campaign
+	if id not in record.waves or id in record.participants:
+		return
+	if host.manager.deploy_support(host.key,lane,id):
+		blocked.erase(id)
+		field.feedback = "Wave deployed"
+	else:
+		var g: Dictionary = host.manager.game_state.formations[id]
+		if g.target:
+			field.feedback = "Still traveling"
+			return
+		blocked[id] = "Blocked / "+["West","Mid","East"][lane+1]
+		if field.units.size()+preload("res://src/military/engagement.gd").roster(g).size()>field.unit_limit:
+			field.feedback = "Field capacity reached. Wait for space."
+		elif not host.manager.routes.access(g.owner,record.site.adm0):
+			field.feedback = "Land access denied."
+		else:
+			field.feedback = "No safe route or space. Retry or switch sector."
 
 func request_support() -> void:
 	if support.selected>=0:
@@ -251,9 +283,10 @@ func refresh(dt: float) -> void:
 			last_pool = pool
 			support.clear()
 			for id in pool:
-				support.add_item(id.trim_prefix("formation_"))
+				support.add_item(GameState.Command.title(s,id))
 				support.set_item_metadata(support.item_count-1,id)
-		menu.get_child(2).disabled = support.item_count==0
+		support.visible = support.item_count>0
+		menu.get_child(2).visible = support.visible
 		if support.item_count==0 and record.waves.is_empty():
 			status.text += "   /   None available"
 	strip.get_parent().visible = not field.selected.is_empty()

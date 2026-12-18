@@ -65,7 +65,16 @@ func exercise_waves(first: String, second: String) -> void:
 			blocked.append(cell)
 	hud.land(-1)
 	hud.refresh(1.0)
-	check(hud.entry.visible and field.units.size()==initial,"blocked west")
+	check(hud.entry.visible and field.units.size()==initial and hud.status.text.contains("Blocked / West"),"blocked west")
+	if DisplayServer.get_name()!="headless":
+		game.enter_battle(first)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var path := "res://tools/reports/"+"waves"+str(image.get_width())
+		image.save_png(path+".png")
+		image.resize(800,450,Image.INTERPOLATE_LANCZOS)
+		image.save_png(path+"-small.png")
 	for cell in blocked:
 		grid.set_point_solid(cell,false)
 	hud.land(1)
@@ -218,7 +227,7 @@ func run() -> void:
 		check(game.battle_hosts.is_empty() and game.game_state.battle_history.size()==2,"two AI settlements")
 		print("two AI battles ticks ",ticks," wall ms ",(Time.get_ticks_usec()-auto_start)/1000)
 		check(game.load_game(2),"restore pair")
-	exercise_waves(first,second)
+	await exercise_waves(first,second)
 	check(game.load_game(2),"restore before waves")
 	start = Time.get_ticks_usec()
 	check(game.withdraw(first),"withdraw")
