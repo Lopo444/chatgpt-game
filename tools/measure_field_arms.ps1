@@ -1,7 +1,8 @@
 param(
     [string]$GodotPath = "",
     [ValidateSet("Compatibility","Forward","Both")][string]$Renderer = "Compatibility",
-    [string]$ReportDirectory = ""
+    [string]$ReportDirectory = "",
+    [switch]$EnvironmentOnly
 )
 # Wrap the existing 15-second combat benchmark without changing its simulation.
 $ErrorActionPreference = "Stop"
@@ -16,6 +17,7 @@ $null = New-Item -ItemType Directory -Force -Path $ReportDirectory
 $out = (Resolve-Path -LiteralPath $ReportDirectory).Path
 $device = Get-Command nvidia-smi.exe -ErrorAction SilentlyContinue
 $cases = [ordered]@{"72"="normal fast";"150"="mixed large fast";"300"="infantry legacy fast"}
+if ($EnvironmentOnly) { $cases.Remove("150") }
 $methods = if ($Renderer -eq "Both") { @("Compatibility","Forward") } else { @($Renderer) }
 $rows = @()
 foreach ($method in $methods) {
