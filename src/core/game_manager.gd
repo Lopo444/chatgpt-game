@@ -474,6 +474,8 @@ func reinforce(key: String, id: String) -> bool:
 	var g: Dictionary = game_state.formations.get(id,{})
 	if record.is_empty() or g.is_empty() or g.origin.is_empty() or game_state.engaged(id) or g.personnel<=0:
 		return false
+	if not battle_hosts.has(key) or battle_hosts[key].field.operation.retreat[0]:
+		return false
 	if Engagement.roster(g).is_empty() or g.owner!=game_state.formations[record.participants[0]].owner:
 		return false
 	if g.owner!=game_state.selected_country_id or not g.target.is_empty():
@@ -500,7 +502,7 @@ func deploy_support(key: String, lane: int, id := "") -> bool:
 		return false
 	var g: Dictionary = game_state.formations[id]
 	var field = battle_hosts[key].field
-	if field.ended or g.owner!=game_state.selected_country_id or not g.target.is_empty() or g.origin.is_empty():
+	if field.ended or field.operation.retreat[0] or g.owner!=game_state.selected_country_id or not g.target.is_empty() or g.origin.is_empty():
 		return false
 	if GameState.Forces.xy(g.origin).distance_to(GameState.Forces.xy(record.site))>0.001 or not routes.access(g.owner,record.site.adm0):
 		return false
@@ -524,9 +526,7 @@ func withdraw(key: String) -> bool:
 	var field = battle_hosts[key].field
 	if field.ended or game_state.formations[game_state.battles[key].participants[0]].owner!=game_state.selected_country_id:
 		return false
-	field._on_objective_victory(1)
-	finish_engagement(key,true)
-	return true
+	return field.operation.request(field,0)
 
 func intercept_order(id: String) -> String:
 	if intercept(id):
@@ -636,7 +636,8 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 	for id in record.waves.keys():
 		if id not in record.participants:
 			_halt(id,false)
-	var result := Engagement.resolve(game_state,key,field.winner_team,field.units,withdrawn)
+	withdrawn = withdrawn or field.operation.retreat[0]
+	var result := Engagement.resolve(game_state,key,field.winner_team,field.units,withdrawn,field.operation.retreat[1])
 	_close_field(key)
 	if result.is_empty():
 		return

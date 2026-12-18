@@ -62,7 +62,7 @@ func run() -> void:
 			assert(not game.deploy_support(key,0))
 			var field = game.battle_hosts[key].field
 			field.units[0].take_hit(10000)
-			assert(game.withdraw(key))
+			assert(preload("res://tests/withdrawal_steps.gd").complete(game,key))
 			assert(game.game_state.formations[line].personnel<600)
 		peak = maxi(peak,OS.get_static_memory_usage())
 		if hour%12==0:

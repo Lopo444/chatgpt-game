@@ -114,7 +114,7 @@ func refresh() -> void:
 				moving += 1
 		if moving+ready>0:
 			support = "   |   %d traveling / %d ready" % [moving,ready]
-		labels[key].text = "%s   /   %s   /   %ds   /   Tickets %d : %d%s\n%s" % [record.site.name,status,field.time_elapsed,field.objectives.tickets[0],field.objectives.tickets[1],support,"    /    ".join(participants)]
+		labels[key].text = "%s   /   %s   /   %ds   /   %s%s\n%s" % [record.site.name,status,field.time_elapsed,field.operation.orders[0],support,"    /    ".join(participants)]
 
 func display_name(id: String) -> String:
 	if not game.game_state.formations.has(id):
@@ -144,9 +144,9 @@ func add_battle(key: String) -> void:
 	button(actions,"Withdraw",func():
 		if confirm!=key:
 			confirm=key
-			notice.text = "Withdraw from "+key+"? Press Withdraw again to concede control and return survivors to reserve."
+			notice.text = "Withdraw from "+key+"? Press Withdraw again to order a physical retreat."
 		else:
 			confirm=""
-			notice.text = "Survivors returned to reserve." if game.withdraw(key) else "Only the initiating country can withdraw."
+			notice.text = "Withdrawal ordered. Resume the clock to move. F7 in the field cancels." if game.withdraw(key) else "Only the initiating country can withdraw."
 			refresh())
 	rows.add_child(HSeparator.new())

@@ -17,6 +17,7 @@ var campaign := {}
 var boarding := false
 var feedback := ""
 var field_control := false
+var operation := preload("res://src/tactical/operation.gd").new()
 var intel := preload("res://src/tactical/field_intel.gd").new()
 var ballistics := preload("res://src/tactical/ballistics.gd").new()
 var tactics := preload("res://src/tactical/field_orders.gd").new()
@@ -173,6 +174,7 @@ func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 func _create_operations_systems() -> void:
 	objectives = ObjectiveScript.new() as TacticalObjectiveManager
 	add_child(objectives)
+	objectives.campaign = not campaign.is_empty()
 	objectives.setup(procedural_objectives)
 	objectives.battle_decided.connect(_on_objective_victory)
 	statistics = StatisticsScript.new() as TacticalBattleStatistics
@@ -289,6 +291,7 @@ func _unit_destroyed(unit: TacticalUnit) -> void:
 		orders.leave()
 	release_slot(units.find(unit))
 	selected.erase(unit)
+	operation.next = minf(operation.next,time_elapsed+1.)
 	if statistics != null:
 		statistics.record_loss(unit.team, unit.kind)
 
@@ -414,6 +417,8 @@ func _step_field(dt: float) -> void:
 	_deliver(dt)
 	neighborhood.rebuild(units)
 	intel.advance(self)
+	if not campaign.is_empty():
+		operation.tick(self)
 	if time_elapsed>=next_order:
 		next_order = time_elapsed+0.5
 		tactics.advance(self)
@@ -450,7 +455,9 @@ func _step_field(dt: float) -> void:
 		if u.alive:
 			if u.team == 0: blue += 1
 			else: red += 1
-	if blue == 0 or red == 0:
+	if not campaign.is_empty():
+		operation.resolve(self)
+	elif blue == 0 or red == 0:
 		winner_team = -1 if blue == red else (0 if red == 0 else 1)
 		ended = true
 
@@ -464,6 +471,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
+			KEY_F7:
+				if not campaign.is_empty():
+					if operation.retreat[0]:
+						operation.cancel(self)
+					else:
+						operation.automatic = not operation.automatic
 			KEY_F6:
 				if not orders.actor and not selected.is_empty():
 					tactics.set_mode(self,(selected[0].autonomy+1)%3)
@@ -912,12 +925,13 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.combat_version = 1
+	snap.operation = operation.snapshot()
 	snap.intel = intel.snapshot()
 	snap.flights = ballistics.pending.duplicate(true)
 	snap.bodies = remains.snapshot()
@@ -936,6 +950,7 @@ func snapshot_field() -> Dictionary:
 
 func restore_field(snap: Dictionary) -> void:
 	field_step = int(snap.get("step",0))
+	operation.restore(snap.get("operation",{}))
 	intel.restore(snap.get("intel",{}))
 	ballistics.pending = snap.get("flights",[]).duplicate(true)
 	time_elapsed = snap.elapsed
@@ -967,6 +982,13 @@ func restore_field(snap: Dictionary) -> void:
 			u.take_hit(u.hp,Vector3.ZERO,false,false)
 			continue
 		u.hp = row.hp
+		u.exited = row.get("exited",false)
+		u.abandoned = row.get("abandoned",false)
+		if u.exited or u.abandoned:
+			u.visible = u.abandoned
+			if u.exited:
+				u.collision_layer = 0
+				u.collision_mask = 0
 		u.cooldown_left = row.cooldown
 		u.suppression = row.suppression
 		u.stance = int(row.stance)

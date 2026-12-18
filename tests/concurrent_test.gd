@@ -91,11 +91,11 @@ func exercise_waves(first: String, second: String) -> void:
 	check(field.units.size()==initial+3 and s.battles[first].waves[ids[2]].sector=="East","exact restored roster")
 	check(not game.deploy_support(first,0,ids[0]),"duplicate after reload")
 	field.units[initial].take_hit(10000)
-	check(game.withdraw(first) and s.battles[second].waves.size()==2,"independent queues")
+	check(preload("res://tests/withdrawal_steps.gd").complete(game,first) and s.battles[second].waves.size()==2,"independent queues")
 	for i in ids.size():
 		var g: Dictionary = s.formations[ids[i]]
 		check(g.personnel==(0 if i==2 else 40) and g.equipment.rifle_squad==(0 if i==2 else 4),"wave inventory "+ids[i])
-	check(game.deploy_support(second,0,ids[3]) and game.withdraw(second),"settle second")
+	check(game.deploy_support(second,0,ids[3]) and preload("res://tests/withdrawal_steps.gd").complete(game,second),"settle second")
 	check(not s.engaged(ids[4]),"release undeployed wave")
 
 func run() -> void:
@@ -230,12 +230,12 @@ func run() -> void:
 	await exercise_waves(first,second)
 	check(game.load_game(2),"restore before waves")
 	start = Time.get_ticks_usec()
-	check(game.withdraw(first),"withdraw")
+	check(preload("res://tests/withdrawal_steps.gd").complete(game,first),"withdraw")
 	print("settle us ",Time.get_ticks_usec()-start)
 	check(game.game_state.occupations.has("region_usa_california"),"occupation")
 	check(game.game_state.formations[A].origin.is_empty() and game.game_state.formations[A].personnel>0,"survivors")
-	check(game.battle_hosts.has(second) and not game.withdraw(first),"independent settlement")
-	check(game.withdraw(second) and game.game_state.battle_history.size()==2,"outcomes")
+	check(game.battle_hosts.has(second) and not preload("res://tests/withdrawal_steps.gd").complete(game,first),"independent settlement")
+	check(preload("res://tests/withdrawal_steps.gd").complete(game,second) and game.game_state.battle_history.size()==2,"outcomes")
 	check(GameState.Mobilization.reorganize(game.game_state,A,"disband"),"retire veteran")
 	check(game.save_game(3) and game.load_game(3) and game.game_state.battle_history.size()==2,"archive")
 	game.start_new_game("usa")
@@ -266,7 +266,7 @@ func run() -> void:
 	old_save.battles[key].pending = B
 	check(migrated.from_dictionary(old_save,8) and migrated.battles[key].waves.has(B),"single pending migration")
 	check(game.save_game(1),"pending save")
-	check(game.withdraw(key) and game.game_state.formations[B].target.is_empty(),"support recall")
+	check(preload("res://tests/withdrawal_steps.gd").complete(game,key) and game.game_state.formations[B].target.is_empty(),"support recall")
 	check(game.load_game(1),"pending load")
 	game.set_paused(false)
 	game._process(60.0)
@@ -290,7 +290,12 @@ func run() -> void:
 	var field = game.battle_hosts[key].field
 	check(field.units.size()==33 and field.units.back().team==0,"wave composition")
 	field.units.back().take_hit(10000)
-	check(game.withdraw(key) and game.game_state.formations[B].equipment.main_battle_tank==6,"support reconciliation")
+	check(game.withdraw(key) and not field.ended,"withdrawal requires movement")
+	check(game.save_game(1) and game.load_game(1),"mid-withdrawal reload")
+	field = game.battle_hosts[key].field
+	check(field.operation.retreat[0] and not field.operation.automatic,"retreat restored")
+	field.operation.cancel(field)
+	check(preload("res://tests/withdrawal_steps.gd").complete(game,key) and game.game_state.formations[B].equipment.main_battle_tank==6,"support reconciliation")
 	main.free()
 	if DisplayServer.get_name()!="headless":
 		for i in 4:

@@ -4,6 +4,8 @@ class_name TacticalUnit
 signal damaged_visual(at: Vector3, infantry: bool, fatal: bool, seated_inside: bool)
 signal unit_destroyed(unit: TacticalUnit)
 
+var exited := false
+var abandoned := false
 var autonomy := 0
 var intent := Vector3.INF
 var task := "Direct"
@@ -25,7 +27,7 @@ var carrier := 0
 var cargo := 0
 
 func deployed() -> bool:
-    return alive and carrier==0
+    return alive and carrier==0 and not exited and not abandoned
 var primary: Dictionary
 var penetration := 0.0
 var possessed := false

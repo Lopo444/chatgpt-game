@@ -282,6 +282,9 @@ func refresh(dt: float) -> void:
 	if field.ended:
 		state = ["VICTORY","DEFEAT","DRAW"][field.winner_team]
 	overview.text = "%s     %02d:%02d     /     BLUE  %d       RED  %d\n%s" % [state,int(field.time_elapsed/60),int(field.time_elapsed)%60,obj.tickets[0],obj.tickets[1],obj.summary()]
+	if not field.campaign.is_empty():
+		var policy := "Cancel exit" if field.operation.retreat[0] else ("Auto exit" if field.operation.automatic else "Manual exit")
+		overview.text = "%s   %02d:%02d   /   %s   /   F7 %s\n%s" % [state,int(field.time_elapsed/60),int(field.time_elapsed)%60,field.operation.orders[0],policy,obj.summary()]
 	if field.campaign.is_empty():
 		status.text = "RESERVES     %d CP" % obj.command_points[0]
 		if not field.dispatch.is_empty():

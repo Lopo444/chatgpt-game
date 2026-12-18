@@ -66,6 +66,22 @@ func run():
 	f.orders.toggle()
 	assert(a.possessed and a.path.is_empty() and not a.intent.is_finite())
 	f.orders.leave()
+	f.objectives.campaign = true
+	f.objectives.tickets = [0.,0.]
+	f.objectives.tick(10800.,f.units)
+	assert(not f.ended)
+	for u in f.units:
+		if u.team==1:
+			for pool in u.kit.pools.values():
+				pool.fill(0)
+	f.time_elapsed = 16
+	for i in 3:
+		f.operation.assess(f,1)
+	assert(f.operation.retreat[1] and not f.operation.retreat[0])
+	assert(f.operation.path_out(f,b).size()>0)
+	f.operation.request(f,0)
+	f.operation.cancel(f)
+	assert(not f.operation.retreat[0])
 	f.free()
 	print("Operations field tests passed.")
 	quit()

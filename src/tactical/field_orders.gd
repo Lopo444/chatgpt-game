@@ -162,6 +162,10 @@ func objective(field, lead: TacticalUnit, base: Vector3, guard: bool) -> Vector3
 	var score := INF
 	for point in field.objectives.objectives:
 		var cost: float = lead.position.distance_to(point.position)
+		if field.operation.orders[lead.team]!="Advance":
+			cost += point.position.distance_to(base)*.85
+			if point.owner==lead.team:
+				cost -= 75
 		if point.owner==lead.team:
 			cost += 60 if not guard or cost>32 else -24
 		elif point.owner>=0:
@@ -178,7 +182,7 @@ func advance(field) -> void:
 		update_risk(field)
 		next_risk = field.time_elapsed+2.
 	for unit in field.units:
-		if not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
+		if field.operation.retreat[unit.team] or not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
 			continue
 		var automatic: bool = unit.team==1 or unit.autonomy==2 or (unit.autonomy==1 and unit.intent.is_finite())
 		var follow: bool = field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad

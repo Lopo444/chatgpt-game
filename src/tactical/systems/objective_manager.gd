@@ -2,6 +2,7 @@ extends Node3D
 class_name TacticalObjectiveManager
 signal battle_decided(winner: int)
 var objectives:Array[Dictionary]=[]
+var campaign := false
 var tickets:=[500.0,500.0]
 var command_points:=[100.0,100.0]
 var capture_rate:=24.0
@@ -35,6 +36,8 @@ func tick(delta:float,units:Array)->void:
         if int(objective["owner"])>=0:owned[int(objective["owner"])]+=1
         _update_marker(index)
     command_points[0]+=delta*(0.65+owned[0]*0.55);command_points[1]+=delta*(0.65+owned[1]*0.55)
+    if campaign:
+        return
     if owned[0]>owned[1]:tickets[1]=maxf(0,tickets[1]-(owned[0]-owned[1])*bleed_per_objective*delta)
     elif owned[1]>owned[0]:tickets[0]=maxf(0,tickets[0]-(owned[1]-owned[0])*bleed_per_objective*delta)
     elif owned[0]==owned[1]:

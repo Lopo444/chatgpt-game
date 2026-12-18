@@ -22,11 +22,11 @@ static func begin(state: GameState, ids: Array, site: Dictionary) -> String:
 		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size(),"waves":{}}
 	return key
 
-static func resolve(state: GameState, key: String, winner: int, units: Array, withdrawn: bool) -> Dictionary:
+static func resolve(state: GameState, key: String, winner: int, units: Array, withdrawn: bool, red_out := false) -> Dictionary:
 	var record: Dictionary = state.battles.get(key,{})
 	if record.is_empty() or record.counters.size()!=units.size():
 		return {}
-	var summary := {"id":key,"winner":winner,"withdrawn":withdrawn,"site":record.site,"participants":record.participants,
+	var summary := {"id":key,"winner":winner,"red_withdrawn":red_out,"withdrawn":withdrawn,"site":record.site,"participants":record.participants,
 		"losses":[],"time":state.simulation_unix_time}
 	var offset := 0
 	for slot in record.participants.size():
@@ -42,7 +42,7 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 			var counter: Dictionary = record.counters[i]
 			var count := int(counter.amount)
 			total += count
-			if not units[i].alive:
+			if not units[i].alive or units[i].abandoned:
 				g.equipment[counter.item] -= count
 				lost[counter.item] = lost.get(counter.item,0)+count
 				casualties += count
@@ -54,7 +54,7 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 		g.readiness = maxi(0,stock.y-(1200 if winner==team else 3000))
 		g.supply = maxi(0,stock.x-1500)
 		summary.losses.append({"personnel":people,"equipment":lost})
-		if withdrawn and team==0:
+		if (withdrawn and team==0) or (team==1 and red_out):
 			g.origin = {}
 			g.readiness = maxi(0,g.readiness-2000)
 	state.battles.erase(key)
@@ -206,6 +206,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 			return false
 		if u.get("intent",[])!=[] and not vector_ok(u.intent):
 			return false
+	if snap.has("operation") and not preload("res://src/tactical/operation.gd").valid(snap.operation):
+		return false
 	if snap.has("intel") and not preload("res://src/tactical/field_intel.gd").valid(snap.intel,expected.size()):
 		return false
 	var booked := {}
