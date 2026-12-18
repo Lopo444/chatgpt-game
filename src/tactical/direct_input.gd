@@ -2,6 +2,9 @@ extends RefCounted
 ## Only the foreground field owns the OS pointer. Never change global input
 ## on behalf of a parked campaign viewport.
 var field
+var preferences := ConfigFile.new()
+var remote := false
+var last_pointer := Vector2.INF
 var focused := true
 var captured := false
 var movement := {}
@@ -14,16 +17,24 @@ var until := 0
 
 func _init(owner) -> void:
 	field = owner
+	preferences.load("user://display.cfg")
 
 func sync() -> void:
 	var active: bool = field.orders.actor!=null and focused and not field.paused and not field.ended and (field.campaign.is_empty() or field.field_control)
-	if active==captured:
+	var use_remote: bool = preferences.get_value("controls","remote_pointer",false)
+	var mode := Input.MOUSE_MODE_CONFINED_HIDDEN if use_remote else Input.MOUSE_MODE_CAPTURED
+	# A focus or window-mode change can release the OS pointer independently.
+	if active==captured and (not active or Input.mouse_mode==mode or DisplayServer.get_name()=="headless"):
 		return
 	captured = active
 	if active:
 		field.get_viewport().gui_release_focus()
 		field.get_window().gui_release_focus()
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		remote = use_remote
+		last_pointer = Vector2.INF
+		Input.mouse_mode = mode
+		if remote:
+			Input.warp_mouse(field.get_window().get_visible_rect().size*.5)
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		clear_input()
@@ -108,7 +119,9 @@ func handle(event: InputEvent) -> bool:
 			return true
 		if event.pressed and not event.echo:
 			var key: Key = event.keycode
-			if key==KEY_ESCAPE or (key==KEY_SPACE and field.campaign.is_empty()):
+			if key==KEY_ESCAPE:
+				return false
+			if key==KEY_SPACE and field.campaign.is_empty():
 				if field.host:
 					field.host.manager.set_paused(not field.paused)
 				else:
@@ -122,14 +135,24 @@ func handle(event: InputEvent) -> bool:
 	if not captured:
 		return false
 	if event is InputEventMouseMotion:
-		field.orders.look(event.screen_relative if event.screen_relative!=Vector2.ZERO else event.relative)
+		if remote:
+			# Absolute desktop streams can deliver clicks but no raw captured motion.
+			if last_pointer.is_finite():
+				field.orders.look(event.position-last_pointer)
+			last_pointer = event.position
+		else:
+			field.orders.look(event.screen_relative if event.screen_relative!=Vector2.ZERO else event.relative)
 		return true
 	if event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_LEFT:
 			held = event.pressed
 			pressed = pressed or held
 		elif event.button_index==MOUSE_BUTTON_RIGHT:
-			aiming = event.pressed
+			if preferences.get_value("controls","toggle_ads",false):
+				if event.pressed:
+					aiming = not aiming
+			else:
+				aiming = event.pressed
 		return true
 	return false
 

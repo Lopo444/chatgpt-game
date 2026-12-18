@@ -71,6 +71,12 @@ func toggle() -> void:
 	actor = unit
 	first_person = actor.kind=="infantry"
 	actor.visible = not first_person
+	# Deployment and tactical planning can both be paused when V is pressed.
+	if field.paused:
+		if field.host:
+			field.host.manager.set_paused(false)
+		else:
+			field.paused = false
 	field.direct.sync()
 	actor.pending_motion = 0.0
 	actor.retry_motion = 0.0
@@ -120,8 +126,11 @@ func camera_step(dt: float) -> void:
 			view.hide()
 
 func look(motion: Vector2) -> void:
-	yaw -= motion.x*0.004
-	pitch = clampf(pitch-motion.y*0.004,-0.85,0.85)
+	var prefs: ConfigFile = field.direct.preferences
+	var speed := .004*clampf(float(prefs.get_value("controls","sensitivity",1.)),.1,3.)
+	yaw -= motion.x*speed
+	var vertical := -1. if prefs.get_value("controls","invert",false) else 1.
+	pitch = clampf(pitch-motion.y*speed*vertical,-1.4,1.4)
 
 func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 	var delta := Vector3(axis.x,0,axis.y).limit_length().rotated(Vector3.UP,yaw)
@@ -173,12 +182,7 @@ func command(key: Key) -> void:
 			return
 		if key==KEY_I or (field.direct.tool!="" and key in [KEY_M,KEY_R]):
 			return
-	if key==KEY_I and actor and actor.kit.vehicle and actor.kit.vehicle.tracked:
-		first_person = not first_person
-		if actor.kit.fire and not first_person:
-			actor.kit.fire.aiming = false
-		actor.visible = actor.kind=="vehicle" or not first_person
-		camera_step(0)
+	if key==KEY_I and actor:
 		return
 	if key==KEY_V:
 		toggle()

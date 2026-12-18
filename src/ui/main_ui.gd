@@ -46,6 +46,8 @@ var slot_action: String = "load"
 func _ready() -> void:
 	preferences.load("user://display.cfg")
 	_build_ui()
+	var pause_menu = preload("res://src/ui/session_menu.gd").new()
+	pause_menu.setup.call_deferred(null,self,preferences)
 	_connect_signals()
 	game_manager.battle_view_changed.connect(func(active): visible = not active)
 	game_manager.battle_report.connect(func(message):
@@ -382,11 +384,15 @@ func _build_economic_screen(panel: PanelContainer) -> void:
 func _build_settings(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
 	var fullscreen := CheckButton.new()
+	fullscreen.visibility_changed.connect(func():
+		fullscreen.set_pressed_no_signal(preferences.get_value("display","fullscreen",false)))
 	fullscreen.text = "Fullscreen"
 	fullscreen.button_pressed = preferences.get_value("display","fullscreen",false)
 	layout.add_child(fullscreen)
 	var mute := CheckButton.new()
 	mute.text = "Mute audio"
+	mute.visibility_changed.connect(func():
+		mute.set_pressed_no_signal(preferences.get_value("display","mute",false)))
 	mute.button_pressed = preferences.get_value("display","mute",false)
 	layout.add_child(mute)
 	var pace := OptionButton.new()
@@ -927,9 +933,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not strategic_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
-		KEY_ESCAPE:
-			_show_panel(strategic_panel)
-			context.hide()
 		KEY_SPACE: _on_pause_pressed()
 		KEY_E: _on_economy_pressed()
 		KEY_D: open_foreign()

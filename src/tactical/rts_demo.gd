@@ -133,7 +133,10 @@ func _ready() -> void:
 		feedback = "Plan deployment, then press Space to begin."
 	_build_camera()
 	_build_ui()
+	hud.visible = direct.preferences.get_value("gameplay","hud",true)
 	if campaign.is_empty():
+		var pause_menu = preload("res://src/ui/session_menu.gd").new()
+		pause_menu.setup(self,null,direct.preferences)
 		_spawn_armies()
 	else:
 		var planned := []
@@ -283,7 +286,7 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	add_child(unit)
 	position.y = terrain_services.elevation_at(position)
 	unit.global_position = position
-	unit.autonomy = 2 if team==1 or not campaign.is_empty() else 0
+	unit.autonomy = 2 if team==1 or not campaign.is_empty() else clampi(int(direct.preferences.get_value("gameplay","autonomy",0)),0,2)
 	unit.task = "Deploy" if unit.autonomy else "Hold"
 	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.equipment.get(item,catalog.units[kind]))
 	if kind=="infantry":
@@ -520,7 +523,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H: _cycle_stance()
 			KEY_F: _reinforce()
 			KEY_F5: get_tree().reload_current_scene()
-			KEY_ESCAPE: paused = not paused if campaign.is_empty() else paused
 			_: orders.command(event.keycode)
 	if orders.actor:
 		return
