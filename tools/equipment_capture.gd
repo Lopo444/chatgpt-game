@@ -14,6 +14,8 @@ func snap(key: String, frames := 4) -> void:
     print(key)
 
 func run() -> void:
+    root.borderless = true
+    root.size = Vector2i(1920,1080)
     DirAccess.make_dir_recursive_absolute("res://tools/reports")
     var field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
     field.map_size = "sector"
