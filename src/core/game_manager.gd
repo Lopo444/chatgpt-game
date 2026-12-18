@@ -71,6 +71,7 @@ func start_new_game(country_id: String = "", preferred_speed := 1) -> void:
 
 	_close_field()
 	game_state = new_state
+	routes.treaties = game_state.treaties
 	simulation_clock.reset()
 	if preferred_speed in SimulationClock.SPEED_MULTIPLIERS:
 		simulation_clock.speed_multiplier = preferred_speed
@@ -95,6 +96,7 @@ func load_game(slot: int) -> bool:
 
 	_close_field()
 	game_state = loaded_state
+	routes.treaties = game_state.treaties
 	simulation_clock.reset()
 	simulation_clock.speed_multiplier = int(game_state.playback.speed)
 	simulation_clock.pending_minutes = game_state.playback.pending
@@ -312,7 +314,6 @@ func _process(delta: float) -> void:
 	var seconds_per_step: int = simulation_clock.get_fixed_step_seconds()
 	for minute in step_count:
 		game_state.advance_simulation(seconds_per_step)
-		_arrivals()
 		if not economy_simulation.advance_clock(game_state, seconds_per_step):
 			game_error.emit("Economic simulation update failed.")
 		GameState.Mobilization.minute(game_state,production_delivered.emit)
@@ -463,34 +464,36 @@ func reinforce(key: String, id: String) -> bool:
 	var g: Dictionary = game_state.formations.get(id,{})
 	if record.is_empty() or g.is_empty() or g.origin.is_empty() or game_state.engaged(id) or g.personnel<=0:
 		return false
-	if record.pending!="" or record.participants.size()!=2 or g.owner!=game_state.formations[record.participants[0]].owner:
+	if Engagement.roster(g).is_empty() or record.pending!="" or record.participants.size()!=2 or g.owner!=game_state.formations[record.participants[0]].owner:
 		return false
 	if not order_formation(id,GameState.Forces.xy(record.site)):
 		return false
 	record.pending=id
 	return true
 
-func _arrivals() -> void:
-	for key in game_state.active_battle_refs:
-		var record: Dictionary = game_state.battles[key]
-		if record.pending=="":
-			continue
-		var g: Dictionary = game_state.formations[record.pending]
-		if not g.target.is_empty():
-			continue
-		var id: String = record.pending
-		record.pending=""
-		if g.origin.is_empty() or GameState.Forces.xy(g.origin).distance_to(GameState.Forces.xy(record.site))>0.001:
-			continue
-		var field = battle_hosts[key].field
-		if field.ended:
-			continue
-		record.participants.append(id)
-		record.red_end = record.counters.size()
-		for counter in Engagement.roster(g):
-			record.counters.append(counter)
-			field.spawn_campaign_counter(record.counters.size()-1)
-		record.snapshot = field.snapshot_field()
+func deploy_support(key: String, lane: int) -> bool:
+	var record: Dictionary = game_state.battles.get(key,{})
+	if record.get("pending","")=="" or not battle_hosts.has(key):
+		return false
+	var id: String = record.pending
+	var g: Dictionary = game_state.formations[id]
+	var field = battle_hosts[key].field
+	if field.ended or g.owner!=game_state.selected_country_id or not g.target.is_empty() or g.origin.is_empty():
+		return false
+	if GameState.Forces.xy(g.origin).distance_to(GameState.Forces.xy(record.site))>0.001 or not routes.access(g.owner,record.site.adm0):
+		return false
+	var counters := Engagement.roster(g)
+	var slots := preload("res://src/tactical/entry_zone.gd").positions(field,counters,lane)
+	if slots.is_empty():
+		return false
+	record.pending = ""
+	record.participants.append(id)
+	record.red_end = record.counters.size()
+	for i in counters.size():
+		record.counters.append(counters[i])
+		field.spawn_campaign_counter(record.counters.size()-1,slots[i])
+	record.snapshot = field.snapshot_field()
+	return true
 
 func withdraw(key: String) -> bool:
 	if not battle_hosts.has(key):
@@ -506,7 +509,7 @@ func intercept(id: String) -> bool:
 	if not game_active or game_state.engaged(id):
 		return false
 	var group: Dictionary = game_state.formations.get(id,{})
-	if group.is_empty() or group.owner!=game_state.selected_country_id or group.personnel<=0:
+	if group.is_empty() or group.owner!=game_state.selected_country_id or group.personnel<=0 or Engagement.roster(group).is_empty():
 		return false
 	# Prefer an actual contact when the player explicitly chooses to engage.
 	for candidate in contacts():
@@ -518,31 +521,41 @@ func intercept(id: String) -> bool:
 		var enemy: Dictionary = game_state.formations[other_id]
 		var site := formation_location(id)
 		var other_site := formation_location(other_id)
-		if routes.relation(group.owner,enemy.owner)!="hostile" or not routes.access(group.owner,site.get("adm0","")) or not routes.access(enemy.owner,other_site.get("adm0","")) or enemy.personnel<=0:
+		if routes.relation(group.owner,enemy.owner)!="hostile" or not routes.access(group.owner,site.get("adm0","")) or not routes.access(enemy.owner,other_site.get("adm0","")) or enemy.personnel<=0 or Engagement.roster(enemy).is_empty() or site.is_empty() or other_site.is_empty():
 			continue
-		if not group.target.is_empty():
-			_halt(id,false)
-		if not enemy.target.is_empty():
-			_halt(other_id,false)
+		if not group.target.is_empty() and not _halt(id,false):
+			continue
+		if not enemy.target.is_empty() and not _halt(other_id,false):
+			continue
 		var key := Engagement.begin(game_state,[id,other_id],group.origin)
 		_open_field(key)
 		enter_battle(key)
 		return true
-	if group.target.is_empty():
-		return false
-	if game_state.simulation_unix_time<=group.departure or Engagement.roster(group).is_empty():
-		return false
-	for other in game_state.formations:
-		var opponent: Dictionary = game_state.formations[other]
-		if game_state.engaged(other) or routes.relation(group.owner,opponent.owner)!="hostile" or not opponent.origin.is_empty() or Engagement.roster(opponent).is_empty():
-			continue
-		if not _halt(id,true):
-			return false
-		var key := Engagement.begin(game_state,[id,other],group.origin)
-		_open_field(key)
-		enter_battle(key)
-		return true
 	return false
+
+func negotiate(other: String, pact: String) -> bool:
+	var country := game_state.selected_country_id
+	if other==country or not game_state.countries.has(other) or pact not in ["war","peace","trade","access","allied","sanctions"]:
+		return false
+	var pair := routes.pair_key(country,other)
+	if routes.treaties.get(pair)=="war" and pact not in ["war","peace"]:
+		return false
+	# Repatriate only once combat is settled. Never invalidate an in-flight save.
+	if pact not in ["war","allied","access"]:
+		for id in game_state.formations:
+			var g: Dictionary = game_state.formations[id]
+			if g.owner not in [country,other]:
+				continue
+			if not g.target.is_empty() or (g.origin.get("adm0",g.owner) in [country,other] and g.origin.get("adm0",g.owner)!=g.owner and game_state.engaged(id)):
+				return false
+		for b in game_state.battles.values():
+			if routes.pair_key(game_state.formations[b.participants[0]].owner,game_state.formations[b.participants[1]].owner)==pair:
+				return false
+		for g in game_state.formations.values():
+			if g.owner in [country,other] and g.origin.get("adm0",g.owner)!=g.owner and g.origin.adm0 in [country,other]:
+				g.origin = {}
+	routes.treaties[pair] = pact
+	return true
 
 func finish_engagement(key := "", withdrawn := false) -> void:
 	if key=="" and battle_host!=null:

@@ -22,6 +22,9 @@ func run() -> void:
 	check(game.order_formation(id,Vector2(-121.09,38.58)),"order")
 	game.set_paused(false)
 	game._process(1.0)
+	check(not game.intercept(id),"no reserve interception")
+	check(game.negotiate("gbr","war"),"declare war")
+	GameState.Forces.settle(game.game_state.formations.formation_gbr_line,game.formation_location(id),game.game_state.simulation_unix_time)
 	check(game.intercept(id),"intercept")
 	game.set_paused(true)
 	var f = game.battle_host.field

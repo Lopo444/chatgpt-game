@@ -7,6 +7,7 @@ var roster := HBoxContainer.new()
 var map := Control.new()
 var menu := VBoxContainer.new()
 var sector: OptionButton
+var entry := HBoxContainer.new()
 var support: OptionButton
 var feedback := Label.new()
 var last_pool := []
@@ -95,6 +96,10 @@ func setup(game) -> void:
 		support = OptionButton.new()
 		menu.add_child(support)
 		action(menu,"Request support",request_support,"Dispatch an idle formation from Earth")
+		menu.add_child(entry)
+		for lane in [-1,0,1]:
+			action(entry,["West","Mid","East"][lane+1],land.bind(lane),"Attempt safe entry on the friendly edge")
+		entry.hide()
 	var blood := OptionButton.new()
 	for label in ["Blood / Off","Blood / Reduced","Blood / Full"]:
 		blood.add_item(label)
@@ -134,6 +139,10 @@ func setup(game) -> void:
 func buy(category: String,title: String) -> void:
 	if field.purchase(category,title):
 		field.feedback = title+" ordered"
+
+func land(lane: int) -> void:
+	var host = field.host
+	field.feedback = "Wave deployed" if host.manager.deploy_support(host.key,lane) else "Blocked or unsafe. Try another sector."
 
 func request_support() -> void:
 	if support.selected>=0:
@@ -192,10 +201,13 @@ func refresh(dt: float) -> void:
 	elif field.host:
 		var s = field.host.manager.game_state
 		var record = field.campaign
+		entry.visible = record.pending!="" and s.formations[record.pending].target.is_empty()
+		support.visible = not entry.visible
+		menu.get_child(2).visible = not entry.visible
 		status.text = "SUPPORT"
 		var pool := []
 		if record.pending!="":
-			status.text += "   /   %dm" % ceili((s.formations[record.pending].arrival-s.simulation_unix_time)/60.0)
+			status.text += "   /   Choose entry" if entry.visible else "   /   %dm" % ceili((s.formations[record.pending].arrival-s.simulation_unix_time)/60.0)
 		elif record.participants.size()==2:
 			for id in s.formations:
 				var g: Dictionary = s.formations[id]

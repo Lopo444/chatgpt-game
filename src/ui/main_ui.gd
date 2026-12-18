@@ -288,11 +288,11 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 		map_view.operations.cycle())
 	action_layout.add_child(roster)
 	var battle := _create_button("Intercept")
-	battle.tooltip_text = "Engage nearby opposition or trigger a reserve interception after one minute of movement."
+	battle.tooltip_text = "Engage a deployed hostile patrol within 12 km on accessible land."
 	action_layout.add_child(battle)
 	battle.pressed.connect(func():
 		if not game_manager.intercept(map_view.operations.selected):
-			_update_status("Select a free moving formation after one strategic minute, or open Battles to rejoin."))
+			_update_status("No available hostile contact within 12 km. Select a deployed force and close the distance."))
 	var board := preload("res://src/ui/battle_board.gd").new()
 	board.name = "BattleBoard"
 	add_child(board)

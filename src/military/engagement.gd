@@ -88,9 +88,9 @@ static func valid_all(data: Dictionary) -> bool:
 			return false
 		if record.pending!="":
 			var support: Dictionary = data.formations.get(record.pending,{})
-			if support.is_empty() or support.owner!=data.formations[ids[0]].owner or support.target.is_empty():
+			if support.is_empty() or support.owner!=data.formations[ids[0]].owner or support.origin.is_empty() or support.personnel<=0 or roster(support).is_empty():
 				return false
-			if GameState.Forces.xy(support.target).distance_to(GameState.Forces.xy(record.site))>0.001:
+			if GameState.Forces.xy(support.origin if support.target.is_empty() else support.target).distance_to(GameState.Forces.xy(record.site))>0.001:
 				return false
 			ids.append(record.pending)
 		for id in ids:

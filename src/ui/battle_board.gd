@@ -105,7 +105,7 @@ func refresh() -> void:
 		var support := ""
 		if record.pending!="":
 			var eta := ceili((state.formations[record.pending].arrival-state.simulation_unix_time)/60.0)
-			support = "   |   Support in %d min" % eta
+			support = "   |   Enter to deploy support" if eta<=0 else "   |   Support in %d min" % eta
 		labels[key].text = "%s   /   %s   /   %ds   /   Tickets %d : %d%s\n%s" % [record.site.name,status,field.time_elapsed,field.objectives.tickets[0],field.objectives.tickets[1],support,"    /    ".join(participants)]
 
 func display_name(id: String) -> String:

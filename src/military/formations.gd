@@ -65,7 +65,7 @@ static func settle(g: Dictionary, point: Dictionary, now: int) -> void:
 	g.arrival = 0
 
 static func order(g: Dictionary, destination: Dictionary, now: int, router: RefCounted, control: Dictionary) -> bool:
-	if not Router.access(g.owner,destination.get("adm0","")) or (g.origin.is_empty() and destination.adm0!=g.owner):
+	if not router.access(g.owner,destination.get("adm0","")) or (g.origin.is_empty() and destination.adm0!=g.owner):
 		return false
 	var end := xy(destination)
 	var cell_value: int = router.sample(Router.cell(end))
@@ -132,7 +132,7 @@ static func migrate(groups: Dictionary, now: int, control: Dictionary) -> void:
 			if not order(g,target,now,Router.new(),control):
 				push_warning("Legacy order held at origin because no supported route was found.")
 
-static func valid_route(g: Dictionary, now: int) -> bool:
+static func valid_route(g: Dictionary, now: int, treaties := {}) -> bool:
 	if not g.get("route") is Array or not whole(g.get("rest")) or g.rest>now:
 		return false
 	for key in ["supply","readiness"]:
@@ -144,6 +144,7 @@ static func valid_route(g: Dictionary, now: int) -> bool:
 	var used := 0
 	var p := xy(g.origin)
 	var router := Router.new()
+	router.treaties = treaties
 	var previous := Router.cell(p)
 	for step in g.route:
 		if not step is Array or step.size()!=4:
@@ -177,6 +178,8 @@ static func valid(data: Dictionary, version: int) -> bool:
 	if not groups is Dictionary or groups.size()!=data.military_formation_refs.size() or (version<8 and groups.size()!=data.countries.size()*2):
 		return false
 	var index = null
+	var permissions := Router.new()
+	permissions.treaties = data.get("treaties",{})
 	for id in data.military_formation_refs:
 		var g: Variant = groups.get(id)
 		if not g is Dictionary or not data.countries.has(g.get("owner")) or not templates.has(g.get("kind")):
@@ -208,12 +211,12 @@ static func valid(data: Dictionary, version: int) -> bool:
 			if index == null:
 				index = preload("res://src/world/admin_index.gd").new()
 			var actual: Dictionary = index.lookup(xy(point))
-			if actual.is_empty() or not Router.access(g.owner,actual.adm0):
+			if actual.is_empty() or not permissions.access(g.owner,actual.adm0):
 				return false
 			for field in ["adm0","region_id","territory_id"]:
 				if actual[field]!=point.get(field):
 					return false
-		if version>=5 and not valid_route(g,int(data.simulation_unix_time)):
+		if version>=5 and not valid_route(g,int(data.simulation_unix_time),permissions.treaties):
 			return false
 		if g.target.is_empty():
 			if g.arrival!=0 or g.departure!=0:

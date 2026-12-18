@@ -23,6 +23,9 @@ func run() -> void:
 	game.set_paused(false)
 	game._process(1.0)
 	var start := Time.get_ticks_usec()
+	check(not game.intercept(ID),"no reserve interception")
+	check(game.negotiate("gbr","war"),"declare war")
+	GameState.Forces.settle(game.game_state.formations.formation_gbr_line,game.formation_location(ID),game.game_state.simulation_unix_time)
 	check(game.intercept(ID),"interception")
 	print("create us ",Time.get_ticks_usec()-start)
 	var host = game.battle_host

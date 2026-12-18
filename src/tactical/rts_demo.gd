@@ -122,7 +122,7 @@ func _ready() -> void:
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
 
-func spawn_campaign_counter(i: int) -> void:
+func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 	var support := i>=int(campaign.get("red_end",campaign.counters.size()))
 	var team := 0 if i<int(campaign.blue_count) or support else 1
 	var slot := i if team==0 else i-int(campaign.blue_count)
@@ -130,7 +130,7 @@ func spawn_campaign_counter(i: int) -> void:
 		slot = i-int(campaign.red_end)+12
 	var base := blue_spawn if team==0 else red_spawn
 	var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
-	_spawn_unit(team,campaign.counters[i].kind,base+offset,campaign.counters[i].item)
+	_spawn_unit(team,campaign.counters[i].kind,base+offset if entry==Vector3.INF else entry,campaign.counters[i].item)
 	if host:
 		var owner_slot := 2 if support else team
 		var group: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]

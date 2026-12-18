@@ -2,16 +2,38 @@ extends RefCounted
 ## North-positive cells. IDs occupy the low 13 bits, then road, river and summit.
 static var relations: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/campaign_relations.json"))
 
-static func relation(actor: String, country: String) -> String:
+var treaties := {}
+
+static func valid_treaties(data: Dictionary) -> bool:
+	var links = data.get("treaties",{})
+	if not links is Dictionary:
+		return false
+	for pair in links:
+		if not pair is String:
+			return false
+		var ids: PackedStringArray = pair.split("|")
+		if ids.size()!=2 or ids[0]>=ids[1] or not data.countries.has(ids[0]) or not data.countries.has(ids[1]):
+			return false
+		if links[pair] not in ["war","peace","allied","access","trade","sanctions"]:
+			return false
+	return true
+
+static func pair_key(a: String,b: String) -> String:
+	return a+"|"+b if a<b else b+"|"+a
+
+func relation(actor: String, country: String) -> String:
 	if actor==country:
 		return "friendly"
+	var pact: String = treaties.get(pair_key(actor,country),"")
+	if pact!="":
+		return "hostile" if pact=="war" else pact
 	for kind in ["allied","hostile"]:
 		if country in relations.get(actor,{}).get(kind,[]):
 			return kind
 	return "neutral"
 
-static func access(actor: String, country: String) -> bool:
-	return actor==country or country in relations.get(actor,{}).get("allied",[])
+func access(actor: String, country: String) -> bool:
+	return relation(actor,country) in ["friendly","allied","access"] or treaties.get(pair_key(actor,country))=="war"
 
 const ROAD := 8192
 const RIVER := 16384
