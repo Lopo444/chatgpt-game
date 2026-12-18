@@ -1,0 +1,23 @@
+{
+  "carbine": {
+    "source":"rifle", "receiver":["UpperReceiver","LowerReceiver"], "magazine":["MagazineBody"],
+    "slide":[], "muzzle":[0,0,-0.607], "eject":[0.022,0.004,-0.065],
+    "hip":[0.107,-0.109,-0.368], "sight":[0,-0.070,-0.397], "aim_fov":43,
+    "support":[0,-0.009,0.008],"strong":[0,0.012,0],
+    "configs":{
+      "line":{"aperture":true,"barrel":"Crown","handguard":"Handguard","stock":"Stock","kit":["FrontSight"],"finish":"graphite"},
+      "observer":{"barrel":"Suppressor","handguard":"Handguard","stock":"Stock","kit":["Optic","GlassLens","Laser"],"finish":"sand","muzzle":[0,0,-0.710],"sight":[0,-0.075,-0.335],"aim_fov":32}
+    }
+  },
+  "pistol": {
+    "source":"pistol","receiver":["Frame"],"magazine":["Magazine","Mag_Follower","Bullet","Case"],
+    "slide":["Slide","RearSight","FrontSight"],"muzzle":[0,0,-0.165],"eject":[0.014,0,-0.038],
+    "hip":[0.07,-0.082,-0.35],"sight":[0,-0.024,-0.373],"aim_fov":46,
+    "support":[-0.005,-0.053,0.296],"strong":[0,0.031,-0.015],
+    "configs":{"line":{"kit":["FrontSight"],"finish":"steel"}}
+  },
+  "materials":{
+    "coated_steel":[0.64,0.43],"anodized":[0.49,0.5],"polymer":[0,0.62],"rubber":[0,0.79],"glass":[0.08,0.14],
+    "paint":[0.16,0.58],"concrete":[0,0.88],"wood":[0,0.77],"soil":[0,0.96],"vegetation":[0,0.86]
+  }
+}

@@ -83,7 +83,7 @@ func _create_environment()->void:
     env.background_color=colors.get(biome,Color(0.48,0.66,0.82));env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=env.background_color.lightened(0.2);env.ambient_light_energy=0.85;world.environment=env;root.add_child(world)
     var sky := ProceduralSkyMaterial.new()
     sky.sky_top_color = env.background_color.darkened(0.27)
-    sky.sky_horizon_color = env.background_color.lightened(0.64)
+    sky.sky_horizon_color = env.background_color.lightened(0.44)
     sky.ground_horizon_color = sky.sky_horizon_color
     env.sky = Sky.new()
     env.sky.sky_material = sky
@@ -100,13 +100,31 @@ func _create_environment()->void:
     if half_extent>=500:
         env.fog_density *= .38
     env.fog_sun_scatter = 0.14
-    env.ambient_light_energy = 0.76
-    var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.5;sun.shadow_enabled=true;root.add_child(sun)
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    env.ambient_light_energy = 0.59
+    env.ambient_light_color = sky.sky_horizon_color.darkened(.09)
+    env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+    env.tonemap_mode = Environment.TONE_MAPPER_ACES
+    env.tonemap_exposure = .86
+    env.background_energy_multiplier = .79
+    var quality := RenderingServer.get_current_rendering_method()=="forward_plus"
+    if quality:
+        if root.is_inside_tree() and root.get_viewport().msaa_3d==Viewport.MSAA_DISABLED:
+            root.get_viewport().msaa_3d = Viewport.MSAA_2X
+        env.ssao_enabled = true
+        env.ssao_radius = .42
+        env.ssao_intensity = 1.45
+        env.ssao_detail = .48
+        env.ssao_light_affect = .2
+    var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.32;sun.shadow_enabled=true;root.add_child(sun)
+    sun.light_color = Color(1.,.964,.914)
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.directional_shadow_split_1 = .064 if quality else .19
+    sun.directional_shadow_split_2 = .205
+    sun.directional_shadow_split_3 = .47
     sun.directional_shadow_max_distance = 175.0
     sun.directional_shadow_blend_splits = true
     sun.shadow_bias = .065
-    sun.shadow_normal_bias = 1.25
+    sun.shadow_normal_bias = .94
     sun.light_angular_distance = .48
 
 func _create_heightfield() -> void:
