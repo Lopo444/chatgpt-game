@@ -8,6 +8,7 @@ Start the standalone field at res://scenes/tactical/rts_demo.tscn. In campaign, 
 - C cycles standing, crouched and prone. L toggles walking. Y swaps rifle and pistol. R starts a partial reload or cancels an infantry reload without moving ammunition. Empty magazines reload automatically if reserves remain. Reloading locks weapon changes and firing.
 - V takes the selected infantryman directly into first person. Mouse movement looks, RMB aims and LMB fires. WASD moves, Shift sprints forward, Ctrl crouches and Z goes prone. M cycles the selector and 1–9 select issued equipment. K requests squad follow. V returns to RTS. Esc pauses or resumes. Focus loss and pause release the cursor. Armor starts in chase view and tanks retain I for crew view.
 - F6 cycles squad autonomy modes. The selected lead's task, objective, movement and nearby contact reports appear at right. See the [current controls, equipment and test results](../phase6d1_report.md).
+- After capture, Autonomous squads can leave a security element and continue toward unsecured objectives. Local threats, low readiness or defensive orders can keep them nearby. Assist stays within the assigned capture area. Stop switches selected troops to Direct and holds their position. Operational withdrawal takes priority.
 - Standalone starts paused. Space starts or pauses it. F5 reloads the standalone scene. In campaign use strategic time controls.
 
 ## Authority and limits

@@ -136,5 +136,104 @@ func run():
 	f.operation.cancel(f)
 	assert(not f.operation.retreat[0])
 	f.free()
+	if not await secured_objective():
+		quit(1)
+		return
 	print("Operations field tests passed.")
 	quit()
+
+# Use the real capture clock, squad cohorts, path reservations and movement.
+func secured_objective() -> bool:
+	var f = load("res://scenes/tactical/rts_demo.tscn").instantiate()
+	var roster := []
+	for i in 13:
+		roster.append({"kind":"infantry","item":"rifle_squad","amount":4})
+	f.campaign = {"snapshot":{},"participants":["a","b"],"waves":{},"blue_count":12,"counters":roster}
+	f.map_size = "sector"
+	f.field_control = true
+	root.add_child(f)
+	f.set_process(false)
+	f.set_physics_process(false)
+	var point = f.objectives.objectives[1]
+	var center: Vector3 = point.position
+	for i in 12:
+		var u = f.units[i]
+		u.position = center+Vector3((i%4-1.5)*3,0,(i/4-1)*3)
+		u.position.y = f.terrain_height_at(u.position)
+		u.move_goal = u.position
+		u.intent = center
+	f.objectives.tick(2.,f.units)
+	assert(point.owner==0)
+	var hold = f.units[4]
+	var assist = f.units[5]
+	f.hud.select_all(hold)
+	f.hud.stop_units()
+	var origin: Vector3 = hold.position
+	assist.autonomy = 1
+	var ai = f.tactics
+	var lead = f.units[0]
+	var mobile = f.units[6]
+	ai.coordinate(f)
+	var post: Vector3 = ai.assigned(f,lead)
+	var hidden = f.units.back()
+	var saved: Vector3 = hidden.position
+	hidden.position = post
+	ai.coordinate(f)
+	assert(ai.assigned(f,lead)==post and f.intel.contacts[0].is_empty())
+	hidden.position = saved
+	f.operation.orders[0] = "Defend"
+	ai.coordinate(f)
+	assert(ai.assigned(f,mobile).distance_to(center)<14)
+	f.operation.orders[0] = "Advance"
+	for u in f.units.slice(6,12):
+		u.suppression = .4
+	ai.coordinate(f)
+	assert(ai.assigned(f,mobile).distance_to(center)<14 and mobile.task=="Regroup")
+	for u in f.units.slice(6,12):
+		u.suppression = 0.
+	mobile.intent = center
+	for i in 4:
+		ai.advance(f)
+	print("Captured ",center," guard ",lead.move_goal," mobile ",mobile.move_goal)
+	assert(not mobile.intent.is_finite() and mobile.move_goal.distance_to(center)>100)
+	assert(assist.intent==center and assist.move_goal.distance_to(center)<14)
+	var posts := []
+	for u in f.units.slice(0,4):
+		assert(u.task=="Defend" and u.path.size()>0)
+		assert(u.move_goal.distance_to(center)>4 and u.move_goal.distance_to(center)<21)
+		assert(f.Entry.clear(f,u.move_goal,u.kind))
+		assert(not f.navigation.grids.infantry.is_point_solid(f.navigation.to_cell(u.move_goal)))
+		for p in posts:
+			assert(p.distance_to(u.move_goal)>=5)
+		posts.append(u.move_goal)
+	f.paused = false
+	for i in 360:
+		f._step_field(1./60.)
+	print("Defender destinations ",posts)
+	print("After 6 seconds ",lead.position," forward squad ",mobile.position," held ",hold.position)
+	assert(hold.task=="Hold" and hold.path.is_empty() and hold.position.distance_to(origin)<.2)
+	assert(lead.position.distance_to(center)>4 and lead.position.distance_to(center)<14)
+	assert(mobile.position.distance_to(center)>20 and point.owner==0)
+	assert(assist.position.distance_to(center)<14 and assist.intent==center)
+	if DisplayServer.get_name()!="headless":
+		f.hud.select_all(lead)
+		f.camera.position = center+Vector3(16,61,28)
+		f.camera.look_at(center+Vector3.RIGHT*16)
+		f.hud.refresh(1.)
+		for frame in 5:
+			await RenderingServer.frame_post_draw
+		var pic := root.get_texture().get_image()
+		assert(pic.save_png("res://tools/reports/objective_defense.png")==OK)
+		pic.resize(800,450,Image.INTERPOLATE_LANCZOS)
+		pic.save_png("res://tools/reports/objective_defense_small.png")
+	# A friendly force near a reported approach can reinforce the position.
+	var report: Vector3 = center+Vector3.RIGHT*32
+	f.intel.contacts[0]["test"] = {"p":B.pack(report),"confidence":.8,"state":"suspected","kind":"infantry"}
+	ai.coordinate(f)
+	assert(ai.assigned(f,mobile).distance_to(center)<14 and mobile.task=="Support")
+	f.operation.request(f,0)
+	for i in 4:
+		ai.advance(f)
+	assert(lead.task=="Exit" and lead.path.is_empty())
+	f.free()
+	return true

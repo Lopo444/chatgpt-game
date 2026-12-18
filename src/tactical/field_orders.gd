@@ -6,6 +6,8 @@ var next_risk := 0.
 var cohort := 0
 var route_slice := 0
 const SLICES := 5
+const Entry = preload("res://src/tactical/entry_zone.gd")
+const POST_MARGIN := 12.
 
 func set_mode(field, mode: int) -> void:
 	for u in field.selected:
@@ -39,6 +41,22 @@ func update_risk(field) -> void:
 
 func assigned(field,u) -> Vector3:
 	var goal: Vector3 = u.intent
+	var plan: Dictionary = plans.get(Vector2i(u.team,u.kit.squad),{}) if u.kind=="infantry" and not u.kit.detached else {}
+	if goal.is_finite() and u.autonomy>0:
+		for point in field.objectives.objectives:
+			if point.owner!=u.team or goal.distance_to(point.position)>field.objectives.capture_radius or u.position.distance_to(point.position)>field.objectives.capture_radius+POST_MARGIN:
+				continue
+			if u.autonomy==1:
+				if u.kind!="infantry":
+					return goal
+				u.task = "Defend"
+				return defensive_position(field,u,point.position,plan.get("approach",field.red_spawn if u.team==0 else field.blue_spawn))
+			# The autonomous capture order is complete. Keep unrelated waypoints.
+			u.intent = Vector3.INF
+			break
+	if plan.has("post") and not u.intent.is_finite() and u.suppression<.48 and u.kit.rounds()[0]+u.kit.rounds()[1]>0:
+		u.task = plan.order
+		return defensive_position(field,u,plan.post,plan.approach,u==plan.lead)
 	if u.autonomy==1:
 		u.task = "Support"
 		if u.suppression>.38:
@@ -71,8 +89,14 @@ func coordinate(field) -> void:
 			continue
 		var key := Vector2i(u.team,u.kit.squad)
 		if not plans.has(key):
-			plans[key] = {"lead":u,"threat":null,"pressure":0.0,"count":0,"goal":Vector3.INF}
+			plans[key] = {"lead":u,"threat":null,"pressure":0.0,"count":0,"available":0,"ready":0,"goal":Vector3.INF}
 		var plan: Dictionary = plans[key]
+		if u.autonomy==2 and not u.possessed and u.shelter<0:
+			if plan.available==0:
+				plan.lead = u
+			plan.available += 1
+			if u.hp>=u.max_hp*.4 and u.kit.rounds()[0]+u.kit.rounds()[1]>0:
+				plan.ready += 1
 		if plan.lead.shelter>=0 and u.shelter<0:
 			plan.lead = u
 		plan.count += 1
@@ -80,7 +104,101 @@ func coordinate(field) -> void:
 		if u.tracked and field.intel.observed(u.team,u.tracked) and u.tracked.deployed() and u.tracked.team!=u.team:
 			if not plan.threat or u.position.distance_squared_to(u.tracked.position)<u.position.distance_squared_to(plan.threat.position):
 				plan.threat = u.tracked
+	secure(field)
 	squad_us += Time.get_ticks_usec()-before
+
+# One local security squad per captured point while there is a maneuver element.
+# A lone mobile squad can move on because uncontested ownership persists.
+func secure(field) -> void:
+	var mobile := [0,0]
+	for plan in plans.values():
+		plan.weak = plan.ready*2<plan.available or plan.pressure>.35*plan.count
+		if plan.available and not plan.weak:
+			mobile[plan.lead.team] += 1
+	for point in field.objectives.objectives:
+		var side: int = point.owner
+		if side<0 or field.operation.retreat[side]:
+			continue
+		var approach: Vector3 = field.red_spawn if side==0 else field.blue_spawn
+		var nearest := 90.
+		for report in field.intel.contacts[side].values():
+			var p: Vector3 = field.intel.B.vec(report.p)
+			var distance: float = point.position.distance_to(p)
+			if report.confidence>=.4 and distance<nearest:
+				nearest = distance
+				approach = p
+		var advance := can_advance(field,side)
+		var guarded := false
+		var local_radius: float = field.objectives.capture_radius+POST_MARGIN
+		for plan in plans.values():
+			var lead: TacticalUnit = plan.lead
+			if lead.team!=side or plan.has("post") or not plan.available:
+				continue
+			var distance: float = lead.position.distance_to(point.position)
+			var support: bool = nearest<90. and distance<65. and not plan.weak
+			if distance>local_radius and not support:
+				continue
+			if advance and not plan.weak and not support and (mobile[side]<=1 or guarded):
+				continue
+			plan.post = point.position
+			plan.approach = approach
+			plan.order = "Regroup" if plan.weak else ("Support" if distance>local_radius else "Defend")
+			guarded = true
+			if not plan.weak:
+				mobile[side] -= 1
+
+func can_advance(field, side: int) -> bool:
+	return field.operation.orders[side]=="Advance" and field.objectives.objectives.any(func(o): return o.owner!=side)
+
+func free_post(field, u, p: Vector3) -> bool:
+	for report in field.intel.contacts[u.team].values():
+		if report.state=="observed" and not Entry.separated(p,field.intel.B.vec(report.p),u.kind,report.kind,5.):
+			return false
+	for other in field.units:
+		if other==u or other.team!=u.team or not other.deployed():
+			continue
+		if not Entry.separated(p,other.position,u.kind,other.kind,5.):
+			return false
+		if other.path_index<other.path.size() and not Entry.separated(p,other.move_goal,u.kind,other.kind,5.):
+			return false
+	return Entry.clear(field,p,u.kind)
+
+func defensive_position(field, u, center: Vector3, approach: Vector3, anchor := true) -> Vector3:
+	var nav = field.navigation
+	var grid: AStarGrid2D = nav.grids[u.kind]
+	var base: Vector3 = field.blue_spawn if u.team==0 else field.red_spawn
+	var front := (approach-center).slide(Vector3.UP).normalized()
+	var best: Vector3 = u.position
+	var score := -INF
+	# Leaders and assisted soldiers stay inside the capture radius. The
+	# rest can screen beyond it, with a passable step toward friendly lines.
+	var inner: float = field.objectives.capture_radius-u.arrival_tolerance
+	var outer := inner if anchor else inner+8.
+	for i in 16:
+		var angle := TAU*i/16.
+		var cell: Vector2i = nav.to_cell(center+Vector3.RIGHT.rotated(Vector3.UP,angle)*(inner*.65 if i%2 else outer*.9))
+		var p: Vector3 = nav.to_world(cell)
+		p.y = field.terrain_height_at(p)
+		var radius := p.distance_to(center)
+		if radius<5. or radius>outer or grid.is_point_solid(cell):
+			continue
+		var rear: Vector2i = nav.to_cell(p+p.direction_to(base)*nav.cell_size)
+		if grid.is_point_solid(rear) or grid.is_point_solid(Vector2i(cell.x,rear.y)) or grid.is_point_solid(Vector2i(rear.x,cell.y)):
+			continue
+		if not free_post(field,u,p):
+			continue
+		var value := 12.*(1.-float(field.target_cover_accuracy_multiplier(p,approach)))
+		value += (p-center).normalized().dot(front)+clampf(p.y-center.y,-2.,2.)
+		if field.terrain_height_at(p+front*9.)<=p.y+1.4 and not field.intel.obscure(p,p+front*18.):
+			value += 1.
+		value -= risks[u.team].get(cell,1.)+risks[u.team].get(rear,1.)*.5
+		value -= .06*p.distance_to(u.position)
+		if p.distance_to(u.position)<2.5:
+			value += 2.
+		if value>score:
+			score = value
+			best = p
+	return best
 
 func leader(field, unit: TacticalUnit) -> TacticalUnit:
 	if not unit.kit.detached and unit.kind=="infantry":
@@ -135,7 +253,6 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return lead.position+Vector3.BACK.rotated(Vector3.UP,u.tactical_id*TAU/7)*4
 	var goal := base
 	u.task = "Screen" if u.kind=="infantry" else "Overwatch"
-	var guard: bool = lead.kit.squad%3==1
 	var weakest := 1.0
 	for unit in (field.units if u.kind=="vehicle" else []):
 		if unit.team==u.team and unit.deployed() and unit.kind=="infantry" and unit.position.distance_squared_to(u.position)<625:
@@ -145,7 +262,7 @@ func choose(field, u: TacticalUnit) -> Vector3:
 	if plan and plan.goal.is_finite():
 		goal = plan.goal
 	else:
-		goal = objective(field,lead,base,guard)
+		goal = objective(field,lead,base)
 		if plan:
 			plan.goal = goal
 	var lane := float(u.tactical_id%5-2)
@@ -159,18 +276,19 @@ func choose(field, u: TacticalUnit) -> Vector3:
 			goal += (goal-base).normalized().cross(Vector3.UP)*14
 	return goal
 
-func objective(field, lead: TacticalUnit, base: Vector3, guard: bool) -> Vector3:
+func objective(field, lead: TacticalUnit, base: Vector3) -> Vector3:
 	var goal := base
 	var score := INF
+	var advance := can_advance(field,lead.team)
 	for point in field.objectives.objectives:
+		if advance and point.owner==lead.team:
+			continue
 		var cost: float = lead.position.distance_to(point.position)
 		if field.operation.orders[lead.team]!="Advance":
 			cost += point.position.distance_to(base)*.85
 			if point.owner==lead.team:
 				cost -= 75
-		if point.owner==lead.team:
-			cost += 60 if not guard or cost>32 else -24
-		elif point.owner>=0:
+		if point.owner>=0 and point.owner!=lead.team:
 			cost -= 14
 		if cost<score:
 			goal = point.position
@@ -193,7 +311,7 @@ func advance(field, slices := 1) -> void:
 		if field.operation.retreat[unit.team] or not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
 			continue
 		var automatic: bool = unit.team==1 or unit.autonomy==2 or (unit.autonomy==1 and unit.intent.is_finite())
-		var follow: bool = field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
+		var follow: bool = unit.task!="Hold" and field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
 		if not automatic and not follow:
 			continue
 		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow and unit.shelter<0):
@@ -230,7 +348,8 @@ func advance(field, slices := 1) -> void:
 				if carrier.deployed() and carrier.team==unit.team and carrier.cargo>0 and unit.position.distance_to(carrier.position)<35:
 					goal = carrier.position
 					break
-		if unit.position.distance_to(goal)<=5:
+		var tolerance := 2.5 if unit.task in ["Defend","Regroup","Support"] else 5.
+		if unit.position.distance_to(goal)<=tolerance:
 			continue
 		var before := Time.get_ticks_usec()
 		var path: Array[Vector3] = field.replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id)
