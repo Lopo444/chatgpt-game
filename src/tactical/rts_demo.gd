@@ -17,6 +17,7 @@ var campaign := {}
 var boarding := false
 var feedback := ""
 var field_control := false
+var ballistics := preload("res://src/tactical/ballistics.gd").new()
 var tactics := preload("res://src/tactical/field_orders.gd").new()
 var animation_us := 0
 var next_order := 0.0
@@ -421,6 +422,7 @@ func _step_field(dt: float) -> void:
 			return
 	field_step += 1
 	neighborhood.rebuild(units)
+	ballistics.advance(self,dt)
 	for u in units:
 		if u.deployed():
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
@@ -894,11 +896,13 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+	snap.combat_version = 1
+	snap.flights = ballistics.pending.duplicate(true)
 	snap.bodies = remains.snapshot()
 	snap.cohort = tactics.cohort
 	snap.next_ai = maxf(0,next_order-time_elapsed)
@@ -915,6 +919,7 @@ func snapshot_field() -> Dictionary:
 
 func restore_field(snap: Dictionary) -> void:
 	field_step = int(snap.get("step",0))
+	ballistics.pending = snap.get("flights",[]).duplicate(true)
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))
 	next_order = time_elapsed+snap.get("next_ai",0)
@@ -927,6 +932,8 @@ func restore_field(snap: Dictionary) -> void:
 	for i in units.size():
 		var u: TacticalUnit = units[i]
 		var row: Dictionary = snap.units[i]
+		u.reactive = row.get("reactive",true)
+		u.shots_fired = int(row.get("shots",0))
 		u.cargo = int(row.get("cargo",u.cargo))
 		if row.has("kit"):
 			u.kit.restore(row.kit)

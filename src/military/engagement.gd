@@ -199,6 +199,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if not snap.get("clear_routes",false) is bool or not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
 		return false
+	if snap.get("combat_version",0)>1 or not preload("res://src/tactical/ballistics.gd").valid(snap.get("flights",[]),expected.size()):
+		return false
 	var booked := {}
 	var seen := {}
 	for row in snap.get("structures",[]):

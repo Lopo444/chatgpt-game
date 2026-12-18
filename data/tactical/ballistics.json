@@ -1,0 +1,12 @@
+{
+  "rounds": {
+    "ball": {"speed":515,"drag":0.003,"spread":0.026,"power":1,"damage":1},
+    "compact": {"speed":295,"drag":0.006,"spread":0.044,"power":0.9,"damage":1},
+    "solid": {"speed":1650,"drag":0.0007,"spread":0.018,"power":1,"damage":1},
+    "shell": {"speed":610,"drag":0.002,"spread":0.021,"power":1,"damage":1},
+    "light": {"speed":485,"drag":0.003,"spread":0.024,"power":1,"damage":1}
+  },
+  "resistance": {"vegetation":1,"wood":4,"metal":26,"concrete":72},
+  "layers": {"guard":{"front":2,"reactive":5},"line":{"front":0,"reactive":0}},
+  "glance":0.32
+}

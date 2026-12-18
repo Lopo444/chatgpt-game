@@ -16,8 +16,3 @@ static func accuracy(base_accuracy: float, suppression: float, moving: bool) -> 
 
 static func suppression_from_hit(damage: float, target_vehicle: bool) -> float:
     return clampf(damage / (260.0 if target_vehicle else 85.0), 0.02, 0.25)
-
-static func morale_retreat_needed(health: float, maximum: float, suppression: float, is_vehicle: bool) -> bool:
-    if is_vehicle:
-        return health < maximum * 0.20 and suppression > 0.55
-    return health < maximum * 0.35 and suppression > 0.55
