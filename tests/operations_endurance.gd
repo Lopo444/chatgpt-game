@@ -76,6 +76,9 @@ func revisit() -> void:
 	var identity = a.identity
 	a.kit.rounds()[0] = 4
 	f.triage.wound(f,a,5.,Vector3.FORWARD,"leg",false)
+	# Sector deployment cells are 6 m apart. Bring the medic within reach.
+	f.units[1].position = a.position.move_toward(f.units[1].position,4.)
+	f.units[1].move_goal = f.units[1].position
 	assert(f.triage.stabilize(f.units[1],a))
 	var hp = a.hp
 	for u in f.units:
@@ -99,7 +102,7 @@ func revisit() -> void:
 	disabled.kit.vehicle.crew[0] = 0
 	disabled.kit.spares = 0
 	f.paused = false
-	for i in 7200:
+	for i in maxi(7200,ceili(f.battlefield_half/4.)*60):
 		f._step_field(1./60.)
 		if f.ended:
 			break
@@ -117,7 +120,7 @@ func revisit() -> void:
 	GameState.Forces.settle(game.game_state.formations[FOE],site,game.game_state.simulation_unix_time)
 	assert(game.intercept(ID))
 	f = game.battle_host.field
-	assert(f.map_seed==seed_before and f.obstacles[wall].destroyed)
+	assert(f.battlefield_half==1000 and f.map_seed==seed_before and f.obstacles[wall].destroyed)
 	assert(f.damage.craters.size()==1 and f.damage.hulls.size()==1)
 	a = f.units[0]
 	assert(a.identity==identity and is_equal_approx(a.hp,hp) and a.medical.zone=="leg")
