@@ -263,7 +263,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     if possessed and not trigger:
         target = null
         nearest = null
-    if not kit.jammed() and target == null and nearest != null and not possessed:
+    if target == null and nearest != null and not possessed and not kit.jammed():
         if kit.rounds()[0]>0 or kit.remaining>0:
             if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles):
                 _fire(nearest, battle)
@@ -285,7 +285,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         stuck_seconds += dt
         velocity = Vector3.ZERO
         return
-    if seated or kit.immobilized():
+    if seated or (kind=="vehicle" and kit.immobilized()):
         velocity = Vector3.ZERO
         return
     # In large fields integrate ongoing infantry locomotion on alternating

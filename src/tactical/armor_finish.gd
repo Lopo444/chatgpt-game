@@ -4,6 +4,7 @@ static var paints := {}
 static var skirts := {}
 var panels: MeshInstance3D
 var last := ""
+var last_failures := -1
 var model := ""
 var surfaces := []
 
@@ -25,10 +26,10 @@ func bind(view, key: String) -> void:
 
 func refresh(view) -> void:
     var kit = view.get_parent().kit
-    var state: String = kit.variant+str(kit.failures)
-    if state==last:
+    if kit.variant==last and kit.failures==last_failures:
         return
-    last = state
+    last = kit.variant
+    last_failures = kit.failures
     var tint := Color.from_string(kit.package.paint,Color.WHITE)
     panels.visible = kit.package.kit=="skirts"
     if panels.visible and not panels.mesh:

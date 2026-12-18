@@ -117,9 +117,10 @@ func advance(velocity: Vector3, dt: float) -> void:
     if motion:
         var camera := get_viewport().get_camera_3d()
         var distance := global_position.distance_squared_to(camera.global_position) if camera else 0.0
-        var interval := 0.125 if distance>14400 else (0.05 if distance>2500 else 0.0)
+        var interval := 0.125 if distance>14400 else (0.075 if distance>5625 else (0.05 if distance>2500 else 0.0))
         sample_time += dt
         if player.active and sample_time>=interval:
+            motion.close_pose = distance<=1600
             motion.step(get_parent(),velocity.length(),sample_time)
             if interval>0:
                 player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL

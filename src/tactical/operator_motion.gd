@@ -11,6 +11,9 @@ var port: Marker3D
 var muzzle: Node3D
 var slot := -1
 var variant := ""
+const CLEARANCE := ["ops/back","ops/right","ops/low_reload"]
+const AIM_POSES := ["ops/aim","ops/fire","ops/low","ops/flat","ops/flat_fire"]
+var close_pose := true
 var arms := []
 var spine := -1
 var grip := -1
@@ -100,7 +103,8 @@ func clear_elbows() -> void:
 func align_weapon() -> void:
     if not is_instance_valid(weapon):
         return
-    if player.current_animation in ["ops/back","ops/right","ops/low_reload","ops/aim","ops/low","ops/flat","ops/flat_fire","ops/fire"]:
+    var clip := player.current_animation
+    if clip in CLEARANCE or (close_pose and clip in AIM_POSES):
         clear_elbows()
     var a := rig.get_bone_global_pose(grip).origin
     var b := rig.get_bone_global_pose(support).origin
@@ -110,12 +114,12 @@ func align_weapon() -> void:
     elif reload_active:
         var fraction := player.current_animation_position/maxf(.001,player.current_animation_length)
         axis = axis.normalized().lerp(Vector3(0,-.16,1),smoothstep(0.,.14,fraction)*(1.-smoothstep(.84,1.,fraction)))
-    elif player.current_animation=="ops/aim":
+    elif clip=="ops/aim":
         axis = axis.normalized().lerp(Vector3.BACK,.42)
     var basis := Basis.looking_at(-axis.normalized(),Vector3.UP)
     var handle := Vector3(-.121,1.318,.246) if slot==0 else Vector3(-.125,1.314,.233)
     weapon.transform = Transform3D(basis,a-basis*handle)
-    if slot==1 and not reload_active and player.current_animation in ["ops/aim","ops/fire","ops/low","ops/flat","ops/flat_fire"]:
+    if slot==1 and close_pose and not reload_active and clip in AIM_POSES:
         brace(a+Vector3(.045,.012,.032))
 
 func brace(point: Vector3) -> void:
