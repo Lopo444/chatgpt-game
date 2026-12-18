@@ -245,7 +245,12 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     var carry := pending_motion
     pending_motion = 0.0
     vicinity = neighborhood
+    var before: float = kit.remaining
     kit.advance(dt)
+    if before>0 and kit.fire and battle.get("effects"):
+        var seat: float = kit.rule().reload*.28
+        if before>seat and kit.remaining<=seat:
+            battle.effects.sound("seat",position+Vector3.UP)
     cooldown_left = maxf(0.0, cooldown_left - dt)
     replan_cooldown = maxf(0.0, replan_cooldown - dt)
     yield_seconds = maxf(0.0, yield_seconds - dt)
@@ -279,7 +284,13 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 scans_us += Time.get_ticks_usec()-scan_start
         if tracked and tracked.deployed() and global_position.distance_to(tracked.position)<=weapon_range:
             nearest = tracked
-    if possessed and not trigger:
+    if possessed and kit.fire:
+        if not trigger:
+            kit.fire.latched = false
+        elif kit.remaining>0 or (cooldown_left>0 and kit.fire.burst==0):
+            kit.fire.latched = true
+    var firing: bool = trigger or (possessed and kit.fire and kit.fire.burst>0)
+    if possessed and not firing:
         target = null
         nearest = null
     if kind=="vehicle" and kit.vehicle.tracked:
@@ -290,7 +301,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         if kit.rounds()[0]>0 or kit.remaining>0:
             if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles):
                 _fire(nearest, battle)
-            if attack_move:
+            if attack_move and (not kit.fire or kit.fire.mode(kit)!="safe"):
                 velocity = Vector3.ZERO
                 return
     if target != null and target.deployed():
@@ -300,9 +311,12 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             if not possessed or kind!="vehicle":
                 velocity = Vector3.ZERO
                 return
+        elif possessed and kit.fire:
+            # A screen-space candidate behind cover must not swallow the trigger.
+            target = null
         if not possessed and not path.is_empty():
             move_goal = target.global_position
-    if possessed and trigger and target==null and aim_point.is_finite():
+    if possessed and firing and target==null and aim_point.is_finite():
         fire_at_point(aim_point,battle,obstacles)
     if retry_motion>0 and not possessed:
         retry_motion -= dt
@@ -620,6 +634,8 @@ func _fire(
         0.98
     )
 
+    if kit.fire:
+        accuracy *= clampf(1.-maxf(0.,kit.fire.impulse-.86)*.14,.72,1.)
     var shot_hit: bool = rng.randf() < accuracy
 
     var cannon: bool = kit.spec.arms[kit.slot]=="tank_gun_120mm"
@@ -627,11 +643,11 @@ func _fire(
     var end := enemy.global_position+Vector3.UP*1.5
     var incoming := global_position-enemy.global_position
     if enemy.seated and not shot_hit:
-        if cannon:
+        if cannon or kit.fire:
             surface = "concrete"
         battle.call("damage_structure",enemy.shelter,int(kit.rule().get("breach",2)),not cannon)
     if shot_hit:
-        if cannon and enemy.kind=="vehicle":
+        if (cannon or kit.fire) and enemy.kind=="vehicle":
             surface = "armor"
         elif cannon:
             surface = "concrete" if enemy.seated else "person"
@@ -652,7 +668,7 @@ func _fire(
         var contact = box.intersects_segment(frame.to_local(origin),frame.to_local(end))
         if contact is Vector3:
             end = frame.to_global(contact)
-    battle.show_tracer(origin,end,team,kit.spec.arms[kit.slot],shots_fired,surface,not enemy.alive)
+    battle.show_tracer(origin,end,team,kit.spec.arms[kit.slot],shots_fired,surface,not enemy.alive,self)
 
 func impact_against(enemy: TacticalUnit) -> float:
     var impact := weapon_damage
@@ -666,11 +682,24 @@ func impact_against(enemy: TacticalUnit) -> float:
     return impact
 
 func begin_shot() -> bool:
+    if kit.fire and not kit.fire.allowed(kit,possessed):
+        return false
     if cooldown_left>0 or not kit.spend():
         return false
     shots_fired += 1
     cooldown_left = cooldown*(Kit.data.components.cycle if kit.sight_fault else 1.0)
+    if kit.fire:
+        cooldown_left = kit.fire.discharge(kit,possessed,velocity.length(),cooldown)
     return true
+
+static func wall_contact(body: Node3D, start: Vector3, point: Vector3, fallback: Vector3) -> Vector3:
+    for child in body.get_children():
+        if child is CollisionShape3D and child.shape is BoxShape3D:
+            var size: Vector3 = child.shape.size
+            var hit = AABB(-size*.5,size).intersects_segment(child.to_local(start),child.to_local(point))
+            if hit is Vector3:
+                return child.to_global(hit)
+    return fallback
 
 func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
     if kind=="vehicle" and kit.vehicle.tracked and not kit.vehicle.ready:
@@ -678,6 +707,8 @@ func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
     if not begin_shot():
         return
     var start := position+Vector3.UP*1.3
+    if kit.fire:
+        start = position+Vector3.UP*kit.eye_height()
     var delta := point-start
     var length := minf(delta.length(),weapon_range)
     var ray := delta.normalized()
@@ -695,10 +726,10 @@ func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
     var end := start+ray*length
     var cannon: bool = kit.spec.arms[kit.slot]=="tank_gun_120mm"
     var surface := ""
-    if cannon and hit>=0:
+    if (cannon or kit.fire) and hit>=0:
         var kind_hit: String = obstacles[hit].get("kind","")
-        surface = "vegetation" if kind_hit=="forest_cluster" else ("metal" if kind_hit=="metal" else "concrete")
-    elif cannon:
+        surface = {"forest_cluster":"vegetation","wood":"wood","tree":"wood","metal":"metal","vegetation":"vegetation"}.get(kind_hit,"concrete")
+    elif cannon or kit.fire:
         # Only terrain actually crossed by the original finite ray gets dust.
         var low := 0.
         for i in range(1,ceili(length)+1):
@@ -720,7 +751,11 @@ func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
     elif hit>=0 and battle.get("effects"):
         battle.effects.surface_hit(end,-ray)
     if hit>=0 and obstacles[hit].has("garrison"):
+        # The obstacle radius still decides cover and damage. Place the
+        # presentation endpoint on the generated wall when the ray meets it.
+        if kit.fire and obstacles[hit].get("node") is Node3D:
+            end = wall_contact(obstacles[hit].node,start,point,end)
         battle.damage_structure(hit,int(kit.rule().get("breach",2)),not cannon)
     if presentation:
         start = presentation.shot_origin(end)
-    battle.show_tracer(start,end,team,kit.spec.arms[kit.slot],shots_fired,surface)
+    battle.show_tracer(start,end,team,kit.spec.arms[kit.slot],shots_fired,surface,false,self)

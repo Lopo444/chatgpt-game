@@ -5,7 +5,10 @@ var actor: TacticalUnit
 var old_camera: Transform3D
 var first_person := false
 const WeaponView = preload("res://src/tactical/weapon_view.gd")
-var view: WeaponView
+const ArmView = preload("res://src/tactical/arm_view.gd")
+var view
+var normal_fov := 57.
+var eye_height := 1.65
 var pitch := 0.0
 var yaw := 0.0
 var follow := false
@@ -24,6 +27,10 @@ func leave() -> void:
 	if actor.kit.vehicle:
 		actor.kit.vehicle.reverse = false
 		actor.kit.vehicle.braking = false
+	if actor.kit.fire:
+		actor.kit.fire.aiming = false
+		actor.kit.fire.latched = false
+	field.camera.fov = normal_fov
 	actor.visible = actor.alive
 	actor.aim_point = Vector3.INF
 	first_person = false
@@ -54,6 +61,8 @@ func toggle() -> void:
 	field.selecting = false
 	field.selection_box.hide()
 	old_camera = field.camera.global_transform
+	normal_fov = field.camera.fov
+	eye_height = unit.kit.eye_height()
 	yaw = unit.kit.vehicle.yaw if unit.kit.vehicle else field.camera_yaw
 	actor = unit
 	actor.pending_motion = 0.0
@@ -66,7 +75,8 @@ func toggle() -> void:
 func camera_step(dt: float) -> void:
 	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*1.8
 	var back := Vector3.BACK.rotated(Vector3.UP,yaw)
-	var eye: Vector3 = actor.position+Vector3.UP*[1.65,1.18,0.64][actor.kit.posture]
+	eye_height = move_toward(eye_height,actor.kit.eye_height(),dt*3.7)
+	var eye: Vector3 = actor.position+Vector3.UP*eye_height
 	var forward := (-back).rotated(Vector3.RIGHT.rotated(Vector3.UP,yaw),pitch)
 	if actor.kit.vehicle:
 		var vehicle = actor.kit.vehicle
@@ -95,13 +105,19 @@ func camera_step(dt: float) -> void:
 	field.camera.look_at(eye+forward*7)
 	if first_person and actor.presentation and actor.presentation.motion:
 		if not is_instance_valid(view):
-			view = WeaponView.new()
+			view = ArmView.new() if ArmView.available() else WeaponView.new()
 			field.camera.add_child(view)
 			view.build(actor)
 		view.show()
 		view.update_pose(actor,0.0 if field.paused else dt)
-	elif is_instance_valid(view):
-		view.hide()
+		if view is ArmView:
+			field.camera.fov = lerpf(normal_fov,view.aim_fov,smoothstep(0.,1.,view.ads))
+			field.camera.rotate_object_local(Vector3.RIGHT,view.impulse*actor.kit.handling().rise*.25)
+	if not (first_person and view is ArmView):
+		var aim: bool = first_person and actor.kit.fire and actor.kit.fire.aiming and actor.kit.remaining<=0.
+		field.camera.fov = lerpf(field.camera.fov,normal_fov*.79 if aim else normal_fov,1.-exp(-dt*15.)) if first_person else normal_fov
+		if not first_person and is_instance_valid(view):
+			view.hide()
 
 func look(motion: Vector2) -> void:
 	yaw -= motion.x*0.004
@@ -120,7 +136,8 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 		else:
 			state.reverse = axis.y>0.
 	actor.move_goal = actor.position+delta*(14 if actor.kit.vehicle else 4)
-	actor.target = null
+	if not (actor.kit.fire and actor.kit.fire.burst>0):
+		actor.target = null
 	actor.trigger = firing
 	actor.aim_point = field.camera.project_ray_origin(cursor)+field.camera.project_ray_normal(cursor)*actor.weapon_range
 	if not firing:
@@ -128,6 +145,8 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 	var best := 38.0
 	for enemy in field.units:
 		if not enemy.deployed() or enemy.team==actor.team or field.camera.is_position_behind(enemy.position):
+			continue
+		if actor.kit.fire and actor.global_position.distance_squared_to(enemy.global_position)>actor.weapon_range*actor.weapon_range:
 			continue
 		var d: float = field.camera.unproject_position(enemy.position+Vector3.UP).distance_to(cursor)
 		if d<best:
@@ -140,11 +159,16 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 func poll() -> void:
 	var axis := Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	var view: Viewport = field.get_viewport()
-	drive(axis,view.get_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and view.gui_get_hovered_control()==null)
+	var centered: bool = first_person and actor.kit.fire!=null
+	if actor.kit.fire:
+		actor.kit.fire.aiming = centered and Input.is_key_pressed(KEY_SHIFT)
+	drive(axis,view.get_visible_rect().size*.5 if centered else view.get_mouse_position(),Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and view.gui_get_hovered_control()==null)
 
 func command(key: Key) -> void:
 	if key==KEY_I and actor:
 		first_person = not first_person
+		if actor.kit.fire and not first_person:
+			actor.kit.fire.aiming = false
 		actor.visible = actor.kind=="vehicle" or not first_person
 		camera_step(0)
 		return
@@ -201,8 +225,15 @@ func command(key: Key) -> void:
 		field.feedback = "Wide spacing" if spacing>1 else "Normal spacing"
 		return
 	for u in field.selected:
+		if key==KEY_M and u.kit.fire:
+			u.kit.fire.rotate(u.kit)
+			u.kit.fire.latched = u.trigger
+			field.feedback = "Selector  /  "+u.kit.fire.mode(u.kit).to_upper()
 		if key==KEY_R:
-			u.kit.reload_weapon()
+			if u.kit.fire and u.kit.remaining>0:
+				u.kit.remaining = 0.
+			elif u.kit.reload_weapon() and u.kit.fire:
+				field.effects.sound("release",u.position+Vector3.UP)
 		if u.kind!="infantry":
 			continue
 		match key:
@@ -212,6 +243,7 @@ func command(key: Key) -> void:
 			KEY_Y:
 				if u.kit.cycle():
 					u.apply_weapon()
+					u.kit.fire.latched = u.trigger
 			KEY_U:
 				u.kit.squad = first.kit.squad
 				u.kit.detached = false

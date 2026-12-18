@@ -301,7 +301,12 @@ func refresh(dt: float) -> void:
 		menu.get_child(2).visible = support.visible
 		if support.item_count==0 and record.waves.is_empty():
 			status.text += "   /   None available"
-	strip.get_parent().visible = not field.selected.is_empty()
+	var direct: bool = field.orders.first_person and field.orders.actor and field.orders.actor.kit.fire
+	for element in [map,overview,menu,detail]:
+		element.get_parent().visible = not direct
+	if sector:
+		sector.visible = not direct
+	strip.get_parent().visible = not direct and not field.selected.is_empty()
 	strip.get_parent().position.y = 652 if field.orders.actor else 542
 	commands.get_parent().visible = not field.orders.actor
 	roster.get_parent().get_parent().get_parent().visible = not field.orders.actor
@@ -345,7 +350,7 @@ func refresh(dt: float) -> void:
 		var title: String = u.kit.spec.name
 		if u.presentation and u.presentation.finish:
 			title = u.presentation.finish.model.capitalize()+" "+title
-		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [title,u.tactical_id,group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name,u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance] if infantry else ["Hold","Return","Free"][u.stance]]
+		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [title,u.tactical_id,group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name+(" "+u.kit.fire.mode(u.kit).to_upper()+" [M]" if infantry else ""),u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance] if infantry else ["Hold","Return","Free"][u.stance]]
 	if field.boarding:
 		detail.text = "GARRISON\nRight-click a building\nB cancels"
 	elif field.attack_move_enabled:
@@ -381,8 +386,42 @@ func draw_map() -> void:
 		if unit.deployed():
 			map.draw_circle(project(unit.position),3 if unit.selected else 2,Color.WHITE if unit.selected else (MINT if unit.team==0 else Color("ff856b")))
 
+func draw_weapon(u) -> void:
+	var kit = u.kit
+	var font := ThemeDB.fallback_font
+	var viewport := get_viewport_rect().size
+	var center := viewport*.5
+	var ink := Color("0b171dee")
+	var accent := GOLD if kit.fire.mode(kit)=="safe" or kit.remaining>0 else MINT
+	var base := viewport-Vector2(316,107)
+	draw_rect(Rect2(base,Vector2(292,84)),ink)
+	draw_rect(Rect2(base,Vector2(4,84)),accent)
+	var name: String = kit.rule().name
+	if kit.slot==0:
+		name += "  /  "+kit.variant.capitalize()
+	draw_string(font,base+Vector2(16,24),name.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("cad6d6"))
+	draw_string(font,base+Vector2(15,65),"%02d" % kit.rounds()[0],HORIZONTAL_ALIGNMENT_LEFT,-1,36,Color.WHITE)
+	draw_string(font,base+Vector2(72,63),"/ %03d" % kit.rounds()[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("a7baba"))
+	var state: String = "RELOAD  %.1f" % kit.remaining if kit.remaining>0 else "[M]  "+kit.fire.mode(kit).to_upper()
+	draw_string(font,base+Vector2(148,61),state,HORIZONTAL_ALIGNMENT_RIGHT,126,17,accent)
+	if kit.remaining>0:
+		draw_rect(Rect2(base+Vector2(4,81),Vector2(288*(1.-kit.remaining/kit.rule().reload),3)),accent)
+	var start := Vector2(24,viewport.y-63)
+	draw_rect(Rect2(start,Vector2(642,40)),ink)
+	draw_string(font,start+Vector2(13,25),"#%d    RMB  Look      Shift  Aim      LMB  Fire      R  Reload / cancel      Y  Swap      I  View      V  RTS" % u.tactical_id,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("dae4df"))
+	if not kit.fire.aiming:
+		for axis in [Vector2.UP,Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN]:
+			var tip: Vector2 = center+axis*(7+kit.fire.impulse*11+u.velocity.length())
+			draw_line(tip,tip+axis*6,ink,3,true)
+			draw_line(tip,tip+axis*6,Color.WHITE,1.5,true)
+	draw_circle(center,2.2,ink)
+	draw_circle(center,1.4,GOLD if kit.fire.aiming else Color.WHITE)
+
 func _draw() -> void:
 	if not field or not field.objectives:
+		return
+	if field.orders.first_person and field.orders.actor and field.orders.actor.kit.fire:
+		draw_weapon(field.orders.actor)
 		return
 	for p in field.objectives.objectives:
 		var point: Vector3 = p.position

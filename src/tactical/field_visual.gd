@@ -127,6 +127,7 @@ func advance(velocity: Vector3, dt: float) -> void:
         var camera := get_viewport().get_camera_3d()
         var distance := global_position.distance_squared_to(camera.global_position) if camera else 0.0
         var interval := 0.125 if distance>14400 else (0.075 if distance>5625 else (0.05 if distance>2500 else 0.0))
+        motion.detail_step(get_parent(),distance,dt)
         sample_time += dt
         if player.active and sample_time>=interval:
             motion.close_pose = distance<=1600
@@ -209,7 +210,7 @@ func shot_origin(destination: Vector3) -> Vector3:
             var horizontal := Vector2(offset.x,offset.z).length()
             gun.rotation.x = clampf(atan2(offset.y,horizontal),-0.15,0.35)
     var origin := muzzle.global_position if muzzle else global_position + Vector3.UP * 1.5
-    if is_inside_tree() and muzzle and DisplayServer.get_name() != "headless":
+    if is_inside_tree() and muzzle and DisplayServer.get_name() != "headless" and not (motion and motion.close_arm):
         if not flash:
             flash = MeshInstance3D.new()
             var flare := SphereMesh.new()
@@ -251,6 +252,8 @@ func can_fall() -> bool:
     return player != null and player.has_animation("fall")
 
 func fall(direction := Vector3.ZERO, stance := 0) -> float:
+    if motion:
+        motion.release_detail()
     flag.hide()
     end_boarding()
     if not can_fall():

@@ -6,6 +6,9 @@ var rig: Skeleton3D
 var weapon: MeshInstance3D
 const Parts = preload("res://src/tactical/weapon_parts.gd")
 var original: Mesh
+const Detail = preload("res://src/tactical/arm_view.gd")
+var close_arm: Detail
+var detail_possible := false
 var optic: MeshInstance3D
 var port: Marker3D
 var muzzle: Node3D
@@ -23,6 +26,9 @@ var hold := 0.0
 var action := ""
 var reload_active := false
 var last_shot := -1
+var lift := 0.
+var stride := 1.
+var elevation := 0.
 
 func bind(view: Node3D) -> bool:
     if OS.get_environment("FIELD_MOTION_OFF")=="1" or OS.get_environment("FIELD_PORTABLE")=="1" or not ResourceLoader.exists(PATH):
@@ -47,6 +53,7 @@ func bind(view: Node3D) -> bool:
     rig.get_parent().add_child(copy)
     weapon = copy
     original = weapon.mesh
+    detail_possible = DisplayServer.get_name()!="headless" and Detail.available()
     port = Marker3D.new()
     port.name = "EjectionPort"
     weapon.add_child(port)
@@ -67,6 +74,7 @@ func bind(view: Node3D) -> bool:
 func equip(kit) -> void:
     if slot==kit.slot and variant==kit.variant:
         return
+    release_detail()
     variant = kit.variant
     slot = kit.slot
     var profile: Dictionary = kit.handling()
@@ -81,6 +89,47 @@ func equip(kit) -> void:
     if muzzle:
         muzzle.position = Parts.socket(profile.muzzle)
     port.position = Parts.socket(profile.eject)
+
+# Share the hero assembly within arm's reach. The outer cutoff prevents
+# repeated scene allocation while a camera hovers over the inner threshold.
+func release_detail() -> void:
+    if close_arm:
+        close_arm.hide()
+        close_arm.queue_free()
+        close_arm = null
+        weapon.layers = 1
+        weapon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+        if optic:
+            optic.visible = slot==0 and variant=="observer"
+        if muzzle:
+            muzzle.position = Parts.socket(weapon_profile.muzzle)
+        port.position = Parts.socket(weapon_profile.eject)
+
+var weapon_profile: Dictionary
+
+func detail_step(unit, squared: float, dt: float) -> void:
+    if not detail_possible:
+        return
+    if squared>81. or not unit.visible or not player.active:
+        release_detail()
+        return
+    if not close_arm and squared<36.:
+        weapon_profile = unit.kit.handling()
+        close_arm = Detail.new()
+        close_arm.world = true
+        weapon.add_child(close_arm)
+        close_arm.build(unit)
+        close_arm.rotation.y = PI
+        close_arm.position = Vector3(-.111,1.393,.264) if slot==0 else Vector3(-.117,1.374,.242)
+        weapon.layers = 0
+        weapon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+        if optic:
+            optic.hide()
+        if muzzle:
+            muzzle.position = close_arm.transform*close_arm.muzzle.position
+        port.position = close_arm.transform*close_arm.port.position
+    if close_arm:
+        close_arm.update_pose(unit,dt)
 
 # Apply after blending, before the weapon follows the corrected grip.
 func clear_elbows() -> void:
@@ -114,13 +163,19 @@ func align_weapon() -> void:
     elif reload_active:
         var fraction := player.current_animation_position/maxf(.001,player.current_animation_length)
         axis = axis.normalized().lerp(Vector3(0,-.16,1),smoothstep(0.,.14,fraction)*(1.-smoothstep(.84,1.,fraction)))
-    elif clip=="ops/aim":
-        axis = axis.normalized().lerp(Vector3.BACK,.42)
+    elif clip in AIM_POSES:
+        axis = axis.normalized().lerp(Vector3.BACK,.68 if posture==2 else .54)
     var basis := Basis.looking_at(-axis.normalized(),Vector3.UP)
+    if close_pose and clip in AIM_POSES and not reload_active:
+        basis = basis.rotated(basis.x,-(lift+elevation))
     var handle := Vector3(-.121,1.318,.246) if slot==0 else Vector3(-.125,1.314,.233)
     weapon.transform = Transform3D(basis,a-basis*handle)
-    if slot==1 and close_pose and not reload_active and clip in AIM_POSES:
-        brace(a+Vector3(.045,.012,.032))
+    if close_pose and not reload_active and clip in AIM_POSES:
+        if slot==1:
+            brace(a+basis*Vector3(.045,.012,.032))
+        else:
+            var anchor := a+basis*Vector3(.035,.071,.257)
+            brace(b+((anchor-b)*.82).limit_length(.08))
 
 func brace(point: Vector3) -> void:
     if arms.is_empty():
@@ -162,6 +217,14 @@ func hit() -> void:
         start(action,1.15,0.055,true)
 
 func step(unit, speed: float, dt: float) -> void:
+    if close_pose and unit.kit.fire:
+        var state = unit.kit.fire
+        lift = state.impulse*unit.kit.handling().rise*exp(-state.age*12.)
+        var pitch := 0.
+        if unit.possessed and unit.aim_point.is_finite():
+            var line: Vector3 = unit.aim_point-unit.position-Vector3.UP*1.35
+            pitch = clampf(atan2(line.y,Vector2(line.x,line.z).length()),-.47,.47)
+        elevation = lerpf(elevation,pitch,1.-exp(-dt*18.))
     var stance: int = unit.kit.posture
     var moving := speed>0.1
     var shot: bool = last_shot>=0 and unit.shots_fired!=last_shot
@@ -202,7 +265,8 @@ func step(unit, speed: float, dt: float) -> void:
     else:
         var key: String = ["dash" if speed>5.3 else ("run" if speed>3.1 else "march"),"sneak","crawl"][stance]
         var pace: float = {"dash":6.4,"run":4.2,"march":1.8,"sneak":1.65,"crawl":0.95}[key]
-        start(key,clampf(speed/pace,0.65,1.45))
+        stride = lerpf(stride,clampf(speed/pace,.43,1.6),1.-exp(-dt*17.))
+        start(key,stride,.16 if stance!=0 else .105)
 
 func death(direction: Vector3, stance: int) -> String:
     if stance!=0:

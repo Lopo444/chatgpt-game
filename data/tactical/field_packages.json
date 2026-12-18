@@ -11,14 +11,14 @@
     },
     "rifle_squad": {
       "variants": {
-        "line": {"name":"Rifleman","kit":"standard"},
-        "observer": {"name":"Observer","kit":"optic","steady":1.08,"cycle":1.12}
+        "line": {"name":"Rifleman","kit":"standard","configuration":"line"},
+        "observer": {"name":"Observer","kit":"optic","configuration":"observer","suppressed":true,"steady":1.08,"cycle":1.12}
       }
     }
   },
   "handling": {
-    "service_rifle":{"family":"carbine","modes":["semi"],"kick":0.024,"rise":0.065,"recover":6.5,"flash":0.048,"muzzle":[-0.086,1.405,0.665],"eject":[-0.111,1.405,0.3],"sockets":["optic"],"action":"fire"},
-    "sidearm":{"family":"pistol","modes":["semi"],"kick":0.035,"rise":0.116,"recover":5.4,"flash":0.033,"muzzle":[-0.125,1.392,0.405],"eject":[-0.147,1.388,0.294],"sockets":[],"action":"fire"},
+    "service_rifle":{"family":"carbine","modes":["safe","semi","burst","auto"],"period":{"semi":0.20,"burst":0.089,"auto":0.105},"burst":3,"burst_pause":0.29,"volley":5,"limit":2.25,"cycle_time":0.086,"kick":0.024,"rise":0.065,"recover":6.5,"flash":0.048,"muzzle":[-0.086,1.405,0.665],"eject":[-0.111,1.405,0.3],"sockets":["optic"],"action":"fire"},
+    "sidearm":{"family":"pistol","modes":["safe","semi"],"period":{"semi":0.22},"limit":1.85,"cycle_time":0.116,"kick":0.035,"rise":0.116,"recover":5.4,"flash":0.033,"muzzle":[-0.125,1.392,0.405],"eject":[-0.147,1.388,0.294],"sockets":[],"action":"fire"},
     "tank_gun_120mm":{"family":"cannon","modes":["single"],"kick":0.145,"recover":4.5,"flash":0.235}
   }
 }

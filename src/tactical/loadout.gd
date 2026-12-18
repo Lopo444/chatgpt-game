@@ -11,6 +11,8 @@ var family: Dictionary = {}
 var variant := "line"
 var package: Dictionary = {}
 const Vehicle = preload("res://src/tactical/vehicle_state.gd")
+const ControlState = preload("res://src/tactical/fire_control.gd")
+var fire: ControlState
 var vehicle: Vehicle
 var item: String
 var spec: Dictionary
@@ -34,6 +36,9 @@ func configure_package(id: String) -> void:
 		spec = spec.duplicate()
 		spec.name = package.name
 		spec.armor = roundi(spec.armor*package.get("armor_scale",1.0))
+
+func eye_height() -> float:
+	return [1.65,1.18,.64][posture]
 
 func handling() -> Dictionary:
 	return packages.handling.get(spec.arms[slot],{})
@@ -92,6 +97,8 @@ func condition() -> String:
 
 func _init(key: String) -> void:
 	item = key
+	if key=="rifle_squad":
+		fire = ControlState.new()
 	if Vehicle.profiles.has(key):
 		vehicle = Vehicle.new(key)
 	family = packages.families.get(key,{})
@@ -120,16 +127,24 @@ func rounds() -> Array:
 func cycle() -> bool:
 	if remaining>0 or spec.arms.size()<2:
 		return false
+	if fire:
+		fire.reset_input()
+		fire.impulse = 0.
 	slot = (slot+1)%spec.arms.size()
 	return true
 
 func reload_weapon() -> bool:
 	if remaining>0 or rounds()[1]<=0 or rounds()[0]>=rule().mag:
 		return false
+	if fire:
+		fire.burst = 0
+		fire.volley = 0
 	remaining = rule().reload
 	return true
 
 func advance(dt: float) -> void:
+	if fire:
+		fire.advance(self,dt)
 	if remaining<=0 or (vehicle and not vehicle.available(3)):
 		return
 	remaining = maxf(0,remaining-dt)
@@ -140,6 +155,8 @@ func advance(dt: float) -> void:
 		a[1] -= n
 
 func spend() -> bool:
+	if fire and fire.mode(self)=="safe":
+		return false
 	if jammed() or (vehicle and not vehicle.available(1)) or remaining>0 or rounds()[0]<=0:
 		return false
 	rounds()[0] -= 1
@@ -151,6 +168,8 @@ func snapshot() -> Dictionary:
 	var result := {"package":variant,"failures":failures,"drive":drive_fault,"sight":sight_fault,"spares":spares,"item":item,"pools":pools.duplicate(true),"slot":slot,"remaining":remaining,"posture":posture,"squad":squad,"detached":detached,"walking":walking,"facing":facing}
 	if vehicle:
 		result.vehicle = vehicle.snapshot()
+	if fire:
+		result.fire = fire.snapshot()
 	return result
 
 func restore(row: Dictionary) -> void:
@@ -159,6 +178,11 @@ func restore(row: Dictionary) -> void:
 	for id in spec.arms:
 		pools[id] = [int(row.pools[id][0]),int(row.pools[id][1])]
 	slot = int(row.slot)
+	if fire:
+		if row.has("fire"):
+			fire.restore(row.fire)
+		else:
+			fire = ControlState.new()
 	remaining = row.remaining
 	posture = int(row.posture)
 	squad = int(row.squad)
@@ -200,6 +224,8 @@ static func valid(row: Variant, key: String) -> bool:
 		if typeof(row.get(k)) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(row[k]):
 			return false
 	if row.slot>=arms.size() or row.posture>2 or row.pools.size()!=arms.size() or row.remaining<0 or row.remaining>data.weapons[arms[int(row.slot)]].reload:
+		return false
+	if row.has("fire") and (key!="rifle_squad" or not ControlState.valid(row.fire,arms,packages.handling,int(row.slot))):
 		return false
 	for id in arms:
 		var a = row.pools.get(id)

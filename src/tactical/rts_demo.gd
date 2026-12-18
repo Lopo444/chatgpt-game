@@ -336,7 +336,10 @@ func _clean_tracers(dt: float) -> void:
 		item.time -= dt
 		if item.time<=0:
 			if item.surface!="":
-				effects.shell_hit(item.end,item.surface,-item.delta.normalized(),item.fatal)
+				if item.cannon:
+					effects.shell_hit(item.end,item.surface,-item.delta.normalized(),item.fatal)
+				else:
+					effects.bullet_hit(item.end,item.surface,-item.delta.normalized())
 			item.node.hide()
 			tracer_pool.append(item.node)
 			tracers.remove_at(i)
@@ -821,14 +824,29 @@ func _show_order_marker(position: Vector3, color: Color) -> void:
 	marker.global_position = Vector3(position.x, 0.12, position.z)
 	marker.setup(color)
 
-func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot := 1, surface := "", fatal := false) -> void:
+const CloseWeapon = preload("res://src/tactical/arm_view.gd")
+
+func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot := 1, surface := "", fatal := false, shooter = null) -> void:
 	if not campaign.is_empty() and not field_control:
 		return
 	var cannon := weapon=="tank_gun_120mm"
 	var rifle := weapon in ["service_rifle","sidearm"]
 	if effects and (cannon or rifle) and DisplayServer.get_name()!="headless":
-		effects.discharge(start,start.direction_to(end),cannon)
-	if rifle and shot%5!=1:
+		if rifle and shooter:
+			var port: Vector3 = start.lerp(shooter.position+Vector3.UP*1.32,.62)
+			if orders.actor==shooter and orders.first_person and orders.view is CloseWeapon:
+				start = orders.view.muzzle.global_position
+				port = orders.view.port.global_position
+			elif shooter.presentation and shooter.presentation.motion:
+				port = shooter.presentation.motion.port.global_position
+			var quiet: bool = weapon=="service_rifle" and shooter.kit.package.get("suppressed",false)
+			effects.firearm(start,start.direction_to(end),port,weapon,quiet,shooter.seated)
+			if shooter.kit.remaining>0:
+				effects.sound("release",port)
+		else:
+			effects.discharge(start,start.direction_to(end),cannon)
+	var hidden := rifle and shot%5!=1
+	if hidden and (surface=="" or not effects.nearby(end,92)):
 		return
 	if tracers.size()>=96:
 		return
@@ -846,15 +864,18 @@ func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot :=
 	var delta := end-start
 	var duration := clampf(delta.length()/(530.0 if cannon else 410.0),.038,.17)
 	var item := {"node":node,"time":duration,"life":duration,"from":start,"delta":delta,
-		"end":end,"surface":surface if cannon else "","fatal":fatal,
+		"end":end,"surface":surface if (cannon or rifle) else "","fatal":fatal,"cannon":cannon,
 		"fraction":minf(.24,(2.6 if cannon else (.8 if rifle else 1.5))/maxf(.1,delta.length()))}
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	node.material_override.albedo_color = Color(1.0,.71,.39,.84 if cannon else (.44 if rifle else .65))
+	node.visible = not hidden
 	tracers.append(item)
 	_draw_streak(item)
 
 func _draw_streak(item: Dictionary) -> void:
+	if not item.node.visible:
+		return
 	var head: float = lerpf(item.fraction,1.,1.-item.time/item.life)
 	var line: ImmediateMesh = item.node.mesh
 	line.clear_surfaces()

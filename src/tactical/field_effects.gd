@@ -14,6 +14,12 @@ var sphere := SphereMesh.new()
 var chip := BoxMesh.new()
 var plume := QuadMesh.new()
 var puff: Texture2D
+static var flame: Texture2D
+var brass := CylinderMesh.new()
+var scar := QuadMesh.new()
+var lamp: OmniLight3D
+var light_left := 0.
+var mixer: Node3D
 
 func _ready() -> void:
     random.randomize()
@@ -35,6 +41,30 @@ func _ready() -> void:
     tex.width = 64
     tex.height = 64
     puff = tex
+    brass.radial_segments = 14
+    brass.top_radius = .415
+    brass.rings = 1
+    brass.height = 1.
+    if DisplayServer.get_name()!="headless":
+        if not flame:
+            # Break up the short luminous core with radial jets. Cache one
+            # alpha mask for the battlefield, independent of simulation RNG.
+            var image := Image.create(96,96,false,Image.FORMAT_RGBA8)
+            for y in 96:
+                for x in 96:
+                    var p := (Vector2(x,y)-Vector2(47.5,47.5))/48.
+                    var theta := p.angle()
+                    var rim := .42+.33*pow(absf(sin(2.5*theta+.4)),8.)+.07*sin(theta*19.)+.04*cos(theta*29.)
+                    var t := p.length()/rim
+                    image.set_pixel(x,y,Color(1.,1.-.55*smoothstep(.12,.93,t),1.-.93*smoothstep(.08,.77,t),1.-smoothstep(.14,1.04,t)))
+            flame = ImageTexture.create_from_image(image)
+        mixer = preload("res://src/tactical/field_sound.gd").new()
+        add_child(mixer)
+        lamp = OmniLight3D.new()
+        lamp.light_color = Color(1.,.63,.26)
+        lamp.light_energy = 0.
+        lamp.omni_range = 2.6
+        add_child(lamp)
 
 func set_blood(level: int, persist := true) -> void:
     blood = clampi(level,0,2)
@@ -66,10 +96,14 @@ func emit_piece(mesh: Mesh, at: Vector3, color: Color, size: float, velocity: Ve
         node = pool.pop_back()
     var mat := node.material_override as StandardMaterial3D
     mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-    mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL if mesh==brass else BaseMaterial3D.SHADING_MODE_UNSHADED
+    mat.metallic = .74 if mesh==brass else 0.
+    mat.roughness = .32 if mesh==brass else 1.
+    if mesh==brass:
+        mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
     mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if mesh == plume else BaseMaterial3D.BILLBOARD_DISABLED
     mat.billboard_keep_scale = true
-    mat.albedo_texture = mark if mesh == plane else (puff if mesh == plume else null)
+    mat.albedo_texture = mark if mesh == plane else (puff if mesh in [plume,scar] else null)
     mat.albedo_color = color
     node.mesh = mesh
     node.global_position = at
@@ -94,6 +128,59 @@ func discharge(at: Vector3, direction: Vector3, cannon: bool) -> void:
             emit_piece(plume,at+axis*.57,Color(.68,.61,.48,.32),1.1,axis*2.4+Vector3.UP*.35,.58)
     else:
         emit_piece(plume,at+direction*.08,Color(.75,.72,.68,.24),.18,direction*.6+Vector3.UP*.24,.17)
+
+func sound(key: String, at: Vector3) -> void:
+    if mixer:
+        mixer.play_at(key,at)
+
+func firearm(at: Vector3, direction: Vector3, port: Vector3, key: String, quiet: bool, indoor: bool) -> void:
+    sound("muted" if quiet else ("indoor" if indoor else key),at)
+    if not nearby(at,45):
+        return
+    var right := direction.cross(Vector3.UP).normalized()
+    if nearby(at,16.):
+        var eject := right*random.randf_range(1.2,2.1)+Vector3.UP*1.35-direction*.14
+        emit_piece(brass,port,Color("d9a65b"),.011,eject,.52)
+        live.back().node.scale.y *= 2.1 if key=="sidearm" else 3.8
+        if not quiet:
+            lamp.global_position = at+direction*.17
+            lamp.light_energy = 2.4
+            light_left = .046
+    var length := .054 if quiet else (.18 if key=="sidearm" else .29)
+    for i in (5 if nearby(at,18.) else 1):
+        var axis := direction if i==0 else (direction+right.rotated(direction,TAU*i/5.)*.72).normalized()
+        var radius := length*(1.45 if i==0 else .28)*random.randf_range(.86,1.08)
+        emit_piece(plume,at+axis*(length*.36),Color(1.,.87,.63,.96),radius,axis*1.9,.043)
+        live.back().node.material_override.albedo_texture = flame
+    emit_piece(plume,at+direction*(length*.36),Color(1.,.98,.76,.99),length*.38,direction*1.4,.037)
+    discharge(at,direction,false)
+
+func bullet_hit(at: Vector3, surface: String, back: Vector3) -> void:
+    if not nearby(at,92):
+        return
+    var key := "metal" if surface=="armor" else ("concrete" if surface=="pavement" else surface)
+    if key=="vegetation":
+        key = "wood"
+    sound(key,at)
+    var metal := key=="metal"
+    var tint: Color = {"soil":Color("ad916d"),"wood":Color("c89560"),"vegetation":Color("809054"),"metal":Color("a7a9ab"),"armor":Color("888e96")}.get(surface,Color("c2beb5"))
+    var fine := nearby(at,34.)
+    var ground := surface in ["soil","pavement"]
+    var normal := Vector3.UP if ground else back
+    if fine and surface not in ["vegetation","armor"] and not normal.is_zero_approx():
+        emit_piece(scar,at+normal*.018,Color(.14,.12,.10,.8),.11,Vector3.ZERO,3.5)
+        var mark_node: MeshInstance3D = live.back().node
+        mark_node.basis = Basis.looking_at(normal,Vector3.RIGHT if absf(normal.y)>.95 else Vector3.UP)*Basis(Vector3.UP,PI)
+        mark_node.scale = Vector3.ONE*.11
+    for i in (3 if fine else 1):
+        var drift := normal*.45+Vector3.UP*(.48+i*.29)+Vector3.RIGHT*random.randf_range(-.26,.26)
+        emit_piece(plume,at+normal*.05,Color(tint,.29 if metal else .54),.27 if metal else .56,drift,.32 if metal else .81)
+    for i in ((10 if metal else 6) if fine else 2):
+        var v := (normal+Vector3(random.randf_range(-1.,1.),random.randf_range(.2,1.4),random.randf_range(-1.,1.)))*(4. if metal else 1.35)
+        emit_piece(chip,at+normal*.04,Color(1.,.76,.28) if metal else tint.darkened(.26),.009 if metal else .033,v,.18 if metal else .38)
+        var bit: MeshInstance3D = live.back().node
+        bit.look_at(bit.global_position+v)
+        bit.scale.z *= 15. if metal else (3. if key=="wood" else 1.4)
 
 func impact(at: Vector3, infantry: bool, fatal: bool, seated: bool) -> void:
     if not nearby(at,180):
@@ -176,17 +263,22 @@ func dust(point: Vector3) -> void:
         emit_piece(plume,point,Color(.68,.56,.39,.31),.88,Vector3.UP*.42,.85)
 
 func advance(dt: float) -> void:
+    if light_left>0:
+        light_left = maxf(0.,light_left-dt)
+        lamp.light_energy = light_left*52.
     for i in range(live.size()-1,-1,-1):
         var item: Dictionary = live[i]
         item.left -= dt
         if item.left<=0:
+            if item.node.mesh==brass:
+                sound("brass",item.node.global_position)
             recycle(i)
             continue
         var node: MeshInstance3D = item.node
         var progress: float = 1.0-item.left/item.life
-        if node.mesh==chip:
+        if node.mesh==chip or node.mesh==brass:
             item.velocity.y -= dt*9.8
-            node.rotate_x(dt*4)
+            node.rotate_x(dt*(23. if node.mesh==brass else 4.))
         if node.mesh==plume:
             node.scale = Vector3.ONE*item.size*(1+progress*1.7)
         node.position += item.velocity*dt
