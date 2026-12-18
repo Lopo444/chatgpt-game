@@ -59,7 +59,16 @@ func run() -> void:
     field.orders.toggle()
     field.orders.command(KEY_I)
     check(field.orders.first_person and u.possessed and not u.visible,"Possession")
-    check((field.orders.view!=null)==detailed,"Viewmodel")
+    # FPS now requires a visible weapon even without the private motion rig.
+    const Arms = preload("res://src/tactical/arm_view.gd")
+    const Simple = preload("res://src/tactical/weapon_view.gd")
+    var detail_view: bool = detailed and Arms.available()
+    var view = field.orders.view
+    check(view!=null and view.visible,"Visible viewmodel")
+    if detail_view:
+        check(view is Arms,"Detailed viewmodel")
+    else:
+        check(view is Simple and view.rifle.mesh!=null,"Fallback weapon geometry")
     var ammo: Array = u.kit.rounds().duplicate()
     check(u.begin_shot(),"Fire")
     v.advance(Vector3.ZERO,.1)

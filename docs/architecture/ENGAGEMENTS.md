@@ -1,5 +1,7 @@
 # Campaign engagements
 
+Fresh Phase 6D.1 campaign sites use the 2 km sector preset. The active record and persistent terrain changes retain map size. Records without it use the original small battlefield. Route scheduling stores the cohort and an optional route slice, defaulting to zero. Campaign outcomes use operational withdrawal and combat effectiveness. See [deployment and field validation](../phase6d1_report.md) and [the Phase 6E handoff](../phase6e_handoff.md).
+
 Phase 2J adds transport, finite field supply, repairs, terrain routing and eye control. See docs/architecture/MECHANIZED_OPERATIONS.md for controls, compatibility and test results. Older phase entries below are historical.
 
 Phase 2I adds optional per-counter kits and AI timing in format 8. See docs/architecture/FIELD_CONTROL.md for ownership, issue and settlement.

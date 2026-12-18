@@ -16,8 +16,8 @@ func run() -> void:
 	assert(count in [72,150,300])
 	var graphics := DisplayServer.get_name()!="headless"
 	if graphics:
-		root.size = Vector2i(1920,1080)
 		root.borderless = true
+		root.size = Vector2i(1920,1080)
 	var team := []
 	var armor := int(count/12)
 	for i in count/2:
@@ -51,9 +51,13 @@ func run() -> void:
 	assert(entries.size()==3 and entries[0].z>750)
 	print("actors=",count," nearest enemy m=",gap," reinforcement=",entries)
 	if "--restore" in OS.get_cmdline_user_args():
-		await round_trip()
+		if not await round_trip():
+			quit(1)
+			return
 	elif graphics:
-		await benchmark()
+		if not await benchmark():
+			quit(1)
+			return
 	else:
 		for i in wave.size():
 			f._spawn_unit(0,wave[i].kind,entries[i],wave[i].item)
@@ -65,7 +69,7 @@ func run() -> void:
 	print("Sector check passed.")
 	quit()
 
-func round_trip() -> void:
+func round_trip() -> bool:
 	# Exercise a partial AI batch, outstanding routes and a terrain delta.
 	for i in 8:
 		f._step_field(1./60.)
@@ -108,6 +112,7 @@ func round_trip() -> void:
 		assert(f.orders.actor==carrier and not f.orders.first_person and f.direct.captured)
 		f.orders.leave()
 		assert(not f.direct.captured)
+	return true
 
 func exercise(armor: int) -> bool:
 	# Isolate movement from combat. Leave all other actors in place as obstacles.
@@ -153,7 +158,7 @@ func exercise(armor: int) -> bool:
 		assert(walkers[i].position.distance_to(walkers[1].position)<20.)
 	return true
 
-func benchmark() -> void:
+func benchmark() -> bool:
 	if count==72:
 		# Observer-only capture with simulation stopped. Restore visibility before timing.
 		f.hud.hide()
@@ -178,6 +183,9 @@ func benchmark() -> void:
 		f.hud.show()
 	for frame in 10:
 		await RenderingServer.frame_post_draw
+	var pixels := root.get_texture().get_image().get_size()
+	print("Measured viewport ",pixels)
+	assert(pixels==Vector2i(1920,1080))
 	var times := []
 	var start := Time.get_ticks_usec()
 	var last := start
@@ -194,3 +202,4 @@ func benchmark() -> void:
 		count,times.size(),times.size()*1e6/(last-start),1000./times.back(),times[int(times.size()*.95)],times.back(),
 		OS.get_static_memory_usage()/1048576.,f.tactics.decisions,f.tactics.navigation_us/1000.,f.field_step])
 	await process_frame
+	return true
