@@ -1,0 +1,196 @@
+extends Node3D
+## Dressing only. Never inserts a blocker or changes the generation RNG.
+const SIZE := 12
+var palette
+var terrain
+var district
+var climate: String
+var seed_id: int
+var plants: Array[Mesh] = []
+var lots := {}
+var grid := {}
+var current := Vector2i(99999,99999)
+var field_noise := FastNoiseLite.new()
+var stand_count := 0
+
+func configure(g) -> void:
+    terrain = g.terrain_services
+    palette = g.landscape
+    climate = g.biome
+    district = g.district
+    seed_id = g.seed_value
+    field_noise.seed = seed_id
+    field_noise.frequency = .065
+    field_noise.fractal_octaves = 3
+    for key in palette.catalog.plants:
+        var path: String = palette.ROOT+key+".glb"
+        if not ResourceLoader.exists(path):
+            set_process(false)
+            plants.clear()
+            return
+        var source: Node = load(path).instantiate()
+        var model: MeshInstance3D = source.find_children("*","MeshInstance3D",true,false)[0]
+        var mesh: Mesh = model.mesh.duplicate()
+        for i in mesh.get_surface_count():
+            var label := str(mesh.surface_get_material(i).resource_name).trim_prefix("Plant_").trim_suffix("_dead")
+            var paint := ShaderMaterial.new()
+            paint.shader = preload("res://src/tactical/generation/undergrowth.gdshader")
+            var tex: String = palette.ROOT+label+".png"
+            if not ResourceLoader.exists(tex):
+                source.free()
+                plants.clear()
+                set_process(false)
+                return
+            paint.set_shader_parameter("leaves",load(tex))
+            paint.set_shader_parameter("snow",palette.snow)
+            paint.set_shader_parameter("wet",palette.wet)
+            paint.set_shader_parameter("branch",label.ends_with("branches"))
+            paint.set_shader_parameter("dry",1. if climate=="desert" else .09)
+            paint.set_shader_parameter("breeze",palette.breeze)
+            mesh.surface_set_material(i,paint)
+        plants.append(mesh)
+        source.free()
+    for entry in district.accepted:
+        var p: Vector2 = entry[0]
+        var r: float = entry[1]+1.
+        var start := cell(p-Vector2.ONE*r)
+        var end := cell(p+Vector2.ONE*r)
+        for x in range(start.x,end.x+1):
+            for z in range(start.y,end.y+1):
+                var key := Vector2i(x,z)
+                if not lots.has(key):
+                    lots[key] = []
+                lots[key].append([p,r*r])
+    borders(g.obstacles)
+
+func cell(p: Vector2) -> Vector2i:
+    return Vector2i((p/SIZE).floor())
+
+func free_ground(p: Vector2, pad: float) -> bool:
+    if maxf(absf(p.x),absf(p.y))+pad>=district.extent:
+        return false
+    var m: Color = district.sample(Vector3(p.x,0,p.y))
+    if m.r>.11 or m.a>.96 or (m.a>.63 and m.a<.70):
+        return false
+    for lot in lots.get(cell(p),[]):
+        if p.distance_squared_to(lot[0])<lot[1]:
+            return false
+    return pad<.5 or district.clear(p,pad)
+
+func instance_at(p: Vector2, scale_value: float, yaw: float) -> Transform3D:
+    var point := Vector3(p.x,0,p.y)
+    point.y = terrain.elevation_at(point)-.019
+    return Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_value),point)
+
+func batch(parent: Node3D, group: Array, id: int, distance: float) -> void:
+    if group.is_empty():
+        return
+    var data := MultiMesh.new()
+    data.transform_format = MultiMesh.TRANSFORM_3D
+    data.mesh = plants[id]
+    data.instance_count = group.size()
+    for i in group.size():
+        data.set_instance_transform(i,group[i])
+    var node := MultiMeshInstance3D.new()
+    node.multimesh = data
+    node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    node.visibility_range_end = distance
+    node.visibility_range_end_margin = 3.
+    parent.add_child(node)
+
+func borders(obstacles: Array) -> void:
+    # Broken hedges just beyond road shoulders. Gaps include access spurs.
+    var groups := {}
+    var rng := RandomNumberGenerator.new()
+    rng.seed = seed_id+3411
+    # Short garden boundaries stay to the side of the two entry axes.
+    if climate!="desert":
+        for obj in obstacles:
+            if not obj.has("garrison") or rng.randf()>.62:
+                continue
+            var facing: Vector3 = obj.node.basis.z
+            var axis := Vector2(facing.x,facing.z).normalized()
+            var center := Vector2(obj.position.x,obj.position.z)
+            var side := -1. if rng.randf()<.5 else 1.
+            var edge: Vector2 = center+axis.orthogonal()*side*(obj.radius+2.3)
+            for i in range(-3,4):
+                var p := edge+axis*(i*.66)+axis.orthogonal()*rng.randf_range(-.15,.15)
+                if not free_ground(p,.6):
+                    continue
+                var key := Vector2i((p/64.).floor())
+                if not groups.has(key):
+                    groups[key] = []
+                groups[key].append(instance_at(p,rng.randf_range(.71,1.06),rng.randf()*TAU))
+                stand_count+=1
+            if stand_count>=750:
+                break
+    for road in district.roads:
+        var axis: Vector2 = road.a.direction_to(road.b)
+        var length: float = road.a.distance_to(road.b)
+        if length<20 or climate=="desert":
+            continue
+        var side := 1 if rng.randf()>.5 else -1
+        for i in range(5,int(length)-5,2):
+            var p: Vector2 = road.a+axis*i+axis.orthogonal()*side*(road.w*.5+3.5+rng.randf_range(-.42,.42))
+            if field_noise.get_noise_2dv(p)<(.22 if climate=="urban" else .05) or not free_ground(p,.66):
+                continue
+            var key := Vector2i((p/64.).floor())
+            if not groups.has(key):
+                groups[key] = []
+            groups[key].append(instance_at(p,rng.randf_range(.46,.83),rng.randf()*TAU))
+            stand_count+=1
+            if stand_count>=1700:
+                break
+        if stand_count>=1700:
+            break
+    for key in groups:
+        batch(self,groups[key],2,112.)
+
+func grow(key: Vector2i) -> void:
+    var tile := Node3D.new()
+    add_child(tile)
+    grid[key] = tile
+    var rng := RandomNumberGenerator.new()
+    rng.seed = hash([seed_id,key])
+    var groups := [[],[],[]]
+    var dense := climate=="forest"
+    var count: int = {"desert":20,"snow":49,"urban":132,"forest":380}.get(climate,310)
+    for i in count:
+        var p := (Vector2(key)+Vector2(rng.randf(),rng.randf()))*SIZE
+        if not free_ground(p,.2):
+            continue
+        var shade := field_noise.get_noise_2dv(p)
+        if shade<-.23 or (shade<.01 and i%3!=0):
+            continue
+        var id := 0
+        if dense and i%5==0:
+            id = 1
+        elif shade>.19 and i%23==0 and free_ground(p,.65):
+            id = 2
+        var s := rng.randf_range(1.12,2.26) if id==0 else rng.randf_range(.46,.83)
+        if climate=="desert" or climate=="snow":
+            s *= .62
+        groups[id].append(instance_at(p,s,rng.randf()*TAU))
+    for id in 3:
+        batch(tile,groups[id],id,29.)
+
+func _process(_dt: float) -> void:
+    var cam := get_viewport().get_camera_3d()
+    if not cam or not is_visible_in_tree():
+        return
+    var p := cam.global_position
+    if p.y>34.:
+        return
+    var key := cell(Vector2(p.x,p.z))
+    if current==key:
+        return
+    current = key
+    for old in grid.keys():
+        if absi(old.x-key.x)>1 or absi(old.y-key.y)>1:
+            grid[old].queue_free()
+            grid.erase(old)
+    for x in range(-1,2):
+        for z in range(-1,2):
+            var which := key+Vector2i(x,z)
+            if not grid.has(which):
+                grow(which)

@@ -1,0 +1,19 @@
+{
+  "revision": 1,
+  "terrain": {
+    "temperate": ["Grass001", "brown_mud_03", "rock_08"],
+    "forest": ["forest_ground_06", "Grass001", "mossy_rock"],
+    "urban": ["Grass001", "brick_gravel", "concrete"],
+    "desert": ["sand_01", "brown_mud_03", "rock_08"],
+    "snow": ["snow_02", "forest_ground_06", "rock_08"],
+    "coastal": ["Grass001", "sand_01", "rock_08"]
+  },
+  "plants": ["grass_medium_01","fern_02","shrub_02","fir_sapling_medium"],
+  "shells": {
+    "farm": ["damaged_plaster","roof_tiles"],
+    "brick": ["brick_wall_04","roof_tiles"],
+    "barn": ["exterior_wall_cladding_03","roof_tiles"],
+    "apartments": ["brick_wall_04","concrete"],
+    "works": ["concrete","exterior_wall_cladding_03"]
+  }
+}

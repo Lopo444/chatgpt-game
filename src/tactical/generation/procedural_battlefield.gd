@@ -19,6 +19,9 @@ var biome:="temperate"
 var seed_value:=1
 const District = preload("res://src/tactical/generation/district.gd")
 var district: District
+const Landscape = preload("res://src/tactical/generation/landscape.gd")
+var landscape: Landscape
+var ground_cover
 var coordinated := true
 var legacy_layout := false
 var clear_routes := true
@@ -33,6 +36,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     half_extent=float(SIZE_HALF.get(size_name,100.0));biome=biome_name;seed_value=map_seed;rng.seed=map_seed
     if location.is_empty():
         metadata = MetadataScript.load_file(metadata_path)
+        if metadata_path.is_empty():
+            metadata.climate = biome_name
     else:
         # Campaign points must not inherit the demo's Central Europe attributes.
         metadata = MetadataScript.new()
@@ -71,6 +76,10 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         _create_water_and_bridges()
         _create_structure_kits()
         _place_objectives()
+    if district and landscape.detailed and DisplayServer.get_name()!="headless":
+        ground_cover = preload("res://src/tactical/generation/undergrowth.gd").new()
+        root.add_child(ground_cover)
+        ground_cover.configure(self)
     _create_forest_multimesh()
     _create_rocks()
     report.validate(half_extent,obstacles,objective_positions,terrain_services.bridge_features);report.elapsed_ms=Time.get_ticks_msec()-started
@@ -126,6 +135,9 @@ func _create_environment()->void:
     sun.shadow_bias = .065
     sun.shadow_normal_bias = .94
     sun.light_angular_distance = .48
+    landscape = Landscape.new()
+    root.add_child(landscape)
+    landscape.configure(self,sun,env)
 
 func _create_heightfield() -> void:
     var resolution: int = 48
@@ -189,12 +201,9 @@ func _create_heightfield() -> void:
                 )
             )
 
-            if district:
-                var yx := terrain_services.elevation_at(sample_position+Vector3.RIGHT)
-                var yz := terrain_services.elevation_at(sample_position+Vector3.BACK)
-                normals.append(Vector3(world_y-yx,1,world_y-yz).normalized())
-            else:
-                normals.append(Vector3.UP)
+            var dx := terrain_services.elevation_at(sample_position+Vector3.RIGHT)-terrain_services.elevation_at(sample_position-Vector3.RIGHT)
+            var dz := terrain_services.elevation_at(sample_position+Vector3.BACK)-terrain_services.elevation_at(sample_position-Vector3.BACK)
+            normals.append(Vector3(-dx,2.,-dz).normalized())
 
             uvs.append(
                 Vector2(
@@ -265,7 +274,7 @@ func _create_heightfield() -> void:
             surface.set_shader_parameter("atlas",district.texture())
             surface.set_shader_parameter("span",half_extent*2)
             var asphalt := Surfaces.texture("asphalt_02_color.jpg")
-            if asphalt:
+            if asphalt and not landscape.detailed:
                 surface.set_shader_parameter("pavement",asphalt)
                 surface.set_shader_parameter("shoulder",Surfaces.texture("gravel_stones_color.jpg"))
                 surface.set_shader_parameter("paving_data",Surfaces.texture("asphalt_02_data.png"))
@@ -355,6 +364,7 @@ func _ground_material() -> Material:
         surface.shader = preload("res://src/tactical/generation/field_ground.gdshader")
         surface.set_shader_parameter("soil", fallback_color)
         Surfaces.bind_maps(surface,Surfaces.COVER.get(biome,Surfaces.COVER.temperate))
+        landscape.ground(surface)
         return surface
 
     material.roughness = 1.0
@@ -903,6 +913,26 @@ func _structure(
 
     body.add_child(collision)
 
+    if landscape.detailed and district:
+        # Keep original socket hierarchies, dimensions and garrison IDs.
+        var variant := absi(hash([seed_value,position]))
+        var style := (variant>>5)%4
+        var zone := terrain_services.noise.get_noise_2d(position.x*2.7+89,position.z*2.7-51)
+        var kind := "brick" if style%2 else "farm"
+        if biome=="urban" or (not cottage and half_extent>=500.):
+            kind = "works" if zone>.05 or variant%9==2 else "apartments"
+        elif variant%7==3 and biome not in ["desert","coastal"]:
+            kind = "barn"
+        if biome=="desert":
+            kind = "apartments" if index%4 else "works"
+        for part in body.get_children():
+            if part is Node3D and not part is CollisionShape3D:
+                part.hide()
+        var cover := preload("res://src/tactical/generation/village_house.gd").new().regional(kind,style,landscape)
+        cover.name = "RegionalShell"
+        cover.scale = size/Vector3(8.,6.4,8.)
+        body.add_child(cover)
+        body.set_meta("architecture",kind)
     var radius: float = (
         maxf(size.x, size.z)
         * 0.63
@@ -1070,7 +1100,13 @@ func _create_forest_multimesh() -> void:
                         chunks[key] = []
                     chunks[key].append(t)
                 for key in chunks:
-                    _grove(chunks[key],branches.mesh,false,0)
+                    var canopy: Array = chunks[key]
+                    if ground_cover and ground_cover.plants.size()==4:
+                        # Switch entire spatial batches together to keep roots fixed at the transition.
+                        _grove(canopy,ground_cover.plants[3],false,0,0,178)
+                        _grove(canopy,branches.mesh,false,0,178)
+                    else:
+                        _grove(canopy,branches.mesh,false,0)
                     _grove(chunks[key],crown,true,bounds.get_center().y)
                 stand.free()
             else:
@@ -1199,7 +1235,7 @@ func _create_forest_multimesh() -> void:
         count
     )
 
-func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float) -> void:
+func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float, near_range := 0, far_range := 1200) -> void:
     var stand := MultiMeshInstance3D.new()
     stand.name = "CrownShadows" if silhouette else "ForestCanopies"
     var batch := MultiMesh.new()
@@ -1211,8 +1247,10 @@ func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float) -> void:
         batch.set_instance_transform(i,t.translated_local(Vector3.UP*height))
     stand.multimesh = batch
     stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if silhouette else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    stand.visibility_range_end = 300 if silhouette else 1200
-    stand.visibility_range_end_margin = 30
+    stand.visibility_range_begin = near_range
+    stand.visibility_range_begin_margin = 0
+    stand.visibility_range_end = 300 if silhouette else far_range
+    stand.visibility_range_end_margin = 30 if far_range==1200 else 0
     root.add_child(stand)
 
 func _create_rocks()->void:
@@ -1246,6 +1284,9 @@ func _create_rocks()->void:
         var visual:=MeshInstance3D.new()
         visual.mesh=rock_mesh
         Surfaces.structure(visual,"rock")
+        if landscape.detailed and visual.material_override is ShaderMaterial:
+            var key := "mossy_rock" if biome=="forest" else "rock_08"
+            landscape.bind(visual.material_override,[key,key])
         visual.scale=size*Vector3(1.18,1.05,1.03)
         visual.rotation.y=pos.x+pos.z
         body.add_child(visual)

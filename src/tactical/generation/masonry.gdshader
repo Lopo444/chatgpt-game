@@ -7,6 +7,10 @@ uniform sampler2D base1 : source_color, repeat_enable, filter_linear_mipmap_anis
 uniform sampler2D data0 : repeat_enable, filter_linear_mipmap;
 uniform sampler2D data1 : repeat_enable, filter_linear_mipmap;
 uniform int mode;
+uniform float wall_scale = 1.;
+uniform bool regional = false;
+uniform float wet = 0.;
+uniform float snow = 0.;
 uniform float damage = 0.;
 varying vec3 p;
 varying vec3 n;
@@ -26,6 +30,7 @@ void fragment() {
     uv *= vec2(.35,-.35);
     float roof = mode==2 ? step(.4,n.y) : step(5.30,local.y);
     if(mode==4){ roof = step(.3,COLOR.a)*(1.-step(.7,COLOR.a)); }
+    uv *= mix(wall_scale,1.,roof);
     vec3 tex = mix(texture(base0,uv).rgb,texture(base1,uv).rgb,roof);
     vec4 d = mix(texture(data0,uv),texture(data1,uv),roof);
     float mask = 1.;
@@ -39,5 +44,22 @@ void fragment() {
     vec2 xy = (d.rg*2.-1.)*.7*mask;
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = mix(.8,d.b,mask);
-    METALLIC = mask*(1.-d.a);
+    METALLIC = regional ? 0. : mask*(1.-d.a);
+    if(regional) {
+        SPECULAR = .2;
+        float dust = smoothstep(.44,.9,n.y)*snow*smoothstep(.18,.48,d.a+.1);
+        ALBEDO = mix(ALBEDO*(1.-wet*.19),vec3(.68,.76,.82),dust*.89);
+        ROUGHNESS = mix(ROUGHNESS,.38,wet*.75);
+        if(COLOR.a>.17 && COLOR.a<.28){
+            ROUGHNESS = .19;
+            ALBEDO = vec3(.049,.095,.117)*(.74+.35*sin(floor(local.x)*4.+floor(local.y*.4)));
+            vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+            float sky = smoothstep(-.24,.19,ray.y+.045*sin(ray.x*18.));
+            // Keep a cold reflected horizon on panes even in fully shaded facades.
+            EMISSION = mix(vec3(.012,.022,.027),vec3(.07,.125,.165),sky);
+            if(OUTPUT_IS_SRGB) EMISSION = sqrt(EMISSION)*.84;
+            ALBEDO *= .63+.53*sky;
+            SPECULAR = .72;
+        }
+    }
 }
