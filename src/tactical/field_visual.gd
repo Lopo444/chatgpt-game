@@ -250,13 +250,18 @@ func play_motion(clip: String) -> void:
 func can_fall() -> bool:
     return player != null and player.has_animation("fall")
 
-func fall(direction := Vector3.ZERO, stance := 0) -> void:
+func fall(direction := Vector3.ZERO, stance := 0) -> float:
     flag.hide()
-    player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+    end_boarding()
+    if not can_fall():
+        return .65
+    for child in get_children():
+        if child is VisibleOnScreenNotifier3D:
+            child.queue_free()
+    player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
     player.active = true
-    player.speed_scale = 1.0
-    play_motion(motion.death(global_basis.inverse()*direction,stance) if motion else "fall")
-    var cleanup := create_tween()
-    cleanup.tween_interval(6.0)
-    cleanup.tween_property(self,"position:y",position.y - 0.6,1.0)
-    cleanup.tween_callback(queue_free)
+    player.speed_scale = 1.
+    var clip: String = motion.death(global_basis.inverse()*direction,stance) if motion else "fall"
+    player.play(clip,0.)
+    player.advance(0.)
+    return maxf(.01,player.current_animation_length-.001)

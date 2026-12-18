@@ -190,7 +190,7 @@ func order_attack(enemy: TacticalUnit) -> void:
     path.clear()
     path_index = 0
 
-func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> void:
+func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true, leave_body := true) -> void:
     if not alive:
         return
     if kind=="vehicle" and amount>=max_hp*Kit.data.components.threshold and incoming.length_squared()>0:
@@ -208,7 +208,7 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
                 if person>0:
                     var passenger = get_parent().units[person-1]
                     passenger.carrier = 0
-                    passenger.take_hit(passenger.hp,Vector3.ZERO,false)
+                    passenger.take_hit(passenger.hp,Vector3.ZERO,false,false)
         elif repeat and aspect<=.45:
             if kit.vehicle.wheel>=0:
                 kit.vehicle.spring = true
@@ -231,10 +231,9 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true) -> v
     if hp <= 0.0:
         alive = false
         visible = false
-        if show_effect and presentation and presentation.can_fall() and not seated and is_inside_tree():
-            presentation.reparent(get_parent())
-            presentation.fall(incoming,kit.posture)
-            presentation = null
+        velocity = Vector3.ZERO
+        if leave_body and kind=="infantry" and is_inside_tree() and get_parent().get("remains"):
+            get_parent().remains.retain(get_parent(),self,incoming.normalized())
         collision_layer = 0
         collision_mask = 0
         get_parent().call("release_route_reservation", tactical_id)

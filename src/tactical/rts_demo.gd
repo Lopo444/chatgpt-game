@@ -78,6 +78,7 @@ var drag_start := Vector2.ZERO
 var selecting := false
 var tracers: Array = []
 var tracer_pool: Array[MeshInstance3D] = []
+var remains := preload("res://src/tactical/field_bodies.gd").new()
 var effects := preload("res://src/tactical/field_effects.gd").new()
 var dust_timer := 0.0
 var objectives: TacticalObjectiveManager
@@ -366,6 +367,7 @@ func _step_field(dt: float) -> void:
 		feedback = ""
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	effects.advance(dt)
+	remains.advance(dt)
 	dust_timer -= dt
 	var raise_dust := dust_timer <= 0
 	if raise_dust:
@@ -845,6 +847,7 @@ func snapshot_field() -> Dictionary:
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+	snap.bodies = remains.snapshot()
 	snap.cohort = tactics.cohort
 	snap.next_ai = maxf(0,next_order-time_elapsed)
 	snap.district_version = 1 if battlefield_generator.coordinated else 0
@@ -881,7 +884,7 @@ func restore_field(snap: Dictionary) -> void:
 			u.presentation.rotation.y = u.kit.facing
 		u.position = Vector3(row.pos[0],row.pos[1],row.pos[2])
 		if row.hp<=0:
-			u.take_hit(u.hp,Vector3.ZERO,false)
+			u.take_hit(u.hp,Vector3.ZERO,false,false)
 			continue
 		u.hp = row.hp
 		u.cooldown_left = row.cooldown
@@ -903,6 +906,7 @@ func restore_field(snap: Dictionary) -> void:
 		if row.target>=0:
 			u.target = units[int(row.target)]
 
+	remains.restore(self,snap.get("bodies",[]))
 	for i in units.size():
 		var id := int(snap.units[i].get("carrier",0))
 		if id>0:
