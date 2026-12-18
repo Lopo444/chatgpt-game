@@ -20,6 +20,69 @@ func capture(label: String, panel: Control) -> void:
 	picture.resize(640,360,Image.INTERPOLATE_LANCZOS)
 	picture.save_png(path+"-small.png")
 
+func map_orders(ui: MainUI) -> void:
+	var view := ui.map_view
+	var ops = view.operations
+	var game := ui.game_manager
+	var s := game.game_state
+	var a := "formation_usa_line"
+	var b := "formation_usa_mobile"
+	var site := Vector2(-121.49,38.58)
+	ops.select_group(a)
+	assert(ops.intercept_button.disabled)
+	assert(game.order_formation(a,site) and game.order_formation(b,site+Vector2(0.7,0)))
+	ops.clear_selection()
+	view.camera_offset = site
+	view.zoom = 90
+	view.queue_redraw()
+	for id in [a,b]:
+		var event := InputEventMouseButton.new()
+		event.position = view._map_to_screen(GameState.Forces.xy(s.formations[id].origin))
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.ctrl_pressed = id==b
+		event.pressed = true
+		view._gui_input(event)
+		event.pressed = false
+		view._gui_input(event)
+	assert(ops.picked==[a,b] and ops.intercept_button.disabled)
+	ops.organize.emit()
+	var roster = ui.forces.command
+	assert(roster.selection().size()==2)
+	roster.make(1)
+	roster.select_ids([b])
+	roster.confirm_move(b)
+	assert(roster.apply.disabled and s.formations[b].get("hq","")=="")
+	roster.confirm_move(s.formations[a].hq)
+	roster.commit()
+	assert(s.formations[b].hq==s.formations[a].hq)
+	roster.select_ids([a])
+	roster.label.text = "Sierra"
+	roster.rename_selected()
+	ui.forces.closed.emit()
+	assert(not ui.forces.visible and view.is_visible_in_tree())
+	var zoom_event := InputEventMouseButton.new()
+	zoom_event.position = view.size/2
+	zoom_event.pressed = true
+	zoom_event.button_index = MOUSE_BUTTON_WHEEL_UP
+	var old_zoom: float = view.zoom
+	view._gui_input(zoom_event)
+	assert(view.zoom>old_zoom)
+	ops.click(view._map_to_screen(site),false)
+	assert(ops.selected==a and ops.heading.text=="Sierra" and ops.intercept_button.disabled)
+	ops.click(view._map_to_screen(Vector2(-130,38)),true)
+	assert(s.formations[a].target.is_empty() and ops.info.text.contains("accepted"))
+	ops.click(view._map_to_screen(site+Vector2(0.4,0.3)),true)
+	assert(not s.formations[a].target.is_empty() and ops.progress.visible and ops.halt.visible)
+	s.advance_simulation(1800)
+	ops.update_status()
+	assert(ops.card.size.y<view.size.y and ops.progress.value>0 and ops.summary.text.contains("min left"))
+	await capture("orders",ui.strategic_panel)
+	ops.stop_orders()
+	assert(s.formations[a].target.is_empty())
+	ops.click(view._map_to_screen(site+Vector2(0.4,0.3)),true)
+	assert(not s.formations[a].target.is_empty())
+	ops.clear_selection()
+
 func run() -> void:
 	if DisplayServer.get_name()=="headless":
 		root.size = Vector2i(1280,720)
@@ -81,6 +144,7 @@ func run() -> void:
 	ui.forces.focus_group()
 	if not ui.strategic_panel.visible or ui.map_view.operations.selected!="formation_usa_mobile_1":
 		failed = true
+	await map_orders(ui)
 	ui.open_foreign()
 	await capture("diplomacy",ui.foreign)
 	ui.foreign.closed.emit()
@@ -95,6 +159,8 @@ func run() -> void:
 	ui.resume_button.pressed.emit()
 	if not game.is_game_active() or not game.game_state.formations.has("formation_usa_mobile_1"):
 		failed = true
+	assert(game.game_state.formations.formation_usa_line.callsign=="Sierra")
+	assert(game.game_state.formations.formation_usa_line.target and game.game_state.formations.formation_usa_line.hq==game.game_state.formations.formation_usa_mobile.hq)
 	main.free()
 	if not failed:
 		print("Interface tests passed.")

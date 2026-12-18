@@ -534,6 +534,14 @@ func intercept_order(id: String) -> String:
 	var group: Dictionary = game_state.formations.get(id,{})
 	if group.is_empty() or group.origin.is_empty() or game_state.engaged(id) or group.owner!=game_state.selected_country_id:
 		return "Select an available deployed formation."
+	var target := nearest_wartime_target(group)
+	if target=="":
+		return "No declared enemy detected within 150 km. Check Diplomacy."
+	if pursue(id,target):
+		return "Closing on "+GameState.Command.title(game_state,target)+" at its last known position."
+	return "No valid route. Check access, current orders and supply."
+
+func nearest_wartime_target(group: Dictionary) -> String:
 	var best := 150.0
 	var target := ""
 	var p := GameState.Forces.position(group,game_state.simulation_unix_time)
@@ -547,11 +555,7 @@ func intercept_order(id: String) -> String:
 		if km<=best:
 			best = km
 			target = key
-	if target=="":
-		return "No declared enemy detected within 150 km. Check Diplomacy."
-	if pursue(id,target):
-		return "Closing on "+GameState.Command.title(game_state,target)+" at its last known position."
-	return "No valid route. Check access, current orders and supply."
+	return target
 
 func pursue(id: String, enemy_id: String) -> bool:
 	var g: Dictionary = game_state.formations.get(id,{})

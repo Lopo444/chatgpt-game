@@ -5,6 +5,15 @@ var view: Control
 var manager: GameManager
 var info: Label
 var selected := ""
+var picked := []
+var card := PanelContainer.new()
+var heading := Label.new()
+var summary := Label.new()
+var progress := ProgressBar.new()
+var halt := Button.new()
+var intercept_button: Button
+var battle_key := ""
+signal organize
 var deploying := false
 
 func setup(map: Control, game: GameManager, label: Label) -> void:
@@ -14,6 +23,45 @@ func setup(map: Control, game: GameManager, label: Label) -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	view.add_child(self)
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(card)
+	card.set_anchors_preset(PRESET_TOP_RIGHT)
+	card.position = Vector2(-338,14)
+	card.custom_minimum_size.x = 324
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color("0b1c2bf5")
+	skin.border_color = Color("538e98")
+	skin.set_border_width_all(1)
+	skin.set_content_margin_all(12)
+	skin.set_corner_radius_all(5)
+	card.add_theme_stylebox_override("panel",skin)
+	var box := VBoxContainer.new()
+	card.add_child(box)
+	heading.modulate = Color("86e2cc")
+	heading.add_theme_font_size_override("font_size",18)
+	for line in [heading,summary]:
+		line.custom_minimum_size.x = 300
+		line.size.x = 300
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(line)
+	summary.add_theme_font_size_override("font_size",14)
+	progress.show_percentage = false
+	progress.custom_minimum_size.y = 6
+	box.add_child(progress)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var manage := Button.new()
+	manage.text = "Organize"
+	manage.pressed.connect(func(): organize.emit())
+	row.add_child(manage)
+	halt.text = "Halt"
+	halt.pressed.connect(stop_orders)
+	row.add_child(halt)
+	var close := Button.new()
+	close.text = "Clear"
+	close.pressed.connect(clear_selection)
+	row.add_child(close)
+	card.minimum_size_changed.connect(card.reset_size)
+	card.hide()
 	manager.simulation_advanced.connect(update_status)
 	manager.country_selected.connect(func(_id): clear_selection())
 	manager.game_loaded.connect(func(_slot): clear_selection())
@@ -21,6 +69,13 @@ func setup(map: Control, game: GameManager, label: Label) -> void:
 
 func clear_selection() -> void:
 	selected = ""
+	picked.clear()
+	card.hide()
+	battle_key = ""
+	if intercept_button:
+		intercept_button.text = "Intercept"
+		intercept_button.disabled = true
+	info.text = "Click land to inspect   /   Ctrl-click formations to select together"
 	deploying = false
 	queue_redraw()
 
@@ -42,6 +97,7 @@ func cycle() -> void:
 func select_group(id: String) -> void:
 	var state := manager.game_state
 	selected = id
+	picked = [id]
 	var group: Dictionary = state.formations[selected]
 	deploying = group.origin.is_empty()
 	if not deploying:
@@ -51,18 +107,39 @@ func select_group(id: String) -> void:
 		view.queue_redraw()
 	update_status()
 
-func click(screen: Vector2, right: bool) -> bool:
+func stop_orders() -> void:
+	var stopped := 0
+	for id in picked:
+		if manager.cancel_movement(id):
+			stopped += 1
+	update_status()
+	info.text = "Halted %d of %d. Airlift and battle orders are locked." % [stopped,picked.size()]
+
+func click(screen: Vector2, right: bool, additive := false) -> bool:
 	var state := manager.game_state
 	if not right and not deploying:
+		var hits := []
 		for id in state.formations:
 			var g: Dictionary = state.formations[id]
 			if g.origin.is_empty() or g.personnel<=0 or g.owner != state.selected_country_id:
 				continue
 			var pos := Forces.position(g,state.simulation_unix_time)
-			if screen.distance_to(view._map_to_screen(pos)) <= 13:
-				selected = id
-				update_status()
+			if screen.distance_to(view._map_to_screen(pos)) <= 15:
+				hits.append(id)
+		if not hits.is_empty():
+			var id: String = hits[(hits.find(selected)+1)%hits.size()]
+			if not additive:
+				picked.clear()
+			if id in picked:
+				picked.erase(id)
+			else:
+				picked.append(id)
+			if picked.is_empty():
+				clear_selection()
 				return true
+			selected = picked.back()
+			update_status()
+			return true
 		clear_selection()
 		return false
 	if selected.is_empty():
@@ -70,10 +147,7 @@ func click(screen: Vector2, right: bool) -> bool:
 	var point: Vector2 = view._screen_to_map(screen)
 	point.x = wrapf(point.x,-180,180)
 	if right and Input.is_key_pressed(KEY_SHIFT):
-		if manager.cancel_movement(selected):
-			update_status()
-		else:
-			info.text = "Cannot halt at this location."
+		stop_orders()
 		return true
 	if right and not deploying:
 		for id in state.formations:
@@ -81,34 +155,85 @@ func click(screen: Vector2, right: bool) -> bool:
 			if other.origin.is_empty() or manager.routes.relation(state.selected_country_id,other.owner)!="hostile":
 				continue
 			if screen.distance_to(view._map_to_screen(Forces.position(other,state.simulation_unix_time)))<=13:
+				if picked.size()>1:
+					info.text = "Select one formation to pursue a hostile contact."
+					return true
 				info.text = "Intercept ordered at last known position" if manager.pursue(selected,id) else "No free contact or route. Check war status and 150 km detection range."
 				return true
-	if not manager.order_formation(selected,point):
-		info.text = "Order declined. Check land access, range and supply. Shift-right-click to halt."
-		return true
-	deploying = false
-	update_status()
+	var accepted := 0
+	for id in picked:
+		if manager.order_formation(id,point):
+			accepted += 1
+	if accepted:
+		deploying = false
+		update_status()
+	if accepted!=picked.size():
+		info.text = "%d of %d accepted. Check access, land, supply and battle commitments." % [accepted,picked.size()]
 	return true
+
+static func order_text(s: GameState, id: String) -> String:
+	var g: Dictionary = s.formations[id]
+	for b in s.battles.values():
+		if id in b.participants:
+			return "In combat"
+		if b.waves.has(id):
+			return "Inbound" if g.target else "Awaiting entry"
+	if g.origin.is_empty():
+		return "Reserve"
+	return "Airlift" if g.get("lift",false) else ("Moving" if g.target else "Holding")
 
 func update_status() -> void:
 	queue_redraw()
 	if selected.is_empty() or view.map_mode != 0:
+		card.hide()
 		return
-	var state := manager.game_state
-	var g: Dictionary = state.formations[selected]
-	var status := "Click home territory to deploy"
-	if not g.target.is_empty():
-		status = "To %s | %d min remaining" % [g.target.name, ceili((g.arrival-state.simulation_unix_time)/60.0)]
-	elif not deploying:
-		status = "%s | Right-click accessible land to move" % g.origin.name
-	if state.engaged(selected):
-		status = "Engaged | Rejoin battle for tactical control"
-	var stock := Forces.resources(g,state.simulation_unix_time)
-	status += " | Supply %d%% | Ready %d%%" % [stock.x/100,stock.y/100]
+	var s := manager.game_state
+	if not s.formations.has(selected):
+		clear_selection()
+		return
+	var g: Dictionary = s.formations[selected]
+	var now := s.simulation_unix_time
+	var stock := Forces.resources(g,now)
+	var parent: String = g.get("hq","")
+	var order := order_text(s,selected)
 	var equipment := PackedStringArray()
 	for item in g.equipment:
-		equipment.append("%d %s" % [g.equipment[item],item.replace("_"," ")])
-	info.text = "%s | %d personnel | %s | %s" % [Forces.templates[g.kind].name+" "+selected.get_slice("_",3),g.personnel,", ".join(equipment),status]
+		equipment.append("%d %s" % [g.equipment[item],item.replace("_"," ").replace("rifle squad","squad kits")])
+	var where: String = manager.formation_location(selected).get("name","In transit" if not g.target.is_empty() else "Home reserve")
+	var moving: bool = not g.target.is_empty()
+	progress.visible = moving
+	if moving:
+		progress.value = 100.0*(now-g.departure)/maxf(1,g.arrival-g.departure)
+		where += "\nTo %s  (%.2f, %.2f)\n%d%% complete   /   %d min left" % [g.target.name,g.target.latitude,g.target.longitude,progress.value,ceili((g.arrival-now)/60.0)]
+	heading.text = GameState.Command.title(s,selected)
+	if picked.size()>1:
+		heading.text += "  /  %d selected" % picked.size()
+	summary.text = "%s   /   %s\n%s\n%d personnel   /   %s\nSupply %d%%    Readiness %d%%\n%s" % [Forces.templates[g.kind].name,order,"Under "+GameState.Command.title(s,parent) if parent!="" else "Independent",g.personnel,", ".join(equipment),stock.x/100,stock.y/100,where]
+	battle_key = ""
+	for key in s.battles:
+		if selected in s.battles[key].participants or s.battles[key].waves.has(selected):
+			battle_key = key
+			break
+	halt.visible = picked.any(func(id): return s.formations[id].target and not s.engaged(id) and not s.formations[id].get("lift",false))
+	if intercept_button:
+		intercept_button.text = "Enter field" if battle_key!="" else "Intercept"
+		intercept_button.disabled = picked.size()!=1
+		intercept_button.tooltip_text = "Select one formation"
+		if picked.size()==1:
+			if battle_key!="":
+				intercept_button.tooltip_text = "Open the assigned battle"
+			elif deploying or g.get("lift",false) or g.personnel<=0:
+				intercept_button.disabled = true
+				intercept_button.tooltip_text = "Requires a staffed formation on land"
+			else:
+				var target := manager.nearest_wartime_target(g)
+				intercept_button.disabled = target==""
+				intercept_button.tooltip_text = "No free wartime target within 150 km" if target=="" else "Pursue "+GameState.Command.title(s,target)
+	card.show()
+	card.reset_size()
+	info.text = "Click home land to deploy" if deploying else "Right-click to move selected units   /   Ctrl-click to add   /   Shift-right-click to halt"
+	if battle_key!="":
+		info.text = "Enter field for tactical command   /   Select another group and open Battles to reinforce"
 
 func _draw() -> void:
 	if view.map_mode != 0 or not manager.game_active:
@@ -136,14 +261,18 @@ func _draw() -> void:
 			continue
 		var pos := Forces.position(g,state.simulation_unix_time)
 		var center: Vector2 = view._map_to_screen(pos)
+		if id in picked:
+			draw_circle(center,17,Color("ffcd72"),false,2,true)
 		if state.engaged(id):
-			draw_circle(center,20,Color("#ff7750"),false,3,true)
+			var wave := order_text(state,id)!="In combat"
+			draw_circle(center,21,Color("76dce7") if wave else Color("ff7750"),false,2,true)
+			draw_string(ThemeDB.fallback_font,center+Vector2(16,5),"+" if wave else "!",HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color.WHITE)
 		if view.overlay=="Supply":
 			var stock := Forces.resources(g,state.simulation_unix_time)
 			draw_rect(Rect2(center+Vector2(-17,13),Vector2(34,5)),Color.BLACK)
 			draw_rect(Rect2(center+Vector2(-17,13),Vector2(34*stock.x/10000.0,5)),Color("85e7bc") if stock.x>3000 else Color.ORANGE_RED)
-		var tint := Color("#ffcc60") if id == selected else (Color("ff8775") if manager.routes.relation(state.selected_country_id,g.owner)=="hostile" else Color.WHITE)
-		if not g.target.is_empty():
+		var tint := Color("#ffcc60") if id in picked else (Color("77e5cb") if g.owner==state.selected_country_id else Color("ff8775") if manager.routes.relation(state.selected_country_id,g.owner)=="hostile" else Color.WHITE)
+		if not g.target.is_empty() and id in picked:
 			var previous := center
 			for step in g.route:
 				if g.departure+step[2]<=state.simulation_unix_time:
@@ -153,10 +282,13 @@ func _draw() -> void:
 					draw_line(previous,point,tint,2,true)
 				previous = point
 			draw_circle(previous,5,tint,false,2,true)
+		if not g.target.is_empty():
+			draw_colored_polygon(PackedVector2Array([center+Vector2(14,-5),center+Vector2(21,0),center+Vector2(14,5)]),tint)
 		draw_rect(Rect2(center-Vector2(12,9),Vector2(24,18)),Color("#122234"))
 		draw_rect(Rect2(center-Vector2(12,9),Vector2(24,18)),tint,false,2)
 		draw_string(ThemeDB.fallback_font,center+Vector2(-5,5),g.kind.left(1).to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,14,tint)
-		draw_string(ThemeDB.fallback_font,center+Vector2(-14,-14),g.owner.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
+		if view.zoom>=18 or id in picked:
+			draw_string(ThemeDB.fallback_font,center+Vector2(-14,-22),g.owner.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,13,tint)
 
 func _draw_context(state: GameState) -> void:
 	if view.overlay=="Roads" and view.zoom>=64:

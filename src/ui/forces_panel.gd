@@ -15,6 +15,7 @@ func display(id: String) -> String:
 
 var selected := ""
 var confirm := ""
+var controls := {}
 signal closed
 
 func row(parent: Control) -> HBoxContainer:
@@ -26,6 +27,7 @@ func row(parent: Control) -> HBoxContainer:
 func button(parent: Control, title: String, callback: Callable, hint := "") -> Button:
 	var control := Button.new()
 	control.text = title
+	controls[title] = control
 	control.add_theme_font_size_override("font_size",14)
 	control.tooltip_text = hint
 	control.custom_minimum_size.y = 38
@@ -36,20 +38,35 @@ func button(parent: Control, title: String, callback: Callable, hint := "") -> B
 func setup(manager: GameManager, operations: Control) -> void:
 	game = manager
 	layer = operations
-	custom_minimum_size = Vector2(786,546)
+	custom_minimum_size = Vector2(846,540)
+	var skin := StyleBoxFlat.new()
+	skin.bg_color = Color("0c1d2dfc")
+	skin.border_color = Color("426176")
+	skin.set_border_width_all(1)
+	skin.set_corner_radius_all(6)
+	skin.set_content_margin_all(16)
+	skin.shadow_size = 8
+	add_theme_stylebox_override("panel",skin)
+	totals.modulate = Color("a5bfd3")
+	details.modulate = Color("95e2ce")
+	orders.modulate = Color("e0c28b")
+	roster.add_theme_constant_override("v_separation",10)
+	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	position = Vector2(14,58)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation",8)
 	add_child(layout)
 	var head := row(layout)
 	var title := Label.new()
-	title.text = "FORCES"
+	title.text = "LAND FORCES"
+	title.modulate = Color("83e2c8")
 	head.add_child(title)
 	button(head,"Mobilization",switch.bind(false))
 	button(head,"Chain of command",switch.bind(true))
 	title.add_theme_font_size_override("font_size",24)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	button(head,"Return to Earth",func(): closed.emit())
+	command.size_flags_vertical = SIZE_EXPAND_FILL
 	layout.add_child(command)
 	command.setup(self)
 	command.hide()
@@ -68,6 +85,7 @@ func setup(manager: GameManager, operations: Control) -> void:
 	var columns := row(procurement)
 	columns.size_flags_vertical = SIZE_EXPAND_FILL
 	roster.custom_minimum_size.x = 192
+	roster.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	columns.add_child(roster)
 	roster.item_selected.connect(func(i):
 		selected = roster.get_item_metadata(i)
@@ -87,6 +105,7 @@ func setup(manager: GameManager, operations: Control) -> void:
 	button(actions,"Split",change.bind("split"))
 	button(actions,"Disband",change.bind("disband"))
 	var merge := row(right)
+	peer.fit_to_longest_item = false
 	peer.custom_minimum_size.x = 260
 	merge.add_child(peer)
 	button(merge,"Merge reserves",change.bind("merge"))
@@ -98,10 +117,14 @@ func setup(manager: GameManager, operations: Control) -> void:
 	for line in [totals,notice,orders,hint,details]:
 		line.add_theme_font_size_override("font_size",15)
 	game.simulation_advanced.connect(func():
-		if visible:
+		if visible and command.visible:
+			command.refresh_orders()
+		elif visible:
 			refresh())
 
 func switch(hierarchy: bool) -> void:
+	controls["Mobilization"].disabled = not hierarchy
+	controls["Chain of command"].disabled = hierarchy
 	procurement.visible = not hierarchy
 	command.visible = hierarchy
 	notice.text = "Ctrl-select or drag peers onto their parent. Confirm to apply." if hierarchy else "Select a formation to deploy."
@@ -111,6 +134,8 @@ func switch(hierarchy: bool) -> void:
 		rebuild()
 
 func open() -> void:
+	controls["Mobilization"].disabled = true
+	controls["Chain of command"].disabled = false
 	command.hide()
 	procurement.show()
 	selected = layer.selected
@@ -149,17 +174,22 @@ func refresh() -> void:
 		var eta := "%d min left" % ceili(float(job.work)/speed) if speed else "Waiting for capacity"
 		orders.text = "Queue   %d   /   %s   /   %s" % [d.queue.size(),M.definitions.programs[job.item].label,eta]
 	details.text = "Choose a formation"
+	for action in ["Select on Earth","Toggle replacements","Split","Disband","Merge reserves"]:
+		controls[action].disabled = true
 	if not s.formations.has(selected):
 		return
 	var g: Dictionary = s.formations[selected]
 	var stock := GameState.Forces.resources(g,s.simulation_unix_time)
-	var location: String = g.origin.get("name","Reserve")
-	if s.engaged(selected):
-		location = "Engaged"
-	elif not g.target.is_empty():
-		location = "Moving to "+g.target.name
+	var reserve: bool = g.origin.is_empty()
+	controls["Select on Earth"].disabled = g.personnel<=0
+	controls["Toggle replacements"].disabled = not M.idle(s,selected)
+	controls["Split"].disabled = not reserve or g.personnel<2 or g.equipment.rifle_squad<2
+	controls["Disband"].disabled = not reserve
+	controls["Merge reserves"].disabled = not reserve or peer.item_count==0
+	var location: String = layer.order_text(s,selected)+"   /   "+g.target.get("name",g.origin.get("name","Home"))
+	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details.text = "%s    /    %s\n%d personnel    /    %d kits    /    %d armor\nReadiness %d%%    /    Supply %d%%    /    Replacements %s" % [
-		display(selected),location,g.personnel,g.equipment.rifle_squad,g.equipment.get("main_battle_tank",0)+g.equipment.get("dragoon",0)+g.equipment.get("btr82at",0),stock.y/100,stock.x/100,"ON" if g.get("priority",false) else "OFF"]
+		GameState.Command.title(s,selected),location,g.personnel,g.equipment.rifle_squad,g.equipment.get("main_battle_tank",0)+g.equipment.get("dragoon",0)+g.equipment.get("btr82at",0),stock.y/100,stock.x/100,"ON" if g.get("priority",false) else "OFF"]
 
 	if g.kind=="mechanized":
 		details.text += "\nDragoon %d   /   BTR %d" % [g.equipment.dragoon,g.equipment.btr82at]

@@ -302,8 +302,18 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	var battle := _create_button("Intercept")
 	battle.tooltip_text = "Pursue the nearest declared enemy within 150 km. Engage within 12 km. Right-click a marker to choose."
 	action_layout.add_child(battle)
+	map_view.operations.intercept_button = battle
+	battle.disabled = true
+	map_view.operations.organize.connect(func():
+		_show_panel(forces)
+		forces.open()
+		forces.switch(true)
+		forces.command.select_ids(map_view.operations.picked))
 	battle.pressed.connect(func():
-		_update_status(game_manager.intercept_order(map_view.operations.selected)))
+		if map_view.operations.battle_key!="":
+			game_manager.enter_battle(map_view.operations.battle_key)
+		else:
+			_update_status(game_manager.intercept_order(map_view.operations.selected)))
 	var board := preload("res://src/ui/battle_board.gd").new()
 	board.name = "BattleBoard"
 	add_child(board)

@@ -292,7 +292,7 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				if dragging and mouse_event.position.distance_to(drag_start) < 5.0:
 					if map_mode == MapMode.GLOBAL:
-						if operations == null or not operations.click(mouse_event.position,false):
+						if operations == null or not operations.click(mouse_event.position,false,mouse_event.ctrl_pressed):
 							_select_region(mouse_event.position)
 					elif map_mode == MapMode.SUBDIVISION:
 						_select_subdivision(mouse_event.position)
