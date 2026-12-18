@@ -477,8 +477,16 @@ func reinforce(key: String, id: String) -> bool:
 		return false
 	if Engagement.roster(g).is_empty() or record.pending!="" or record.participants.size()!=2 or g.owner!=game_state.formations[record.participants[0]].owner:
 		return false
-	if not order_formation(id,GameState.Forces.xy(record.site)):
+	if g.owner!=game_state.selected_country_id or not g.target.is_empty():
 		return false
+	var destination := GameState.Forces.xy(record.site)
+	var foreign_hub: bool = record.site.adm0!=g.owner and policy.policy.hubs.has(record.site.adm0) and destination.is_equal_approx(policy.hub(record.site.adm0)+Vector2(0.06,0))
+	if foreign_hub and g.origin.adm0==g.owner:
+		if not policy.lift(self,id,record.site.adm0):
+			return false
+	elif GeographicProjection.distance_km(GameState.Forces.xy(g.origin),destination)>=0.01:
+		if not order_formation(id,destination):
+			return false
 	record.pending=id
 	return true
 

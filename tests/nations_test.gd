@@ -21,6 +21,8 @@ func run() -> void:
 	assert(seller.treasury+buyer.treasury==cash)
 	var initial := game.game_state.simulation_unix_time
 	var line := "formation_gbr_line"
+	var support := GameState.Mobilization.create(game.game_state,"platoon")
+	assert(game.order_formation(support,Vector2(-0.36,51.5)))
 	assert(game.order_formation(line,game.policy.hub("gbr")))
 	assert(not game.policy.lift(game,line,"fra"))
 	assert(game.negotiate("usa","trade"))
@@ -49,6 +51,16 @@ func run() -> void:
 			field._reinforce()
 			field.spawn_campaign_counter(0)
 			assert(field.units.size()==before)
+			assert(game.reinforce(key,support) and not game.deploy_support(key,0))
+			assert(game.game_state.formations[support].lift)
+			assert(game.save_game(2) and game.load_game(2))
+			game.set_paused(false)
+		if hour==8:
+			var key: String = game.game_state.active_battle_refs[0]
+			assert(game.game_state.battles[key].pending==support)
+			assert(game.deploy_support(key,0) or game.deploy_support(key,1) or game.deploy_support(key,-1))
+			assert(not game.deploy_support(key,0))
+			var field = game.battle_hosts[key].field
 			field.units[0].take_hit(10000)
 			assert(game.withdraw(key))
 			assert(game.game_state.formations[line].personnel<600)

@@ -572,7 +572,7 @@ func _update_controlled_country_label() -> void:
 			if g.owner==country.id and g.personnel>0:
 				ready += GameState.Forces.resources(g,state.simulation_unix_time).y
 				total += 1
-		indicators.text = "%.1fM   /   Ready %d%%   /   %d battles" % [e.population/1e6,ready/(100.0*maxi(total,1)),state.battles.size()]
+		indicators.text = "%.1fM   /   Ready %d%%   /   %d battle%s" % [e.population/1e6,ready/(100.0*maxi(total,1)),state.battles.size(),"" if state.battles.size()==1 else "s"]
 		indicators.tooltip_text = "Population, mean formation readiness and ongoing engagements. D opens diplomacy."
 		controlled_country_label.text = country["name"] + "   /   $%d" % game_manager.game_state.economic_state.get(country.id,{}).get("treasury",0)
 

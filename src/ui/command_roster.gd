@@ -70,7 +70,8 @@ func draw_branch(root: TreeItem, parent: String) -> void:
 		item.set_text(1,HQ.LEVELS[level] if level else node.kind.capitalize())
 		if level:
 			item.set_custom_color(0,Color("73e6cd"))
-			item.set_text(2,"%d units"%HQ.leaves(s,id).size())
+			var count := HQ.leaves(s,id).size()
+			item.set_text(2,"%d unit%s"%[count,"" if count==1 else "s"])
 			draw_branch(item,id)
 		else:
 			item.set_text(2,"Committed" if s.engaged(id) else ("Reserve" if node.origin.is_empty() else ("Moving" if node.target else "Deployed")))
