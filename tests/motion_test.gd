@@ -29,6 +29,18 @@ func run() -> void:
                     for k in clip.track_get_key_count(track):
                         var pos: Vector3 = clip.track_get_key_value(track,k)
                         check(absf(pos.x)<0.03 and absf(pos.z)<0.03,"Root drift")
+        var rig: Skeleton3D = v.motion.rig
+        for key in ["back","right","low_reload"]:
+            anim.play("ops/"+key,0)
+            var closest := INF
+            for frame in 20:
+                anim.seek(anim.current_animation_length*frame/20.0,true)
+                var low := rig.get_bone_global_pose(rig.find_bone("mixamorig_Spine")).origin
+                var chest := (rig.get_bone_global_pose(rig.find_bone("mixamorig_LeftArm")).origin+rig.get_bone_global_pose(rig.find_bone("mixamorig_RightArm")).origin)*0.5
+                for side in ["Left","Right"]:
+                    var elbow := rig.get_bone_global_pose(rig.find_bone("mixamorig_"+side+"ForeArm")).origin
+                    closest = minf(closest,elbow.distance_to(Geometry3D.get_closest_point_to_segment(elbow,low,chest)))
+            check(closest>0.13,"Elbow clearance "+key)
         for row in [[0,6,"dash"],[1,0,"low"],[1,1,"sneak"],[2,0,"flat"],[2,1,"crawl"],[0,0,"ready"]]:
             u.set_posture(row[0])
             v.advance(Vector3.FORWARD*row[1],0.05)

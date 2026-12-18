@@ -171,6 +171,10 @@ func run() -> void:
 	legacy.active_battle_refs=["battle_campaign"]
 	var migrated := GameState.new()
 	check(migrated.from_dictionary(legacy,6) and migrated.battles.has("battle_campaign"),"format 6 migration")
+	var hq := GameState.Command.create(game.game_state,"usa",1)
+	var old_position := GameState.Forces.xy(game.game_state.formations[B].origin)
+	check(GameState.Command.attach(game.game_state,"usa",[A,B],hq),"midbattle assignment")
+	check(old_position==GameState.Forces.xy(game.game_state.formations[B].origin) and not game.game_state.engaged(B),"no teleport")
 	check(game.reinforce(key,B) and not game.cancel_movement(B),"support locked")
 	check(not game.deploy_support(key,0),"no early arrival")
 	check(game.save_game(1),"pending save")
@@ -180,6 +184,16 @@ func run() -> void:
 	game._process(60.0)
 	check(game.game_state.battles[key].pending==B and not game.game_state.formations[B].target,"waiting for player")
 	check(game.save_game(1) and game.load_game(1),"arrival reload")
+	check(game.game_state.formations[B].hq==hq,"pending command link")
+	if DisplayServer.get_name()!="headless":
+		game.enter_battle(key)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var label := "res://tools/reports/"+"arrival"+str(image.get_width())
+		image.save_png(label+".png")
+		image.resize(720,405,Image.INTERPOLATE_LANCZOS)
+		image.save_png(label+"-small.png")
 	check(not game.deploy_support(key,4),"invalid sector")
 	check(game.deploy_support(key,0) or game.deploy_support(key,1) or game.deploy_support(key,-1),"wave arrived")
 	check(not game.deploy_support(key,0),"no double entry")
@@ -190,6 +204,9 @@ func run() -> void:
 	field.units.back().take_hit(10000)
 	check(game.withdraw(key) and game.game_state.formations[B].equipment.main_battle_tank==6,"support reconciliation")
 	main.free()
+	if DisplayServer.get_name()!="headless":
+		for i in 4:
+			await process_frame
 	if failures==0:
 		print("Concurrent tests passed.")
 	quit(1 if failures else 0)

@@ -123,6 +123,8 @@ func _ready() -> void:
 		restore_field(campaign.snapshot)
 
 func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
+	if campaign.is_empty() or i!=units.size() or i>=campaign.counters.size():
+		return
 	var support := i>=int(campaign.get("red_end",campaign.counters.size()))
 	var team := 0 if i<int(campaign.blue_count) or support else 1
 	var slot := i if team==0 else i-int(campaign.blue_count)

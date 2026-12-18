@@ -4,6 +4,8 @@ const PATH := "res://assets/local_detail/phase4/motions.res"
 var player: AnimationPlayer
 var rig: Skeleton3D
 var weapon: MeshInstance3D
+var arms := []
+var spine := -1
 var grip := -1
 var support := -1
 var posture := -1
@@ -37,12 +39,38 @@ func bind(view: Node3D) -> bool:
     if view.muzzle:
         view.muzzle.reparent(weapon,false)
         view.muzzle.position = Vector3(-0.125,1.392,0.665)
+    spine = rig.find_bone("mixamorig_Spine")
+    for side in ["Left","Right"]:
+        var arm := rig.find_bone("mixamorig_"+side+"Arm")
+        var elbow := rig.find_bone("mixamorig_"+side+"ForeArm")
+        if arm>=0 and elbow>=0:
+            arms.append(Vector2i(arm,elbow))
     player.mixer_applied.connect(align_weapon)
     return true
+
+# Apply after blending, before the weapon follows the corrected grip.
+func clear_elbows() -> void:
+    if spine<0 or arms.size()!=2:
+        return
+    var low := rig.get_bone_global_pose(spine).origin
+    var chest := (rig.get_bone_global_pose(arms[0].x).origin+rig.get_bone_global_pose(arms[1].x).origin)*0.5
+    for pair in arms:
+        var upper := rig.get_bone_global_pose(pair.x)
+        var elbow := rig.get_bone_global_pose(pair.y).origin
+        var radial := elbow-Geometry3D.get_closest_point_to_segment(elbow,low,chest)
+        if radial.length()>=0.165:
+            continue
+        var outward := (upper.origin-chest).normalized()
+        var goal := elbow+(radial.normalized()+outward).normalized()*(0.165-radial.length())
+        var q := Quaternion((elbow-upper.origin).normalized(),(goal-upper.origin).normalized())
+        upper.basis = Basis(Quaternion.IDENTITY.slerp(q,minf(1.0,0.36/maxf(0.001,q.get_angle()))))*upper.basis
+        rig.set_bone_global_pose(pair.x,upper)
 
 func align_weapon() -> void:
     if not is_instance_valid(weapon):
         return
+    if player.current_animation in ["ops/back","ops/right","ops/low_reload"]:
+        clear_elbows()
     var a := rig.get_bone_global_pose(grip).origin
     var b := rig.get_bone_global_pose(support).origin
     var axis := b-a

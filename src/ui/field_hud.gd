@@ -7,7 +7,7 @@ var roster := HBoxContainer.new()
 var map := Control.new()
 var menu := VBoxContainer.new()
 var sector: OptionButton
-var entry := HBoxContainer.new()
+var entry: HBoxContainer
 var support: OptionButton
 var feedback := Label.new()
 var last_pool := []
@@ -96,6 +96,7 @@ func setup(game) -> void:
 		support = OptionButton.new()
 		menu.add_child(support)
 		action(menu,"Request support",request_support,"Dispatch an idle formation from Earth")
+		entry = HBoxContainer.new()
 		menu.add_child(entry)
 		for lane in [-1,0,1]:
 			action(entry,["West","Mid","East"][lane+1],land.bind(lane),"Attempt safe entry on the friendly edge")
