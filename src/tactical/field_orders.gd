@@ -182,6 +182,8 @@ func advance(field) -> void:
 		update_risk(field)
 		next_risk = field.time_elapsed+2.
 	for unit in field.units:
+		if unit.task=="Aid" and unit.path_index<unit.path.size():
+			continue
 		if field.operation.retreat[unit.team] or not unit.deployed() or unit.possessed or unit.tactical_id%4!=cohort:
 			continue
 		var automatic: bool = unit.team==1 or unit.autonomy==2 or (unit.autonomy==1 and unit.intent.is_finite())

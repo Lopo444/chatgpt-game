@@ -125,6 +125,7 @@ static func reorganize(state, id: String, action: String, other := "") -> bool:
 			for item in g.equipment:
 				half.equipment[item] = floori(g.equipment[item]*0.5)
 				g.equipment[item] -= half.equipment[item]
+			preload("res://src/military/veterans.gd").divide(g,half)
 			half.supply = floori(g.supply*0.5)
 			g.supply -= half.supply
 			half.erase("callsign")
@@ -140,6 +141,7 @@ static func reorganize(state, id: String, action: String, other := "") -> bool:
 			for item in g.equipment:
 				if b.equipment[item]+g.equipment[item]>spec.equipment[item]:
 					return false
+			g.veterans = g.get("veterans",[])+b.get("veterans",[])
 			g.personnel += b.personnel
 			for item in g.equipment:
 				g.equipment[item] += b.equipment[item]

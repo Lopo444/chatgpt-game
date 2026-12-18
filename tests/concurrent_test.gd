@@ -289,6 +289,11 @@ func run() -> void:
 	check(game.save_game(1) and game.load_game(1),"wave reload")
 	var field = game.battle_hosts[key].field
 	check(field.units.size()==33 and field.units.back().team==0,"wave composition")
+	var soldier = field.units[field.campaign.red_end]
+	var serial: String = soldier.identity
+	soldier.kit.rounds()[0] = 3
+	field.triage.wound(field,soldier,4,Vector3.ZERO,"arm",false)
+	soldier.medical.bleed = 0
 	field.units.back().take_hit(10000)
 	check(game.withdraw(key) and not field.ended,"withdrawal requires movement")
 	check(game.save_game(1) and game.load_game(1),"mid-withdrawal reload")
@@ -296,6 +301,9 @@ func run() -> void:
 	check(field.operation.retreat[0] and not field.operation.automatic,"retreat restored")
 	field.operation.cancel(field)
 	check(preload("res://tests/withdrawal_steps.gd").complete(game,key) and game.game_state.formations[B].equipment.main_battle_tank==6,"support reconciliation")
+	var vets: Array = game.game_state.formations[B].veterans
+	check(vets[0].id==serial and vets[0].kit.pools.service_rifle[0]<=3 and vets[0].medical.zone=="arm","veteran stocks and injuries")
+	check(game.save_game(1) and game.load_game(1),"settled veterans reload")
 	main.free()
 	if DisplayServer.get_name()!="headless":
 		for i in 4:

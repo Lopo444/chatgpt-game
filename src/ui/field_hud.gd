@@ -455,6 +455,13 @@ func _draw() -> void:
 		var center: Vector2 = get_viewport().get_mouse_position()
 		draw_arc(center,8,0,TAU,24,Color.BLACK,3)
 		draw_arc(center,8,0,TAU,24,MINT,1)
+	for patient in field.triage.patients:
+		if patient.team!=0 or patient.carrier or patient.exited or not patient.alive or field.camera.is_position_behind(patient.position):
+			continue
+		var screen: Vector2 = field.camera.unproject_position(patient.position+Vector3.UP*1.9)
+		var urgent: bool = patient.medical.bleed>0
+		var code := "+ F9" if urgent else "+ Stable"
+		draw_string(ThemeDB.fallback_font,screen,code,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("ff875d") if urgent else MINT)
 	for unit in field.selected:
 		if field.camera.is_position_behind(unit.position):
 			continue

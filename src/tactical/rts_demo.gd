@@ -17,6 +17,7 @@ var campaign := {}
 var boarding := false
 var feedback := ""
 var field_control := false
+var triage := preload("res://src/tactical/triage.gd").new()
 var operation := preload("res://src/tactical/operation.gd").new()
 var intel := preload("res://src/tactical/field_intel.gd").new()
 var ballistics := preload("res://src/tactical/ballistics.gd").new()
@@ -151,7 +152,7 @@ func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 	_spawn_unit(team,campaign.counters[i].kind,entry,campaign.counters[i].item)
 	if host:
 		var owner_slot := team
-		var start := 0
+		var start := 0 if team==0 else int(campaign.blue_count)
 		if support:
 			owner_slot = 2
 			start = int(campaign.red_end)
@@ -164,8 +165,13 @@ func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 				owner_slot += 1
 		var group: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]
 		var unit: TacticalUnit = units.back()
-		unit.kit.issue(group.supply)
-		unit.cargo = floori(unit.cargo*minf(1,group.supply/1500.0))
+		unit.identity = "%s/%s/%d" % [campaign.participants[owner_slot],host.key,i]
+		if i-start<group.get("veterans",[]).size():
+			preload("res://src/military/veterans.gd").issue(unit,group.veterans[i-start])
+		else:
+			unit.kit.issue(group.supply)
+			unit.medical.dressings = 1 if group.supply>=1500 else 0
+			unit.cargo = floori(unit.cargo*minf(1,group.supply/1500.0))
 		if support and i==start and unit.kind=="infantry":
 			unit.kit.squad += 1
 		if not field_control and unit.presentation and unit.presentation.player:
@@ -416,6 +422,7 @@ func _step_field(dt: float) -> void:
 	time_elapsed += dt
 	_deliver(dt)
 	neighborhood.rebuild(units)
+	triage.advance(self)
 	intel.advance(self)
 	if not campaign.is_empty():
 		operation.tick(self)
@@ -471,6 +478,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
+			KEY_F9: triage.prioritize(self,_ground_at(get_viewport().get_mouse_position()))
 			KEY_F7:
 				if not campaign.is_empty():
 					if operation.retreat[0]:
@@ -925,12 +933,14 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"identity":u.identity,"medical":u.medical.duplicate(),"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.combat_version = 1
+	snap.priority = triage.priority
+	snap.next_aid = triage.next
 	snap.operation = operation.snapshot()
 	snap.intel = intel.snapshot()
 	snap.flights = ballistics.pending.duplicate(true)
@@ -950,6 +960,8 @@ func snapshot_field() -> Dictionary:
 
 func restore_field(snap: Dictionary) -> void:
 	field_step = int(snap.get("step",0))
+	triage.priority = int(snap.get("priority",0))
+	triage.next = snap.get("next_aid",0)
 	operation.restore(snap.get("operation",{}))
 	intel.restore(snap.get("intel",{}))
 	ballistics.pending = snap.get("flights",[]).duplicate(true)
@@ -982,6 +994,11 @@ func restore_field(snap: Dictionary) -> void:
 			u.take_hit(u.hp,Vector3.ZERO,false,false)
 			continue
 		u.hp = row.hp
+		u.identity = row.get("identity",u.identity)
+		u.medical = row.get("medical",u.medical).duplicate()
+		if u.medical.state in ["down","stable"]:
+			u.collision_layer = 0
+			u.collision_mask = 0
 		u.exited = row.get("exited",false)
 		u.abandoned = row.get("abandoned",false)
 		if u.exited or u.abandoned:

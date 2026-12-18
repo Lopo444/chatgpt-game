@@ -177,7 +177,11 @@ func impact(field, e: Dictionary) -> void:
 				if result.result!="penetrated":
 					e.damage = 0.
 			if e.damage>0:
-				victim.take_hit(e.damage,incoming,e.surface!="armor" and (field.campaign.is_empty() or field.field_control))
+				if victim.kind=="infantry":
+					var zone := "head" if e.seed>.9 else ("chest" if e.seed<.48 else ("arm" if e.seed<.7 else "leg"))
+					field.triage.wound(field,victim,e.damage,incoming,zone,field.campaign.is_empty() or field.field_control)
+				else:
+					victim.take_hit(e.damage,incoming,false)
 	for u in field.neighborhood.neighbors(point):
 		if u.team!=e.team and u.deployed() and u.position.distance_squared_to(point)<16:
 			u.suppression = minf(1.,u.suppression+.12)

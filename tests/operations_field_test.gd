@@ -66,6 +66,20 @@ func run():
 	f.orders.toggle()
 	assert(a.possessed and a.path.is_empty() and not a.intent.is_finite())
 	f.orders.leave()
+	var patient = f.units[2]
+	patient.position = a.position+Vector3.RIGHT*2
+	var count: int = f.units.size()
+	f.triage.wound(f,patient,patient.hp*.88,Vector3.ZERO,"leg",false)
+	assert(patient.alive and not patient.deployed() and patient.medical.state=="down")
+	assert(f.triage.stabilize(a,patient) and not f.triage.stabilize(a,patient))
+	assert(a.medical.dressings==0 and patient.medical.bleed==0)
+	f._spawn_unit(0,"vehicle",patient.position+Vector3.RIGHT*3,"dragoon")
+	var truck = f.units.back()
+	truck.position.y = patient.position.y
+	assert(f.triage.evacuate(f,patient,truck) and f.units.size()==count+1)
+	assert(patient.carrier==truck.tactical_id and not f.triage.evacuate(f,patient,truck))
+	var state = f.snapshot_field()
+	assert(state.units[2].medical.state=="evacuated" and state.units[0].medical.dressings==0)
 	f.objectives.campaign = true
 	f.objectives.tickets = [0.,0.]
 	f.objectives.tick(10800.,f.units)

@@ -1,10 +1,15 @@
 extends RefCounted
+const Veterans = preload("res://src/military/veterans.gd")
 
 # Each tactical counter represents a bounded share of the deployed roster.
 static func roster(group: Dictionary) -> Array:
 	var result := []
+	var remaining: Dictionary = group.equipment.duplicate()
+	for row in group.get("veterans",[]):
+		remaining[row.item] -= row.amount
+		result.append({"item":row.item,"amount":row.amount,"kind":"infantry" if row.item=="rifle_squad" else "vehicle"})
 	for key in ["rifle_squad","main_battle_tank","dragoon","btr82at"]:
-		var count := int(group.equipment.get(key,0))
+		var count := int(remaining.get(key,0))
 		while count>0:
 			var amount := mini(count,5 if key=="rifle_squad" else 2)
 			result.append({"item":key,"amount":amount,"kind":"infantry" if key=="rifle_squad" else "vehicle"})
@@ -36,18 +41,30 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 		var lost := {}
 		var total := 0
 		var casualties := 0
+		var survivors := []
+		var crew_losses := 0
 		for i in range(offset,offset+count_here):
 			if units[i].team!=team:
 				continue
 			var counter: Dictionary = record.counters[i]
 			var count := int(counter.amount)
 			total += count
-			if not units[i].alive or units[i].abandoned:
+			if not units[i].alive or (units[i] is TacticalUnit and units[i].abandoned):
 				g.equipment[counter.item] -= count
 				lost[counter.item] = lost.get(counter.item,0)+count
 				casualties += count
+			elif units[i] is TacticalUnit:
+				var u = units[i]
+				if u.kit.vehicle:
+					for seat in 4:
+						if (u.kit.vehicle.losses & ~u.prior_losses) & (1<<seat):
+							crew_losses += 1
+				survivors.append(Veterans.capture(u,count))
+			elif i-offset<g.get("veterans",[]).size():
+				survivors.append(g.veterans[i-offset])
+		g.veterans = survivors
 		offset += count_here
-		var people := roundi(float(g.personnel)*casualties/maxi(1,total))
+		var people := mini(g.personnel,crew_losses+roundi(float(g.personnel)*casualties/maxi(1,total)))
 		g.personnel -= people
 		var stock := GameState.Forces.resources(g,maxi(int(g.rest),int(record.seed)))
 		g.rest = state.simulation_unix_time
@@ -109,6 +126,8 @@ static func valid_all(data: Dictionary) -> bool:
 	if not data.get("battles") is Dictionary or not data.get("battle_history") is Array or not data.get("occupations") is Dictionary:
 		return false
 	if not GameState.Forces.whole(data.get("next_battle")) or data.next_battle<1 or data.battles.size()!=data.active_battle_refs.size():
+		return false
+	if not Veterans.valid(data.formations):
 		return false
 	var used := {}
 	for key in data.active_battle_refs:
@@ -203,6 +222,10 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	for u in snap.units:
 		if not u is Dictionary or u.get("autonomy",0) not in [0,1,2,0.,1.,2.] or not u.get("task","") is String:
+			return false
+		if u.has("medical") and not preload("res://src/tactical/triage.gd").valid(u.medical):
+			return false
+		if not u.get("identity","") is String or not u.get("exited",false) is bool or not u.get("abandoned",false) is bool:
 			return false
 		if u.get("intent",[])!=[] and not vector_ok(u.intent):
 			return false

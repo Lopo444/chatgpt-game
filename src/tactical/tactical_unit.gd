@@ -4,6 +4,9 @@ class_name TacticalUnit
 signal damaged_visual(at: Vector3, infantry: bool, fatal: bool, seated_inside: bool)
 signal unit_destroyed(unit: TacticalUnit)
 
+var identity := ""
+var medical := preload("res://src/tactical/triage.gd").condition()
+var prior_losses := 0
 var exited := false
 var abandoned := false
 var autonomy := 0
@@ -27,7 +30,7 @@ var carrier := 0
 var cargo := 0
 
 func deployed() -> bool:
-    return alive and carrier==0 and not exited and not abandoned
+    return alive and carrier==0 and not exited and not abandoned and medical.state not in ["down","stable","evacuated"]
 var primary: Dictionary
 var penetration := 0.0
 var possessed := false
@@ -236,6 +239,7 @@ func take_hit(amount: float, incoming := Vector3.ZERO, show_effect := true, leav
     retaliate_time = 8.0
     if hp <= 0.0:
         alive = false
+        medical.state = "dead"
         visible = false
         velocity = Vector3.ZERO
         if leave_body and kind=="infantry" and is_inside_tree() and get_parent().get("remains"):
@@ -416,6 +420,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             kit.vehicle.speed = 0.
             stuck_seconds += dt
     else:
+        if medical.zone=="leg":
+            pace *= .62
         if kit.walking:
             pace *= 0.6
         velocity = direction.normalized()*speed*pace*slowdown*terrain_speed*(1.-suppression*.35)
@@ -569,6 +575,8 @@ func _fire(
     )
 
     accuracy *= suppression_multiplier
+    if medical.zone=="arm":
+        accuracy *= .68
     if kit.sight_fault:
         accuracy *= Kit.data.components.aim
 

@@ -40,6 +40,7 @@ static func valid(row) -> bool:
 func assess(f, side: int) -> void:
 	if retreat[side]:
 		return
+	var medical := 0
 	var reserve := 0
 	var own := 0.
 	var support := 0.
@@ -58,6 +59,8 @@ func assess(f, side: int) -> void:
 		var rounds := 0
 		for pool in u.kit.pools.values():
 			rounds += int(pool[0]+pool[1])
+		if u.kind=="infantry" and u.medical.dressings>0:
+			medical += 1
 		if u.cargo>0:
 			support += .4
 		if u.seated:
@@ -78,7 +81,7 @@ func assess(f, side: int) -> void:
 			if id not in f.campaign.participants:
 				incoming += 1
 	pressure[side] = threat
-	var risk := (threat+minf(losses*.12,threat*.3))/maxf(.25,own+defense*.4+support+incoming)
+	var risk := (threat+minf(losses*.12,threat*.3))/maxf(.25,own+defense*.4+support+incoming+medical*.04)
 	var critical := (own==0. and not incoming and support==0.) or (risk>1.6 and threat>.7)
 	reviews[side] = clampi(int(reviews[side])+(1 if critical else -1),0,4)
 	orders[side] = "Request support" if critical and not incoming else ("Defend" if risk>1. or incoming>0 or reserve==0 else "Advance")
