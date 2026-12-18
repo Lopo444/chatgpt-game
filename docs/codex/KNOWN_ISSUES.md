@@ -1,6 +1,6 @@
 # Known Issues
 
-Phase 2L has one support wave per field, three simulated economies, fixed air staging areas and a simplified bilateral policy. Concurrent graphical tests report OpenGL texture leaks at shutdown. See docs/architecture/STRATEGIC_OPERATIONS.md for evidence and limitations.
+Phase 2L.1A has multiple player support waves per field, three simulated economies, fixed air staging areas and a simplified bilateral policy. Concurrent graphical tests report OpenGL texture leaks at shutdown. See docs/architecture/STRATEGIC_OPERATIONS.md for evidence and limitations.
 
 Phase 2K keeps full physics worlds for hidden engagements. Crowded routes can still trigger repeated path recovery. The 500-actor benchmark is experimental. See docs/architecture/TACTICAL_SCALE.md.
 
@@ -18,4 +18,4 @@ Phase 2I uses assisted target selection and approximate stance silhouettes. Acto
 
 - Earth has three campaign countries and six mutable Admin-1 control records. Other areas can have occupation records and may permit allied transit. The tile cache is synchronous. Small islands and border pixels are approximate. No DEM or logistics graph yet. Routes use a coarse land grid with inferred crossings and sparse peak barriers. Long searches can hit a window limit. Delivery checks home geography and road status only. It does not trace routes to depots.
 
-- Each delegated field still runs physics. The roster starts with two groups and can expand through Forces. Only one support wave is available to the initiating side. Intercept uses an opposing reserve when no deployed opponent is in contact. Personnel loss scaling and ticket rates are provisional. Occupied units use opening markers or generated edge positions. No interior routing or per-opening field of view. Campaign saves restore field state but do not guarantee identical physics replay.
+- Each delegated field still runs physics. The roster starts with two groups and can expand through Forces. Support is available to the initiating side within the field actor cap. Intercept uses an opposing reserve when no deployed opponent is in contact. Personnel loss scaling and ticket rates are provisional. Occupied units use opening markers or generated edge positions. No interior routing or per-opening field of view. Campaign saves restore field state but do not guarantee identical physics replay.
