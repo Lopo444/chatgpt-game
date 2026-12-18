@@ -152,17 +152,20 @@ static func supply(field, truck: TacticalUnit) -> int:
 	for u in field.units:
 		if truck.cargo<=0:
 			break
-		if u.team!=truck.team or u.kind!="infantry" or not u.alive or u.shelter>=0:
+		if u==truck or u.team!=truck.team or not u.alive or u.exited or u.abandoned or u.shelter>=0:
 			continue
 		if u.carrier!=truck.tactical_id and (u.carrier!=0 or u.position.distance_to(truck.position)>truck.kit.spec.radius or not u._clear_line(truck,field.obstacles)):
 			continue
-		var pool: Array = u.kit.pools.service_rifle
-		var amount := mini(truck.cargo,int(preload("res://src/tactical/loadout.gd").data.weapons.service_rifle.reserve)-int(pool[1]))
-		pool[1] += amount
-		truck.cargo -= amount
-		total += amount
-		if pool[0]==0 and u.kit.slot==0:
-			u.kit.reload_weapon()
+		for weapon in u.kit.spec.arms:
+			var pool: Array = u.kit.pools[weapon]
+			var spec: Dictionary = u.Kit.data.weapons[weapon]
+			var price: int = field.ballistics.rules.transfer[spec.ammo]
+			var amount := mini(int(truck.cargo/price),int(spec.reserve)-int(pool[1]))
+			pool[1] += amount
+			truck.cargo -= amount*price
+			total += amount
+			if pool[0]==0 and u.kit.spec.arms[u.kit.slot]==weapon:
+				u.kit.reload_weapon()
 	return total
 
 static func valid(rows: Array, counters: Array, booked: Dictionary, blue: int, red_end: int) -> bool:

@@ -238,6 +238,12 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 			return false
 		if u.get("intent",[])!=[] and not vector_ok(u.intent):
 			return false
+	var corrections = snap.get("corrections",[[],[]])
+	if not corrections is Array or corrections.size()!=2:
+		return false
+	for p in corrections:
+		if p!=[] and not vector_ok(p):
+			return false
 	if snap.has("terrain_changes") and not preload("res://src/tactical/field_damage.gd").valid(snap.terrain_changes):
 		return false
 	if snap.has("operation") and not preload("res://src/tactical/operation.gd").valid(snap.operation):

@@ -356,6 +356,8 @@ func refresh(dt: float) -> void:
 		var order := "Inside" if u.seated else ("Entering" if u.shelter>=0 else ("Attack" if u.target else ("Moving" if u.velocity.length()>0.1 else "Idle")))
 		if not infantry:
 			order += " / %s / %d spare" % [u.kit.condition(),u.kit.spares]
+		if u.kit.item=="dragoon":
+			feedback.text += "\nCtrl + RMB   Fire / Shift   Smoke"
 		var title: String = u.kit.spec.name
 		if u.presentation and u.presentation.finish:
 			title = u.presentation.finish.model.capitalize()+" "+title
@@ -455,6 +457,17 @@ func _draw() -> void:
 		var center: Vector2 = get_viewport().get_mouse_position()
 		draw_arc(center,8,0,TAU,24,Color.BLACK,3)
 		draw_arc(center,8,0,TAU,24,MINT,1)
+	for e in field.ballistics.pending:
+		if not e.has("mission") or e.team!=0:
+			continue
+		var b = field.ballistics
+		var pos: Vector3 = b.at(b.vec(e.from),b.vec(e.launch),0.,e.duration-e.time)
+		if not field.camera.is_position_behind(pos):
+			draw_circle(field.camera.unproject_position(pos),3,GOLD)
+		if not field.camera.is_position_behind(b.vec(e.aim)):
+			var at: Vector2 = field.camera.unproject_position(b.vec(e.aim))
+			draw_arc(at,22,0,TAU,32,GOLD,2)
+			draw_string(ThemeDB.fallback_font,at+Vector2(24,6),"%s %.1fs" % [e.mission,e.time],0,-1,15,GOLD)
 	for patient in field.triage.patients:
 		if patient.team!=0 or patient.carrier or patient.exited or not patient.alive or field.camera.is_position_behind(patient.position):
 			continue

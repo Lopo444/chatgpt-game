@@ -80,14 +80,27 @@ func run():
 	assert(patient.carrier==truck.tactical_id and not f.triage.evacuate(f,patient,truck))
 	var state = f.snapshot_field()
 	assert(state.units[2].medical.state=="evacuated" and state.units[0].medical.dressings==0)
+	truck.position = Vector3(0,1,36)
+	b.position = Vector3(0,1,-10)
+	f.neighborhood.rebuild(f.units)
+	f.intel.contacts = [{},{}]
+	var stock: int = truck.kit.rounds()[0]
+	f.paused = false
+	assert(not f.ballistics.mission(f,truck,b.position,false))
+	f.intel.contacts[0][str(b.tactical_id)] = {"p":B.pack(b.position),"state":"observed","source":"visual","confidence":1.,"kind":"infantry","time":0}
+	assert(f.ballistics.mission(f,truck,b.position,false))
+	assert(truck.kit.rounds()[0]==stock-1 and not f.ballistics.mission(f,truck,b.position,false))
+	assert(B.valid(JSON.parse_string(JSON.stringify(f.ballistics.pending)),f.units.size()))
+	f.ballistics.advance(f,6.)
+	assert(not f.intel.smoke.is_empty() and not f.damage.craters.is_empty())
 	var mark := Vector3(6,0,8)
 	var road = nav.to_cell(mark)
 	f.damage.crater(f,mark)
 	assert(nav.grids.vehicle.get_point_weight_scale(road)>=3.)
 	var marks = JSON.parse_string(JSON.stringify(f.damage.snapshot(f)))
-	assert(f.damage.valid(marks) and marks.holes.size()==1)
+	assert(f.damage.valid(marks) and marks.holes.size()==2)
 	f.damage.restore(f,marks,true)
-	assert(f.damage.craters.size()==1)
+	assert(f.damage.craters.size()==2)
 	f.objectives.campaign = true
 	f.objectives.tickets = [0.,0.]
 	f.objectives.tick(10800.,f.units)

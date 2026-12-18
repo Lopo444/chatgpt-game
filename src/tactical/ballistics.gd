@@ -6,6 +6,7 @@ var pending := []
 var elapsed_us := 0
 var last := {}
 var launched := 0
+var corrections := [[],[]]
 
 static func pack(p: Vector3) -> Array:
 	return [p.x,p.y,p.z]
@@ -150,6 +151,81 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 	field.show_tracer(start,end,shooter.team,weapon,shooter.shots_fired,surface,contact!=null and not contact.alive,shooter)
 	elapsed_us += Time.get_ticks_usec()-begin
 
+func mission(field,gun,aim: Vector3,smoke: bool) -> bool:
+	var spec: Dictionary = rules.mission
+	if field.paused or field.ended or not aim.is_finite() or not gun.deployed() or gun.possessed or pending.size()>=LIMIT:
+		return false
+	if gun.kit.spec.arms[gun.kit.slot]!=spec.weapon or not field.units.has(gun):
+		return false
+	var start: Vector3 = gun.position+Vector3.UP*1.6
+	var distance := start.distance_to(aim)
+	if distance<spec.minimum or distance>spec.maximum or maxf(absf(aim.x),absf(aim.z))>field.battlefield_half:
+		return false
+	var spotted := false
+	for report in field.intel.contacts[gun.team].values():
+		if report.state=="observed" and vec(report.p).distance_to(aim)<14:
+			spotted = true
+			break
+	if not spotted or not gun.begin_shot():
+		return false
+	var prior: Array = corrections[gun.team]
+	var spread: float = spec.spread*(.42 if prior and vec(prior).distance_to(aim)<10. else 1.)
+	var point: Vector3 = aim+Vector3.RIGHT.rotated(Vector3.UP,gun.rng.randf()*TAU)*spread*sqrt(gun.rng.randf())
+	point.y = field.terrain_height_at(point)
+	var flight: float = maxf(2.4,distance/spec.speed)
+	var launch := (point-start)/flight+Vector3.UP*4.905*flight
+	for i in range(1,33):
+		var t := flight*i/32.
+		var pos := at(start,launch,0.,t)
+		var blocked: bool = pos.y<field.terrain_height_at(pos)
+		for o in field.neighborhood.local_obstacles(pos):
+			if not o.destroyed and o.has("garrison") and pos.distance_to(o.position+Vector3.UP*2.)<o.radius:
+				blocked = true
+				break
+		if blocked:
+			point = pos
+			flight = t
+			break
+	pending.append({"type":"shell","mission":"smoke" if smoke else "blast","aim":pack(aim),"launch":pack(launch),
+		"time":flight,"duration":flight,"from":pack(start),"end":pack(point),"hit":pack(point),"unit":0,"wall":-1,
+		"breach":spec.breach,"power":0,"damage":spec.damage,"team":gun.team,"surface":"soil","seed":0})
+	field.intel.hear(field,gun)
+	launched += 1
+	if field.campaign.is_empty() or field.field_control:
+		field.effects.discharge(start,launch.normalized(),true)
+	return true
+
+func detonate(field,e: Dictionary,point: Vector3) -> void:
+	var spec: Dictionary = rules.mission
+	var smoke: bool = e.mission=="smoke"
+	for report in field.intel.contacts[int(e.team)].values():
+		if report.state=="observed" and vec(report.p).distance_to(point)<16:
+			corrections[int(e.team)] = e.aim
+			break
+	field.damage.add_smoke(field,point,spec.radius if smoke else 4.,spec.smoke_seconds if smoke else 3.)
+	if field.campaign.is_empty() or field.field_control:
+		field.effects.shell_hit(point,"soil",Vector3.UP,false)
+	if smoke:
+		return
+	field.damage.crater(field,point)
+	for o in field.neighborhood.local_obstacles(point):
+		if o.destroyed or o.position.distance_to(point)>o.radius+4:
+			continue
+		if o.has("garrison"):
+			field.damage_structure(field.obstacles.find(o),int(e.breach))
+		else:
+			field.damage.remove_cover(field,field.obstacles.find(o))
+	for u in field.neighborhood.candidates(point,spec.radius,[]):
+		var fraction: float = 1.-u.position.distance_to(point)/spec.radius
+		if fraction<=0 or not u.deployed():
+			continue
+		u.suppression = minf(1.,u.suppression+fraction)
+		var amount: float = e.damage*fraction*field.target_cover_accuracy_multiplier(u.position,point)
+		if u.kind=="infantry":
+			field.triage.wound(field,u,amount,point-u.position,"leg",field.campaign.is_empty() or field.field_control)
+		else:
+			u.take_hit(amount*.35,point-u.position,false)
+
 func advance(field, dt: float) -> void:
 	if pending.is_empty():
 		return
@@ -167,6 +243,9 @@ func advance(field, dt: float) -> void:
 func impact(field, e: Dictionary) -> void:
 	last = e
 	var point := vec(e.end)
+	if e.has("mission"):
+		detonate(field,e,point)
+		return
 	var incoming := vec(e.from)-point
 	if e.get("rock",-1)>=0:
 		field.damage.remove_cover(field,int(e.rock))
@@ -203,6 +282,10 @@ static func valid(rows, size: int) -> bool:
 			if typeof(e.get(key)) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(e[key]):
 				return false
 		if e.unit<0 or e.unit>size or e.unit!=floor(e.unit) or e.time<0 or e.time>120 or e.damage<0 or e.damage>10000 or not e.has("surface"):
+			return false
+		if e.team not in [0,1,0.,1.] or not number(e.get("rock",-1)):
+			return false
+		if e.has("mission") and (e.mission not in ["smoke","blast"] or not vector(e.get("aim")) or not vector(e.get("launch")) or not number(e.get("duration"))):
 			return false
 		for key in ["from","hit","end"]:
 			if not e.get(key) is Array or e[key].size()!=3 or not e[key].all(func(v): return typeof(v) in [TYPE_FLOAT,TYPE_INT] and is_finite(v)):

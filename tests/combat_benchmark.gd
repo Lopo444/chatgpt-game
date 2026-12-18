@@ -112,6 +112,7 @@ func run() -> void:
 		los += unit.los_us
 		motion += unit.movement_us
 		collision += unit.collision_us
+	print("projectile_us=",f.ballistics.elapsed_us," intel_us=",f.intel.elapsed_us," launches=",f.ballistics.launched)
 	print("tick_us=",f.tick_us," cleanup=",f.reservation_us," scan=",scan," los=",los," motion=",motion," collision=",collision," hud=",f.hud_us)
 	print("max_us=",times.back()," process_ms=",1000*process_samples/times.size()," physics_ms=",1000*physics_samples/times.size()," setup_ms=",setup/times.size()," draws=",calls/times.size()," net_bytes=",OS.get_static_memory_usage()-mem," decisions=",f.tactics.decisions," size=",f.units.size()," progress=",f.time_elapsed-initial)
 	print("frames=",times.size()," mean_us=",(prev-start)/float(times.size())," p95_us=",times[floori(times.size()*0.95)]," alive=",alive," shots=",fired," elapsed=",f.time_elapsed)

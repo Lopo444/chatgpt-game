@@ -585,6 +585,14 @@ func _ground_at(mouse: Vector2) -> Vector3:
 
 func _order_units(mouse: Vector2) -> void:
 	if selected.is_empty() or ended: return
+	if Input.is_key_pressed(KEY_CTRL):
+		var aim := _ground_at(mouse)
+		var accepted := 0
+		for gun in selected:
+			if ballistics.mission(self,gun,aim,Input.is_key_pressed(KEY_SHIFT)):
+				accepted += 1
+		feedback = "%d support rounds away" % accepted if accepted else "Need active Dragoon, ammo and observed target in range"
+		return
 	if boarding:
 		boarding = false
 		var nearest := -1
@@ -950,6 +958,7 @@ func snapshot_field() -> Dictionary:
 	snap.next_aid = triage.next
 	snap.operation = operation.snapshot()
 	snap.intel = intel.snapshot()
+	snap.corrections = ballistics.corrections.duplicate(true)
 	snap.flights = ballistics.pending.duplicate(true)
 	snap.bodies = remains.snapshot()
 	snap.cohort = tactics.cohort
@@ -972,6 +981,7 @@ func restore_field(snap: Dictionary) -> void:
 	triage.next = snap.get("next_aid",0)
 	operation.restore(snap.get("operation",{}))
 	intel.restore(snap.get("intel",{}))
+	ballistics.corrections = snap.get("corrections",[[],[]]).duplicate(true)
 	ballistics.pending = snap.get("flights",[]).duplicate(true)
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))

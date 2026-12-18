@@ -6,6 +6,8 @@
     "shell": {"speed":610,"drag":0.002,"spread":0.021,"power":1,"damage":1},
     "light": {"speed":485,"drag":0.003,"spread":0.024,"power":1,"damage":1}
   },
+  "mission": {"weapon":"support","minimum":18,"maximum":155,"radius":9,"spread":5,"speed":38,"smoke_seconds":17,"breach":38,"damage":44},
+  "transfer": {"ball":1,"compact":1,"light":3,"shell":5,"solid":10},
   "resistance": {"vegetation":1,"wood":4,"metal":26,"concrete":72},
   "layers": {"guard":{"front":2,"reactive":5},"line":{"front":0,"reactive":0}},
   "glance":0.32
