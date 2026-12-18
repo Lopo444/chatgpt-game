@@ -34,6 +34,22 @@ func run():
 	hp = b.hp
 	f.ballistics.advance(f,1.)
 	assert(b.hp==hp)
+	f.neighborhood.rebuild([a,b])
+	f.intel.contacts = [{},{}]
+	assert(not f.intel.observed(0,b))
+	f.intel.hear(f,b)
+	var noise = f.intel.contacts[0][str(b.tactical_id)]
+	assert(noise.state=="suspected" and B.vec(noise.p)!=b.position)
+	assert(f.intel.detect(f,a,b,[]) and f.intel.observed(0,b))
+	f.intel.smoke.append({"p":[0,20,-9],"until":10,"radius":5})
+	assert(not f.intel.detect(f,a,b,[]))
+	f.intel.decay(3.)
+	assert(not f.intel.observed(0,b))
+	a.tracked = b
+	f.tactics.coordinate(f)
+	assert(not f.tactics.plans[Vector2i(0,a.kit.squad)].threat)
+	f.intel.decay(25.)
+	assert(f.intel.contacts[0].is_empty())
 	f.free()
 	print("Operations field tests passed.")
 	quit()

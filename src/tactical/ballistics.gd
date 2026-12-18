@@ -136,6 +136,7 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 		"power":energy,"damage":shooter.weapon_damage*spec.damage*energy/maxf(.01,power),
 		"team":shooter.team,"surface":surface,"result":roll,"seed":radial}
 	launched += 1
+	field.intel.hear(field,shooter)
 	if flight<=1./60.:
 		impact(field,event)
 	else:
@@ -196,3 +197,9 @@ static func valid(rows, size: int) -> bool:
 			if not e.get(key) is Array or e[key].size()!=3 or not e[key].all(func(v): return typeof(v) in [TYPE_FLOAT,TYPE_INT] and is_finite(v)):
 				return false
 	return true
+
+static func number(v) -> bool:
+	return typeof(v) in [TYPE_FLOAT,TYPE_INT] and is_finite(v)
+
+static func vector(p) -> bool:
+	return p is Array and p.size()==3 and p.all(number)

@@ -24,8 +24,8 @@ func coordinate(field) -> void:
 			plan.lead = u
 		plan.count += 1
 		plan.pressure += u.suppression
-		if u.tracked and u.tracked.deployed() and u.tracked.team!=u.team:
-			if not plan.threat or u.tracked.hp<plan.threat.hp:
+		if u.tracked and field.intel.observed(u.team,u.tracked) and u.tracked.deployed() and u.tracked.team!=u.team:
+			if not plan.threat or u.position.distance_squared_to(u.tracked.position)<u.position.distance_squared_to(plan.threat.position):
 				plan.threat = u.tracked
 	squad_us += Time.get_ticks_usec()-before
 
@@ -69,7 +69,7 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return base
 	if u.kind=="infantry" and u.suppression>=0.48:
 		u.set_posture(2 if u.suppression>0.75 else 1)
-		var threat: Vector3 = u.tracked.position if u.tracked and u.tracked.deployed() else -base
+		var threat: Vector3 = u.tracked.position if u.tracked and field.intel.observed(u.team,u.tracked) else -base
 		if not u.tracked and plan.get("threat"):
 			threat = plan.threat.position
 		return cover(field,u,threat)

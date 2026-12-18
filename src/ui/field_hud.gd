@@ -370,7 +370,16 @@ func pan(event: InputEvent) -> void:
 		field.camera_position.z -= offset.z
 
 func draw_map() -> void:
-	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("213d42"))
+	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("0a1724"))
+	for eye in field.intel.observers:
+		map.draw_circle(project(eye[0]),eye[1]*map.size.x/(2*field.battlefield_half),Color("28474a"))
+	for c in field.intel.contacts[0].values():
+		if c.state!="observed":
+			var at := project(field.intel.B.vec(c.p))
+			var paint := Color(1.,.74,.32,clampf(.4+c.confidence,.4,1.))
+			map.draw_circle(at,6 if c.source=="sound" else 4,paint,false,1.)
+			if c.source=="sound":
+				map.draw_string(ThemeDB.fallback_font,at+Vector2(-3,4),"?",0,-1,11,paint)
 	var plan = field.battlefield_generator.district
 	if plan:
 		for road in plan.roads:
@@ -383,7 +392,7 @@ func draw_map() -> void:
 	for point in field.objectives.objectives:
 		map.draw_circle(project(point.position),7,GOLD,false,2)
 	for unit in field.units:
-		if unit.deployed():
+		if unit.deployed() and (unit.team==0 or field.intel.observed(0,unit)):
 			map.draw_circle(project(unit.position),3 if unit.selected else 2,Color.WHITE if unit.selected else (MINT if unit.team==0 else Color("ff856b")))
 
 func draw_weapon(u) -> void:

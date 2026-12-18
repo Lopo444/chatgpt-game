@@ -257,6 +257,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     yield_seconds = maxf(0.0, yield_seconds - dt)
     retaliate_time = maxf(0.0, retaliate_time - dt)
     suppression = maxf(0.0, suppression - dt * 0.11)
+    if target != null and (not target.deployed() or not battle.intel.observed(team,target)):
+        target = null
+    if tracked and not battle.intel.observed(team,tracked):
+        tracked = null
     if target != null and not target.deployed():
         target = null
     scan_wait -= dt
@@ -270,7 +274,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             var origin := position
             var range_sq := weapon_range*weapon_range
             for enemy: TacticalUnit in (neighborhood.candidates(origin,weapon_range,neighborhood.threats) if neighborhood else enemies):
-                if enemy.team==team or not enemy.deployed():
+                if enemy.team==team or not enemy.deployed() or not battle.intel.detect(battle,self,enemy,obstacles):
                     continue
                 var distance := origin.distance_squared_to(enemy.position)
                 if distance>range_sq:
@@ -278,7 +282,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 var cost := sqrt(distance)
                 if enemy.kind=="vehicle":
                     cost *= 0.55 if penetration>=enemy.kit.spec.armor else 2.0
-                if (cost<best or (cost==best and enemy.tactical_id<tracked.tactical_id)) and _clear_line(enemy,obstacles):
+                if (cost<best or (cost==best and enemy.tactical_id<tracked.tactical_id)) :
                     tracked = enemy
                     best = cost
             if profile:
@@ -300,14 +304,14 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         kit.vehicle.aim(kit,position,point,dt)
     if target == null and nearest != null and not possessed and not kit.jammed():
         if kit.rounds()[0]>0 or kit.remaining>0:
-            if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles):
+            if cooldown_left<=0 and kit.remaining<=0 and _clear_line(nearest, obstacles) and not battle.intel.obscure(position,nearest.position):
                 _fire(nearest, battle)
             if attack_move and (not kit.fire or kit.fire.mode(kit)!="safe"):
                 velocity = Vector3.ZERO
                 return
     if target != null and target.deployed():
         var dist := global_position.distance_to(target.global_position)
-        if dist <= weapon_range and _clear_line(target, obstacles):
+        if dist <= weapon_range and _clear_line(target, obstacles) and not battle.intel.obscure(position,target.position):
             _fire(target, battle)
             if not possessed or kind!="vehicle":
                 velocity = Vector3.ZERO

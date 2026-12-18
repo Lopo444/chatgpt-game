@@ -17,6 +17,7 @@ var campaign := {}
 var boarding := false
 var feedback := ""
 var field_control := false
+var intel := preload("res://src/tactical/field_intel.gd").new()
 var ballistics := preload("res://src/tactical/ballistics.gd").new()
 var tactics := preload("res://src/tactical/field_orders.gd").new()
 var animation_us := 0
@@ -270,6 +271,8 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	unit.damaged_visual.connect(effects.impact)
 	unit.unit_destroyed.connect(_unit_destroyed)
 	units.append(unit)
+	if team==1:
+		unit.hide()
 
 func _unit_destroyed(unit: TacticalUnit) -> void:
 	if unit.carrier>0:
@@ -408,6 +411,8 @@ func _step_field(dt: float) -> void:
 		orders.poll()
 	time_elapsed += dt
 	_deliver(dt)
+	neighborhood.rebuild(units)
+	intel.advance(self)
 	if time_elapsed>=next_order:
 		next_order = time_elapsed+0.5
 		tactics.advance(self)
@@ -421,7 +426,6 @@ func _step_field(dt: float) -> void:
 		if ended:
 			return
 	field_step += 1
-	neighborhood.rebuild(units)
 	ballistics.advance(self,dt)
 	for u in units:
 		if u.deployed():
@@ -570,7 +574,7 @@ func _order_units(mouse: Vector2) -> void:
 	var enemy: TacticalUnit = null
 	var best := 25.0
 	for u in units:
-		if not u.deployed() or u.team != 1 or camera.is_position_behind(u.global_position): continue
+		if not u.deployed() or u.team != 1 or not intel.observed(0,u) or camera.is_position_behind(u.global_position): continue
 		var dist := camera.unproject_position(u.global_position + Vector3.UP).distance_to(mouse)
 		if dist < best:
 			best = dist
@@ -831,6 +835,8 @@ const CloseWeapon = preload("res://src/tactical/arm_view.gd")
 func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot := 1, surface := "", fatal := false, shooter = null) -> void:
 	if not campaign.is_empty() and not field_control:
 		return
+	if shooter and _team==1 and not intel.observed(0,shooter):
+		return
 	var cannon := weapon=="tank_gun_120mm"
 	var rifle := weapon in ["service_rifle","sidearm"]
 	if effects and (cannon or rifle) and DisplayServer.get_name()!="headless":
@@ -902,6 +908,7 @@ func snapshot_field() -> Dictionary:
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.combat_version = 1
+	snap.intel = intel.snapshot()
 	snap.flights = ballistics.pending.duplicate(true)
 	snap.bodies = remains.snapshot()
 	snap.cohort = tactics.cohort
@@ -919,6 +926,7 @@ func snapshot_field() -> Dictionary:
 
 func restore_field(snap: Dictionary) -> void:
 	field_step = int(snap.get("step",0))
+	intel.restore(snap.get("intel",{}))
 	ballistics.pending = snap.get("flights",[]).duplicate(true)
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))

@@ -144,7 +144,7 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 		return
 	var best := 38.0
 	for enemy in field.units:
-		if not enemy.deployed() or enemy.team==actor.team or field.camera.is_position_behind(enemy.position):
+		if not enemy.deployed() or enemy.team==actor.team or not field.intel.observed(actor.team,enemy) or field.camera.is_position_behind(enemy.position):
 			continue
 		if actor.kit.fire and actor.global_position.distance_squared_to(enemy.global_position)>actor.weapon_range*actor.weapon_range:
 			continue
