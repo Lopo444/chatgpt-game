@@ -785,6 +785,8 @@ func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot :=
 		return
 	var cannon := weapon=="tank_gun_120mm"
 	var rifle := weapon in ["service_rifle","sidearm"]
+	if effects and (cannon or rifle) and DisplayServer.get_name()!="headless":
+		effects.discharge(start,start.direction_to(end),cannon)
 	if rifle and shot%5!=1:
 		return
 	if tracers.size()>=96:

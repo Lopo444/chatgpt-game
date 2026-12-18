@@ -4,6 +4,13 @@ const PATH := "res://assets/local_detail/phase4/motions.res"
 var player: AnimationPlayer
 var rig: Skeleton3D
 var weapon: MeshInstance3D
+const Parts = preload("res://src/tactical/weapon_parts.gd")
+var original: Mesh
+var optic: MeshInstance3D
+var port: Marker3D
+var muzzle: Node3D
+var slot := -1
+var variant := ""
 var arms := []
 var spine := -1
 var grip := -1
@@ -36,6 +43,11 @@ func bind(view: Node3D) -> bool:
     copy.mesh = weapon.mesh
     rig.get_parent().add_child(copy)
     weapon = copy
+    original = weapon.mesh
+    port = Marker3D.new()
+    port.name = "EjectionPort"
+    weapon.add_child(port)
+    muzzle = view.muzzle
     if view.muzzle:
         view.muzzle.reparent(weapon,false)
         view.muzzle.position = Vector3(-0.125,1.392,0.665)
@@ -45,8 +57,27 @@ func bind(view: Node3D) -> bool:
         var elbow := rig.find_bone("mixamorig_"+side+"ForeArm")
         if arm>=0 and elbow>=0:
             arms.append(Vector2i(arm,elbow))
+    equip(view.get_parent().kit)
     player.mixer_applied.connect(align_weapon)
     return true
+
+func equip(kit) -> void:
+    if slot==kit.slot and variant==kit.variant:
+        return
+    variant = kit.variant
+    slot = kit.slot
+    var profile: Dictionary = kit.handling()
+    weapon.mesh = original if slot==0 else Parts.mesh("sidearm")
+    if variant=="observer" and not optic:
+        optic = MeshInstance3D.new()
+        optic.mesh = Parts.mesh("optic")
+        optic.visibility_range_end = 42
+        weapon.add_child(optic)
+    if optic:
+        optic.visible = slot==0 and variant=="observer"
+    if muzzle:
+        muzzle.position = Parts.socket(profile.muzzle)
+    port.position = Parts.socket(profile.eject)
 
 # Apply after blending, before the weapon follows the corrected grip.
 func clear_elbows() -> void:
@@ -69,15 +100,48 @@ func clear_elbows() -> void:
 func align_weapon() -> void:
     if not is_instance_valid(weapon):
         return
-    if player.current_animation in ["ops/back","ops/right","ops/low_reload"]:
+    if player.current_animation in ["ops/back","ops/right","ops/low_reload","ops/aim","ops/low","ops/flat","ops/flat_fire","ops/fire"]:
         clear_elbows()
     var a := rig.get_bone_global_pose(grip).origin
     var b := rig.get_bone_global_pose(support).origin
     var axis := b-a
-    if reload_active or axis.length()<0.12 or axis.z<0.08:
+    if axis.length()<0.12 or axis.z<0.08:
         axis = Vector3(0,-0.08,1)
+    elif reload_active:
+        var fraction := player.current_animation_position/maxf(.001,player.current_animation_length)
+        axis = axis.normalized().lerp(Vector3(0,-.16,1),smoothstep(0.,.14,fraction)*(1.-smoothstep(.84,1.,fraction)))
+    elif player.current_animation=="ops/aim":
+        axis = axis.normalized().lerp(Vector3.BACK,.42)
     var basis := Basis.looking_at(-axis.normalized(),Vector3.UP)
-    weapon.transform = Transform3D(basis,a-basis*Vector3(-0.125,1.306,0.246))
+    var handle := Vector3(-.121,1.318,.246) if slot==0 else Vector3(-.125,1.314,.233)
+    weapon.transform = Transform3D(basis,a-basis*handle)
+    if slot==1 and not reload_active and player.current_animation in ["ops/aim","ops/fire","ops/low","ops/flat","ops/flat_fire"]:
+        brace(a+Vector3(.045,.012,.032))
+
+func brace(point: Vector3) -> void:
+    if arms.is_empty():
+        return
+    # Solve the off hand in the existing bend plane, retaining bone lengths.
+    var pair: Vector2i = arms[0]
+    var upper := rig.get_bone_global_pose(pair.x)
+    var elbow := rig.get_bone_global_pose(pair.y)
+    var hand := rig.get_bone_global_pose(support).origin
+    var reach := point-upper.origin
+    var first := upper.origin.distance_to(elbow.origin)
+    var second := elbow.origin.distance_to(hand)
+    var d := clampf(reach.length(),absf(first-second)+.001,first+second-.001)
+    var axis := reach.normalized()
+    var bend := (elbow.origin-upper.origin).slide(axis).normalized()
+    if bend.is_zero_approx() or axis.is_zero_approx():
+        return
+    var along := (d*d+first*first-second*second)/(2*d)
+    var desired := axis*along+bend*sqrt(maxf(0.,first*first-along*along))
+    upper.basis = Basis(Quaternion((elbow.origin-upper.origin).normalized(),desired.normalized()))*upper.basis
+    rig.set_bone_global_pose(pair.x,upper)
+    elbow = rig.get_bone_global_pose(pair.y)
+    hand = rig.get_bone_global_pose(support).origin
+    elbow.basis = Basis(Quaternion((hand-elbow.origin).normalized(),(point-elbow.origin).normalized()))*elbow.basis
+    rig.set_bone_global_pose(pair.y,elbow)
 
 func start(key: String, speed := 1.0, fade := 0.12, restart := false) -> void:
     var path := "ops/"+key
@@ -121,7 +185,7 @@ func step(unit, speed: float, dt: float) -> void:
         return
     reload_active = false
     if shot and stance!=1 and not moving:
-        action = "flat_fire" if stance==2 else "fire"
+        action = "flat_fire" if stance==2 else unit.kit.handling().action
         hold = 0.22
         start(action,1.0,0.045,true)
     if hold>0:

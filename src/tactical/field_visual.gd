@@ -17,6 +17,7 @@ var was_idle := false
 var treads: Array[StandardMaterial3D] = []
 var tread_rate := 0.0
 var hull: MeshInstance3D
+var finish
 var previous_speed := 0.0
 var sample_time := 0.0
 var phase := 0.0
@@ -46,6 +47,9 @@ func configure(scene: PackedScene, team: int) -> void:
     var mount := model.find_child("RoofMount",true,false)
     if turret and mount:
         mount.reparent(turret)
+    if hull and get_parent() and get_parent().get("kit"):
+        finish = preload("res://src/tactical/armor_finish.gd").new()
+        finish.bind(self,scene.resource_path.get_file().get_basename())
     if team == 1:
         rotation.y = PI
     player = model.find_child("AnimationPlayer",true,false)
@@ -91,6 +95,24 @@ func connect_operator() -> void:
         if candidate.bind(self):
             motion = candidate
 
+func track_target(dt: float) -> void:
+    var unit = get_parent()
+    var kit = unit.kit
+    if kit.jammed():
+        return
+    var goal: Vector3 = unit.aim_point if unit.possessed else Vector3.INF
+    var contact = unit.target if is_instance_valid(unit.target) else unit.tracked
+    if is_instance_valid(contact) and contact.deployed():
+        goal = contact.global_position+Vector3.UP*1.5
+    if not goal.is_finite():
+        return
+    var delta := goal-turret.global_position
+    var desired := atan2(-delta.x,-delta.z)
+    turret.global_rotation.y = rotate_toward(turret.global_rotation.y,desired,kit.family.traverse*dt)
+    var offset := goal-gun.global_position
+    var pitch := atan2(offset.y,Vector2(offset.x,offset.z).length())
+    gun.rotation.x = move_toward(gun.rotation.x,clampf(pitch,kit.family.min_pitch,kit.family.max_pitch),kit.family.elevation*dt)
+
 func advance(velocity: Vector3, dt: float) -> void:
     if motion:
         var camera := get_viewport().get_camera_3d()
@@ -108,20 +130,29 @@ func advance(velocity: Vector3, dt: float) -> void:
         elif not player.active:
             sample_time = 0.0
     var moving := velocity.length_squared() > 0.01
-    if hull and (moving or previous_speed>0 or absf(hull.rotation.x)>0.0001):
+    if finish:
+        finish.refresh(self)
+        track_target(dt)
+        if get_parent().kit.immobilized():
+            moving = false
+            velocity = Vector3.ZERO
+    if hull and (moving or previous_speed>0 or absf(get_child(0).rotation.x)>0.0001):
         var speed := velocity.length()
         var travel := velocity.dot(-global_basis.z)*dt*tread_rate
         for belt in treads:
             belt.uv1_offset.y = fposmod(belt.uv1_offset.y+travel,1.0)
         var pitch := clampf((previous_speed-speed)*0.006,-0.024,0.024)
-        hull.rotation.x = lerpf(hull.rotation.x,pitch,1.0-exp(-dt*10))
+        var chassis := get_child(0) as Node3D
+        chassis.rotation.x = lerpf(chassis.rotation.x,pitch,1.0-exp(-dt*10))
         previous_speed = speed
     if not moving and was_idle:
         return
     was_idle = not moving
     if moving:
         var heading := atan2(-velocity.x,-velocity.z)
-        if turret:
+        if finish and not get_parent().kit.jammed():
+            turret.rotation.y = wrapf(turret.rotation.y+rotation.y-heading,-PI,PI)
+        elif turret and not finish:
             turret.rotation.y = move_toward(wrapf(turret.rotation.y + rotation.y - heading,-PI,PI),0,dt)
         rotation.y = heading
     if player and not motion:
@@ -139,6 +170,7 @@ func emerge(offset: Vector3) -> void:
     model.create_tween().tween_property(model,"position",Vector3.ZERO,0.38).set_trans(Tween.TRANS_SINE)
 
 func shot_origin(destination: Vector3) -> Vector3:
+    var handling: Dictionary = get_parent().kit.handling() if get_parent() and get_parent().get("kit") else {}
     var pivot := turret if turret else self
     var delta := destination - pivot.global_position
     if delta.x * delta.x + delta.z * delta.z > 0.0001:
@@ -154,7 +186,7 @@ func shot_origin(destination: Vector3) -> Vector3:
             var flare := SphereMesh.new()
             flare.radial_segments = 8
             flare.rings = 4
-            flare.radius = 0.27 if gun else 0.055
+            flare.radius = handling.get("flash",0.27 if gun else 0.055)
             flare.height = flare.radius*3.7
             var glow := StandardMaterial3D.new()
             glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -165,9 +197,11 @@ func shot_origin(destination: Vector3) -> Vector3:
             flash.position.z = -flare.radius
             flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
             muzzle.add_child(flash)
+        flash.scale = Vector3.ONE * handling.get("flash",flash.mesh.radius)/flash.mesh.radius
+        flash.position.z = handling.get("flash",.055) if motion else -flash.mesh.radius
         flash.show()
         flash.create_tween().tween_callback(flash.hide).set_delay(0.06)
-    if is_inside_tree() and (gun or player):
+    if is_inside_tree() and (gun or (player and not motion)):
         if recoil:
             recoil.kill()
         var part: Node3D = gun if gun else get_child(0)
@@ -175,8 +209,9 @@ func shot_origin(destination: Vector3) -> Vector3:
             part.set_meta("rest",part.position)
         var rest: Vector3 = part.get_meta("rest")
         recoil = create_tween()
-        recoil.tween_property(part,"position",rest + Vector3.BACK * (0.13 if gun else 0.025),0.045)
-        recoil.tween_property(part,"position",rest,0.18)
+        var travel := part.basis.z.normalized() if gun else Vector3.BACK
+        recoil.tween_property(part,"position",rest+travel*float(handling.get("kick",.025)),.038).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+        recoil.tween_property(part,"position",rest,1./float(handling.get("recover",5.5))).set_trans(Tween.TRANS_SINE)
     return origin
 
 func play_motion(clip: String) -> void:

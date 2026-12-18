@@ -145,6 +145,8 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
     add_child(indicator)
 
 func apply_weapon() -> void:
+    if presentation and presentation.motion:
+        presentation.motion.equip(kit)
     var w: Dictionary = kit.rule() if kit.rule().has("damage") else primary
     weapon_range = w.range
     cooldown = w.cooldown*(kit.package.get("cycle",1.0) if kit.slot==0 else 1.0)

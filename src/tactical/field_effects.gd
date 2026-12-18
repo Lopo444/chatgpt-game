@@ -83,6 +83,18 @@ func nearby(point: Vector3, radius: float) -> bool:
     var camera := get_viewport().get_camera_3d()
     return not camera or camera.global_position.distance_squared_to(point)<radius*radius
 
+func discharge(at: Vector3, direction: Vector3, cannon: bool) -> void:
+    if live.size()>LIMIT-12 or not nearby(at,130 if cannon else 28):
+        return
+    if cannon:
+        emit_piece(plume,at+direction*.54,Color(1.,.64,.23,.94),1.95,direction*4.,.078)
+        emit_piece(plume,at+direction*.36,Color(1.,.95,.72,.98),.89,direction*3.,.055)
+        for i in 4:
+            var axis := direction.rotated(Vector3.UP,(float(i)-1.5)*.37)
+            emit_piece(plume,at+axis*.57,Color(.68,.61,.48,.32),1.1,axis*2.4+Vector3.UP*.35,.58)
+    else:
+        emit_piece(plume,at+direction*.08,Color(.75,.72,.68,.24),.18,direction*.6+Vector3.UP*.24,.17)
+
 func impact(at: Vector3, infantry: bool, fatal: bool, seated: bool) -> void:
     if not nearby(at,180):
         return

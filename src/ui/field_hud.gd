@@ -318,7 +318,10 @@ func refresh(dt: float) -> void:
 		var order := "Inside" if u.seated else ("Entering" if u.shelter>=0 else ("Attack" if u.target else ("Moving" if u.velocity.length()>0.1 else "Idle")))
 		if not infantry:
 			order += " / %s / %d spare" % [u.kit.condition(),u.kit.spares]
-		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [u.kit.spec.name,u.tactical_id,group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name,u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance] if infantry else ["Hold","Return","Free"][u.stance]]
+		var title: String = u.kit.spec.name
+		if u.presentation and u.presentation.finish:
+			title = u.presentation.finish.model.capitalize()+" "+title
+		detail.text = "%s #%d    %s\nHP %d/%d   Stress %d%%    %s\n%s  %d + %d   %s\n%s   /   %s" % [title,u.tactical_id,group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational"),u.hp,u.max_hp,u.suppression*100,pose,u.kit.rule().name,u.kit.rounds()[0],u.kit.rounds()[1],"Reload %.1fs" % u.kit.remaining if u.kit.remaining else "",order,["Hold","Return fire","Fire at will"][u.stance] if infantry else ["Hold","Return","Free"][u.stance]]
 	if field.boarding:
 		detail.text = "GARRISON\nRight-click a building\nB cancels"
 	elif field.attack_move_enabled:
