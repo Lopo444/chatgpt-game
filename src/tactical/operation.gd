@@ -44,6 +44,7 @@ func assess(f, side: int) -> void:
 	var reserve := 0
 	var own := 0.
 	var support := 0.
+	var can_resupply := false
 	var losses := 0
 	var defense := 0
 	var incoming := 0
@@ -65,7 +66,14 @@ func assess(f, side: int) -> void:
 			support += .4
 		if u.seated:
 			defense += 1
-		if u.kit.jammed() or not rounds or (u.kit.vehicle and not u.kit.vehicle.available(1)):
+		if u.kit.jammed() or (u.kit.vehicle and not u.kit.vehicle.available(1)):
+			continue
+		if not rounds:
+			if not can_resupply:
+				for truck in f.neighborhood.neighbors(u.position):
+					if truck!=u and truck.team==side and truck.deployed() and truck.cargo>=B.rules.transfer[u.kit.rule().ammo] and u.position.distance_to(truck.position)<=truck.kit.spec.get("radius",0):
+						can_resupply = true
+						break
 			continue
 		var weight := 2.5 if u.kind=="vehicle" else 1.
 		own += weight*minf(1.,rounds/5.)*(.4+.6*u.hp/u.max_hp)*(1.-u.suppression*.35)
@@ -82,7 +90,7 @@ func assess(f, side: int) -> void:
 				incoming += 1
 	pressure[side] = threat
 	var risk := (threat+minf(losses*.12,threat*.3))/maxf(.25,own+defense*.4+support+incoming+medical*.04)
-	var critical := (own==0. and not incoming and support==0.) or (risk>1.6 and threat>.7)
+	var critical := (own==0. and not incoming and not can_resupply) or (risk>1.6 and threat>.7)
 	reviews[side] = clampi(int(reviews[side])+(1 if critical else -1),0,4)
 	orders[side] = "Request support" if critical and not incoming else ("Defend" if risk>1. or incoming>0 or reserve==0 else "Advance")
 	if reviews[side]>=3 and f.time_elapsed>=12. and (side==1 or automatic):
@@ -159,8 +167,7 @@ func tick(f) -> void:
 		if u.kit.immobilized() or (u.kit.vehicle and not u.kit.vehicle.available(0)):
 			if not u.kit.repair():
 				f.Carriers.unload(f,u,true)
-				u.abandoned = true
-				u.task = "Abandoned"
+				f.damage.abandon(f,u)
 			continue
 		if u.path_index>=u.path.size() or u.stuck_seconds>1. or u.task!="Exit":
 			var route := path_out(f,u)
@@ -177,7 +184,7 @@ func resolve(f) -> void:
 	for u in f.units:
 		if u.deployed():
 			present[u.team] += 1
-	if present[0] and present[1]:
+	if (present[0] and present[1]) or (present[0] and retreat[0]) or (present[1] and retreat[1]):
 		return
 	if not f.ballistics.pending.is_empty():
 		return

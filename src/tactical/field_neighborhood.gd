@@ -58,15 +58,19 @@ func index_obstacles(obstacles: Array, decks: Array = []) -> void:
 	obstacles_by_cell.clear()
 	sight_lines.clear()
 	for item in obstacles:
-		var padding: Vector3 = Vector3.ONE*(item.radius+5)
-		var first := key(item.position-padding)
-		var last := key(item.position+padding)
-		for y in range(first.y,last.y+1):
-			for x in range(first.x,last.x+1):
-				var id := Vector2i(x,y)
-				if not obstacles_by_cell.has(id):
-					obstacles_by_cell[id] = []
-				obstacles_by_cell[id].append(item)
+		index_one(item)
+
+func index_one(item: Dictionary) -> void:
+	sight_lines.clear()
+	var padding: Vector3 = Vector3.ONE*(item.radius+5)
+	var first := key(item.position-padding)
+	var last := key(item.position+padding)
+	for y in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var id := Vector2i(x,y)
+			if not obstacles_by_cell.has(id):
+				obstacles_by_cell[id] = []
+			obstacles_by_cell[id].append(item)
 
 func local_obstacles(p: Vector3) -> Array:
 	return obstacles_by_cell.get(key(p),[])

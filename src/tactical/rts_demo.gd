@@ -1021,10 +1021,9 @@ func restore_field(snap: Dictionary) -> void:
 		u.exited = row.get("exited",false)
 		u.abandoned = row.get("abandoned",false)
 		if u.exited or u.abandoned:
-			u.visible = u.abandoned
-			if u.exited:
-				u.collision_layer = 0
-				u.collision_mask = 0
+			u.hide()
+			u.collision_layer = 0
+			u.collision_mask = 0
 		u.cooldown_left = row.cooldown
 		u.suppression = row.suppression
 		u.stance = int(row.stance)

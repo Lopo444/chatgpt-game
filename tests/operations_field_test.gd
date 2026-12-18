@@ -111,6 +111,14 @@ func run():
 	assert(f.damage.valid(marks) and marks.holes.size()==2)
 	f.damage.restore(f,marks,true)
 	assert(f.damage.craters.size()==2)
+	var wreck_cell = nav.nearest_open(nav.grids.vehicle,nav.to_cell(Vector3(11,0,20)))
+	var hull_point = nav.to_world(wreck_cell)
+	f.damage.wreck(f,{"p":B.pack(hull_point),"item":"dragoon","yaw":0.,"team":0})
+	assert(nav.grids.vehicle.is_point_solid(wreck_cell))
+	var archive = JSON.parse_string(JSON.stringify(f.damage.snapshot(f)))
+	assert(f.damage.valid(archive) and archive.hulls.size()==1)
+	f.damage.restore(f,archive,true)
+	assert(f.damage.hulls.size()==1 and f.neighborhood.local_obstacles(hull_point).has(f.obstacles.back()))
 	f.objectives.campaign = true
 	f.objectives.tickets = [0.,0.]
 	f.objectives.tick(10800.,f.units)

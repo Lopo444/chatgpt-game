@@ -199,6 +199,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if not GameState.Forces.whole(record.get("seed")) or not record.get("site") is Dictionary:
 		return false
+	if record.has("terrain_changes") and not preload("res://src/tactical/field_damage.gd").valid(record.terrain_changes):
+		return false
 	var expected := []
 	var owner := ""
 	for id in record.participants:
@@ -227,8 +229,11 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if not snap.get("clear_routes",false) is bool or not snap.get("legacy_layout",true) is bool or not snap.get("structures",[]) is Array:
 		return false
-	if snap.get("combat_version",0)>1 or not preload("res://src/tactical/ballistics.gd").valid(snap.get("flights",[]),expected.size()):
+	if snap.get("combat_version",0) not in [0,1,0.,1.] or not preload("res://src/tactical/ballistics.gd").valid(snap.get("flights",[]),expected.size()):
 		return false
+	if not GameState.Forces.whole(snap.get("priority",0)) or snap.get("priority",0)>expected.size() or not number(snap.get("next_aid",0)):
+		return false
+	var identities := {}
 	for u in snap.units:
 		if not u is Dictionary or u.get("autonomy",0) not in [0,1,2,0.,1.,2.] or not u.get("task","") is String:
 			return false
@@ -236,6 +241,12 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 			return false
 		if not u.get("identity","") is String or not u.get("exited",false) is bool or not u.get("abandoned",false) is bool:
 			return false
+		if not u.get("reactive",true) is bool or not GameState.Forces.whole(u.get("shots",0)):
+			return false
+		if u.get("identity","")!="":
+			if identities.has(u.identity):
+				return false
+			identities[u.identity] = true
 		if u.get("intent",[])!=[] and not vector_ok(u.intent):
 			return false
 	var corrections = snap.get("corrections",[[],[]])

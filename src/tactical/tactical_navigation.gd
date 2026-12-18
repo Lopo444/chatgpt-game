@@ -189,6 +189,10 @@ func nearest_open(grid:AStarGrid2D,cell:Vector2i)->Vector2i:
 # Removing a blocker cannot invalidate a traversable path. Keep issued orders,
 # drop cached plans (a shorter route may now exist) and update the footprint.
 func remove_blocker(item: Dictionary, obstacles: Array) -> void:
+    refresh_blocker(item,obstacles)
+
+# Recompute the affected footprint including overlapping cover and terrain.
+func refresh_blocker(item: Dictionary, obstacles: Array) -> void:
     for kind in grids:
         var clearance: float = definitions[kind].navigation_clearance
         var radius: float = item.radius+clearance

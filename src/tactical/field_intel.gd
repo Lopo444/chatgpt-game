@@ -57,7 +57,7 @@ func hear(f, shooter) -> void:
 		return
 	var radius := 27. if shooter.kit.package.get("suppressed",false) else 75.
 	for u in f.neighborhood.candidates(shooter.position,radius,[]):
-		if u.team==team and u.position.distance_squared_to(shooter.position)<radius*radius:
+		if u.team==team and u.deployed() and u.position.distance_squared_to(shooter.position)<radius*radius:
 			var guess: Vector3 = shooter.position.snapped(Vector3(12,1,12))+Vector3.RIGHT.rotated(Vector3.UP,shooter.tactical_id+floor(f.time_elapsed/4))*6.
 			contacts[team][id] = {"state":"suspected","p":B.pack(guess),"time":f.time_elapsed,"confidence":.4,"kind":"unknown","source":"sound"}
 			break
@@ -135,4 +135,4 @@ static func valid(row, total: int) -> bool:
 	for cloud in row.clouds:
 		if not cloud is Dictionary or not B.vector(cloud.get("p")) or not B.number(cloud.get("radius")) or not B.number(cloud.get("until")):
 			return false
-	return B.number(row.get("next")) and B.number(row.get("phase"))
+	return B.number(row.get("next")) and row.get("phase") in [0,1,2,0.,1.,2.]

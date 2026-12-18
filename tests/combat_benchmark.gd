@@ -84,6 +84,10 @@ func run() -> void:
 	var initial: float = f.time_elapsed
 	var start := Time.get_ticks_usec()
 	var prev := start
+	var worst := 0
+	var spike_at := 0.
+	var slow := 0
+	var peak := mem
 	while (f.time_elapsed-initial<180 and not f.ended) if "endurance" in args else Time.get_ticks_usec()-start<seconds*1000000:
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
@@ -96,6 +100,12 @@ func run() -> void:
 				if f.obstacles[i].has("garrison"):
 					f.damage_structure(i,100)
 					break
+		if now-prev>worst:
+			worst = now-prev
+			spike_at = (now-start)*.000001
+		if now-prev>1000000./24.:
+			slow += 1
+		peak = maxi(peak,OS.get_static_memory_usage())
 		times.append(now-prev)
 		prev = now
 	times.sort()
@@ -114,6 +124,7 @@ func run() -> void:
 		collision += unit.collision_us
 	print("projectile_us=",f.ballistics.elapsed_us," intel_us=",f.intel.elapsed_us," launches=",f.ballistics.launched)
 	print("tick_us=",f.tick_us," cleanup=",f.reservation_us," scan=",scan," los=",los," motion=",motion," collision=",collision," hud=",f.hud_us)
+	print("peak_static=",peak," slow_frames=",slow," worst_at_s=",spike_at," ticks=",f.field_step)
 	print("max_us=",times.back()," process_ms=",1000*process_samples/times.size()," physics_ms=",1000*physics_samples/times.size()," setup_ms=",setup/times.size()," draws=",calls/times.size()," net_bytes=",OS.get_static_memory_usage()-mem," decisions=",f.tactics.decisions," size=",f.units.size()," progress=",f.time_elapsed-initial)
 	print("frames=",times.size()," mean_us=",(prev-start)/float(times.size())," p95_us=",times[floori(times.size()*0.95)]," alive=",alive," shots=",fired," elapsed=",f.time_elapsed)
 	print("squads_us=",f.tactics.squad_us," paths_reused=",f.navigation.path_hits," orders_us=",f.tactics.elapsed_us," navigation_us=",f.tactics.navigation_us," visual_update_us=",f.animation_us," static=",OS.get_static_memory_usage()," textures=",RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED))

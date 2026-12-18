@@ -138,7 +138,12 @@ static func unload(field, truck: TacticalUnit, emergency := false, only := 0) ->
 		u.collision_mask = 7
 		if u.presentation:
 			u.presentation.end_boarding()
-		u.show()
+		if u.medical.state=="evacuated":
+			u.medical.state = "stable"
+			u.collision_layer = 0
+			u.collision_mask = 0
+			u.show_casualty()
+		u.visible = u.team==0 or field.intel.observed(0,u)
 		if u.presentation and not emergency and field.is_inside_tree():
 			u.presentation.emerge(u.presentation.global_basis.inverse()*(truck.position-p))
 		if emergency:

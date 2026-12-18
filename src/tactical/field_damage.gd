@@ -5,6 +5,58 @@ const B = preload("res://src/tactical/ballistics.gd")
 var craters := {}
 var rubble := {}
 var smoke_tick := 0.
+var hulls := {}
+
+# Abandonment retires the unit. Its hull becomes inert terrain with no inventory.
+func abandon(f,u) -> void:
+	u.abandoned = true
+	u.task = "Abandoned"
+	u.collision_layer = 0
+	u.collision_mask = 0
+	u.hide()
+	f.release_route_reservation(u.tactical_id)
+	f.selected.erase(u)
+	wreck(f,{"p":B.pack(u.position),"item":u.kit.item,"yaw":u.kit.facing,"team":u.team})
+
+func wreck(f,row: Dictionary) -> void:
+	var p := B.vec(row.p)
+	var cell: Vector2i = f.navigation.to_cell(p)
+	if hulls.has(cell) or hulls.size()>=96:
+		return
+	hulls[cell] = row.duplicate(true)
+	var body := StaticBody3D.new()
+	body.position = p
+	body.rotation.y = row.yaw
+	var collider := CollisionShape3D.new()
+	var shape := CylinderShape3D.new()
+	shape.height = 2.2
+	shape.radius = 2.05
+	collider.shape = shape
+	collider.position.y = 1.1
+	body.add_child(collider)
+	var definition: Dictionary = f.catalog.equipment[row.item]
+	var scene: PackedScene = definition.variants[0] if row.team==1 and definition.variants else definition.visual
+	if scene:
+		var model := scene.instantiate()
+		var scorched := StandardMaterial3D.new()
+		scorched.albedo_color = Color("423c36")
+		for mesh in model.find_children("*","MeshInstance3D",true,false):
+			mesh.material_override = scorched
+		body.add_child(model)
+	else:
+		var box := MeshInstance3D.new()
+		var hull := BoxMesh.new()
+		hull.size = Vector3(2.8,2.,4.3)
+		box.mesh = hull
+		box.position.y = 1.
+		body.add_child(box)
+	f.add_child(body)
+	var item := {"position":p,"radius":shape.radius,"kind":"metal","destroyed":false,"node":body}
+	f.obstacles.append(item)
+	f.neighborhood.index_one(item)
+	f.navigation.refresh_blocker(item,f.obstacles)
+	f.terrain_services.register_cover(p,4.,.52)
+
 
 func crater(f, point: Vector3) -> void:
 	var cell: Vector2i = f.navigation.to_cell(point)
@@ -72,11 +124,13 @@ func snapshot(f) -> Dictionary:
 		var o: Dictionary = f.obstacles[i]
 		if o.has("garrison") and o.garrison.integrity<100:
 			walls.append([i,o.garrison.integrity])
-	return {"seed":f.map_seed,"holes":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
+	return {"seed":f.map_seed,"hulls":hulls.values().duplicate(true),"holes":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
 
 func restore(f,marks: Dictionary, buildings: bool) -> void:
 	if marks.get("seed")!=f.map_seed:
 		return
+	for hull in marks.get("hulls",[]):
+		wreck(f,hull)
 	for p in marks.holes:
 		crater(f,B.vec(p))
 	for index in marks.removed:
@@ -90,6 +144,13 @@ static func valid(m) -> bool:
 		return false
 	for k in ["holes","removed","walls"]:
 		if not m.get(k) is Array or m[k].size()>4096:
+			return false
+	if m.holes.size()>256 or not m.get("hulls",[]) is Array or m.get("hulls",[]).size()>96:
+		return false
+	for hull in m.get("hulls",[]):
+		if not hull is Dictionary or hull.get("item") not in ["main_battle_tank","dragoon","btr82at"]:
+			return false
+		if not B.vector(hull.get("p")) or not B.number(hull.get("yaw")) or hull.get("team") not in [0,1,0.,1.]:
 			return false
 	for p in m.holes:
 		if not B.vector(p):

@@ -73,8 +73,18 @@ func run() -> void:
 	field = game.battle_host.field
 	check(is_equal_approx(field.time_elapsed,elapsed) and field.units[0].hp==hp,"restored")
 	var invalid := game.game_state.to_dictionary()
+	var stored = invalid.battles.values()[0].snapshot
+	var original: String = stored.units[1].identity
+	stored.units[1].identity = stored.units[0].identity
+	check(not GameState.is_valid_state_dictionary(invalid,8),"duplicate tactical identity")
+	stored.units[1].identity = original
+	stored.combat_version = 2
+	check(not GameState.is_valid_state_dictionary(invalid,8),"future battle format")
+	stored.combat_version = 1
+	check(GameState.is_valid_state_dictionary(invalid,8),"uncorrupted battle")
 	invalid.battles.values()[0].snapshot.units[0].target=999
 	check(not GameState.is_valid_state_dictionary(invalid,7),"corrupt target")
+	check(not GameState.is_valid_state_dictionary(invalid,8),"corrupt current target")
 	game.set_paused(false)
 	for u in field.units:
 		if u.team==0:

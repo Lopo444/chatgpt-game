@@ -42,7 +42,8 @@ func wound(f,u,amount: float,incoming: Vector3,zone: String,show_fx: bool) -> vo
 		u.move_goal = u.position
 		u.collision_layer = 0
 		u.collision_mask = 0
-	next = 0.
+	if not patients.has(u):
+		patients.append(u)
 
 func prioritize(f, point: Vector3) -> void:
 	var distance := 12.
@@ -83,20 +84,25 @@ func evacuate(f,patient,truck) -> bool:
 func advance(f) -> void:
 	if f.time_elapsed<next:
 		return
-	var dt := clampf(f.time_elapsed-next+1.,.01,2.)
+	var dt := clampf(f.time_elapsed-next+1.,0.,1.1) if next>0 else 0.
 	next = f.time_elapsed+1.
 	patients.clear()
 	for u in f.units:
 		if not u.alive or u.kind!="infantry" or u.exited or u.medical.state=="fit":
 			continue
 		var m: Dictionary = u.medical
-		if m.state=="evacuated" and not u.carrier:
+		if u.carrier:
+			if m.bleed>0 and dt>0:
+				u.take_hit(m.bleed*dt,Vector3.ZERO,false)
+			continue
+		if m.state=="evacuated":
 			m.state = "stable"
 			u.show_casualty()
 		if m.bleed>0:
 			if m.state=="wounded" and u.hp-m.bleed*dt<u.max_hp*.22:
 				wound(f,u,0.,Vector3.ZERO,m.zone,false)
-			u.take_hit(m.bleed*dt,Vector3.ZERO,false)
+			if dt>0:
+				u.take_hit(m.bleed*dt,Vector3.ZERO,false)
 			if not u.alive:
 				continue
 		elif m.recovery>0 and not u.carrier:
@@ -104,8 +110,9 @@ func advance(f) -> void:
 			if not m.recovery:
 				m.state = "wounded"
 				u.hp = maxf(u.hp,u.max_hp*.26)
-				u.collision_layer = 2 if u.team==0 else 4
-				u.collision_mask = 7
+				if not u.seated:
+					u.collision_layer = 2 if u.team==0 else 4
+					u.collision_mask = 7
 		patients.append(u)
 	patients.sort_custom(func(a,b): return urgency(a)>urgency(b))
 	for u in patients:
