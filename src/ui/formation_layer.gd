@@ -75,6 +75,14 @@ func click(screen: Vector2, right: bool) -> bool:
 		else:
 			info.text = "Cannot halt at this location."
 		return true
+	if right and not deploying:
+		for id in state.formations:
+			var other: Dictionary = state.formations[id]
+			if other.origin.is_empty() or manager.routes.relation(state.selected_country_id,other.owner)!="hostile":
+				continue
+			if screen.distance_to(view._map_to_screen(Forces.position(other,state.simulation_unix_time)))<=13:
+				info.text = "Intercept ordered at last known position" if manager.pursue(selected,id) else "No free contact or route. Check war status and 150 km detection range."
+				return true
 	if not manager.order_formation(selected,point):
 		info.text = "Order declined. Check land access, range and supply. Shift-right-click to halt."
 		return true
@@ -92,7 +100,7 @@ func update_status() -> void:
 	if not g.target.is_empty():
 		status = "To %s | %d min remaining" % [g.target.name, ceili((g.arrival-state.simulation_unix_time)/60.0)]
 	elif not deploying:
-		status = "%s | Right-click friendly land to move" % g.origin.name
+		status = "%s | Right-click accessible land to move" % g.origin.name
 	if state.engaged(selected):
 		status = "Engaged | Rejoin battle for tactical control"
 	var stock := Forces.resources(g,state.simulation_unix_time)
@@ -134,7 +142,7 @@ func _draw() -> void:
 			var stock := Forces.resources(g,state.simulation_unix_time)
 			draw_rect(Rect2(center+Vector2(-17,13),Vector2(34,5)),Color.BLACK)
 			draw_rect(Rect2(center+Vector2(-17,13),Vector2(34*stock.x/10000.0,5)),Color("85e7bc") if stock.x>3000 else Color.ORANGE_RED)
-		var tint := Color("#ffcc60") if id == selected else Color.WHITE
+		var tint := Color("#ffcc60") if id == selected else (Color("ff8775") if manager.routes.relation(state.selected_country_id,g.owner)=="hostile" else Color.WHITE)
 		if not g.target.is_empty():
 			var previous := center
 			for step in g.route:

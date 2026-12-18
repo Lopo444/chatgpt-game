@@ -44,11 +44,11 @@ func setup(manager: GameManager, operations: Control) -> void:
 	var head := row(layout)
 	var title := Label.new()
 	title.text = "FORCES"
+	head.add_child(title)
 	button(head,"Mobilization",switch.bind(false))
 	button(head,"Chain of command",switch.bind(true))
 	title.add_theme_font_size_override("font_size",24)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
-	head.add_child(title)
 	button(head,"Return to Earth",func(): closed.emit())
 	layout.add_child(command)
 	command.setup(self)
@@ -179,6 +179,10 @@ func raise_group(kind: String) -> void:
 
 func change(action: String) -> void:
 	if selected.is_empty():
+		return
+	if action in ["split","merge"] and confirm!=selected+action+str(peer.selected):
+		confirm = selected+action+str(peer.selected)
+		notice.text = "Press again to confirm %s. This redistributes personnel and equipment."%action
 		return
 	if action=="disband" and confirm!=selected:
 		notice.text = "Press Disband again to return survivors and equipment to reserve."

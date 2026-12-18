@@ -25,6 +25,7 @@ func setup(owner_panel) -> void:
 	tree.set_column_expand_ratio(1,2)
 	tree.custom_minimum_size.y = 210
 	tree.size_flags_vertical = SIZE_EXPAND_FILL
+	tree.item_mouse_selected.connect(context_menu)
 	tree.multi_selected.connect(func(_a,_b,_c): inspect())
 	tree.set_drag_forwarding(begin_drag,accept_drag,drop)
 	tree.tooltip_text = "Ctrl-click to select peers. Drag onto a headquarters or choose a destination below."
@@ -37,6 +38,24 @@ func setup(owner_panel) -> void:
 	panel.button(actions,"Detach",confirm_move.bind(""))
 	panel.button(actions,"Locate platoon",locate)
 	panel.button(actions,"Confirm move",commit)
+
+func context_menu(pos: Vector2, mouse_button: int) -> void:
+	if mouse_button!=MOUSE_BUTTON_RIGHT:
+		return
+	var popup := PopupMenu.new()
+	add_child(popup)
+	popup.add_item("Locate on Earth")
+	popup.add_item("Detach from command")
+	popup.add_item("Rename")
+	popup.index_pressed.connect(func(i):
+		match i:
+			0: locate()
+			1: confirm_move("")
+			2: label.grab_focus()
+	)
+	popup.popup_hide.connect(popup.queue_free)
+	popup.position = Vector2i(tree.get_global_transform_with_canvas()*pos)
+	popup.popup()
 
 func draw_branch(root: TreeItem, parent: String) -> void:
 	var s: GameState = panel.game.game_state
@@ -51,7 +70,7 @@ func draw_branch(root: TreeItem, parent: String) -> void:
 		item.set_text(1,HQ.LEVELS[level] if level else node.kind.capitalize())
 		if level:
 			item.set_custom_color(0,Color("73e6cd"))
-			item.set_text(2,"%d leaves"%HQ.leaves(s,id).size())
+			item.set_text(2,"%d units"%HQ.leaves(s,id).size())
 			draw_branch(item,id)
 		else:
 			item.set_text(2,"Committed" if s.engaged(id) else ("Reserve" if node.origin.is_empty() else ("Moving" if node.target else "Deployed")))

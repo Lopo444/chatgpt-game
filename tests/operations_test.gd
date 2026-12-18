@@ -47,6 +47,11 @@ func run() -> void:
 	var b := Vector2(-80.7,41.45)
 	view.zoom = 180
 	view.camera_offset = (a+b)*0.5
+	var anchor := view._map_to_screen(a)
+	click(a,MOUSE_BUTTON_WHEEL_DOWN)
+	check(view.zoom<180 and view._map_to_screen(a).distance_to(anchor)<0.1,"zoom anchor")
+	click(a,MOUSE_BUTTON_WHEEL_UP)
+	check(is_equal_approx(view.zoom,180),"restore zoom")
 	view.operations.cycle()
 	click(a,MOUSE_BUTTON_LEFT)
 	var group: Dictionary = manager.game_state.formations[ID]

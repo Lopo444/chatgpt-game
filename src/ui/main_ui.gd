@@ -5,10 +5,13 @@ const SPEED_MULTIPLIERS: Array[int] = [1, 2, 4, 8]
 
 @onready var game_manager: GameManager = get_node("../GameManager") as GameManager
 
+var foreign := preload("res://src/ui/foreign_office.gd").new()
+var indicators := Label.new()
 var forces := preload("res://src/ui/forces_panel.gd").new()
 var resume_button := Button.new()
 var latest := 0
 var page := "Stock"
+var economy_tabs := {}
 var overlay := OptionButton.new()
 var resources := GridContainer.new()
 var context := PanelContainer.new()
@@ -101,6 +104,9 @@ func _build_ui() -> void:
 	add_child(economic_panel)
 	economic_panel.set_anchors_preset(PRESET_TOP_LEFT)
 	economic_panel.position = Vector2(14,58)
+	add_child(foreign)
+	foreign.setup(game_manager,map_view)
+	foreign.closed.connect(_on_economic_back_pressed)
 	add_child(forces)
 	forces.setup(game_manager,map_view.operations)
 	forces.closed.connect(_on_economic_back_pressed)
@@ -201,6 +207,9 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	controlled_country_label = Label.new()
 	controlled_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_child(controlled_country_label)
+	indicators.add_theme_font_size_override("font_size",14)
+	indicators.add_theme_color_override("font_color",Color("7eeacb"))
+	header.add_child(indicators)
 
 	var map_mode_layout: HBoxContainer = HBoxContainer.new()
 	map_mode_layout.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -217,6 +226,9 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 		context.visible = not context.visible
 		_profile())
 	map_mode_layout.add_child(nation)
+	var diplomacy := _create_button("Diplomacy")
+	diplomacy.pressed.connect(open_foreign)
+	map_mode_layout.add_child(diplomacy)
 	var reset := _create_button("World")
 	reset.pressed.connect(func(): map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL))
 	map_mode_layout.add_child(reset)
@@ -288,11 +300,10 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 		map_view.operations.cycle())
 	action_layout.add_child(roster)
 	var battle := _create_button("Intercept")
-	battle.tooltip_text = "Engage a deployed hostile patrol within 12 km on accessible land."
+	battle.tooltip_text = "Pursue the nearest declared enemy within 150 km. Engage within 12 km. Right-click a marker to choose."
 	action_layout.add_child(battle)
 	battle.pressed.connect(func():
-		if not game_manager.intercept(map_view.operations.selected):
-			_update_status("No available hostile contact within 12 km. Select a deployed force and close the distance."))
+		_update_status(game_manager.intercept_order(map_view.operations.selected)))
 	var board := preload("res://src/ui/battle_board.gd").new()
 	board.name = "BattleBoard"
 	add_child(board)
@@ -318,6 +329,8 @@ func _build_economic_screen(panel: PanelContainer) -> void:
 	for category in ["Stock","Production","Markets","Government","Employment","Defense"]:
 		var tab := Button.new()
 		tab.text = category
+		tab.toggle_mode = true
+		economy_tabs[category] = tab
 		tab.pressed.connect(func():
 			page = category
 			_update_economy_summary())
@@ -449,7 +462,13 @@ func _create_button(text: String) -> Button:
 	return button
 
 
+func open_foreign() -> void:
+	_show_panel(strategic_panel)
+	context.hide()
+	foreign.open()
+
 func _show_panel(panel: PanelContainer) -> void:
+	foreign.hide()
 	forces.visible = panel==forces
 	main_menu_panel.visible = panel == main_menu_panel
 	if main_menu_panel.visible:
@@ -545,6 +564,16 @@ func _update_controlled_country_label() -> void:
 	if country.is_empty():
 		controlled_country_label.text = "Controlled country: None"
 	else:
+		var state := game_manager.game_state
+		var e: Dictionary = state.economic_state[country.id]
+		var ready := 0
+		var total := 0
+		for g in state.formations.values():
+			if g.owner==country.id and g.personnel>0:
+				ready += GameState.Forces.resources(g,state.simulation_unix_time).y
+				total += 1
+		indicators.text = "%.1fM   /   Ready %d%%   /   %d battles" % [e.population/1e6,ready/(100.0*maxi(total,1)),state.battles.size()]
+		indicators.tooltip_text = "Population, mean formation readiness and ongoing engagements. D opens diplomacy."
 		controlled_country_label.text = country["name"] + "   /   $%d" % game_manager.game_state.economic_state.get(country.id,{}).get("treasury",0)
 
 
@@ -580,6 +609,8 @@ func _update_economy_summary() -> void:
 		economy_summary_label.text = "No economic data"
 		return
 
+	for category in economy_tabs:
+		economy_tabs[category].set_pressed_no_signal(category==page)
 	var table := page in ["Stock","Markets","Production"]
 	resources.visible = table
 	economic_industry_layout.get_parent().visible = not table
@@ -587,26 +618,50 @@ func _update_economy_summary() -> void:
 	var depot: Dictionary = state.depots[state.selected_country_id]
 	var e: Dictionary = state.economic_state[state.selected_country_id]
 	if table:
+		var alerts := PackedStringArray()
 		var rows := [["Resource","Stock","Output","Use","Net","Short","Limit","Price"]]
 		for id in e.inventories:
 			var net: int = summary.production_rates[id]-summary.consumption_rates[id]
+			if summary.shortages[id]>0:
+				alerts.append(game_manager.get_economic_good_definition(id).name)
 			rows.append([game_manager.get_economic_good_definition(id).name,e.inventories[id],summary.production_rates[id],summary.consumption_rates[id],net,summary.shortages[id],e.storage_limits[id],summary.markets[id].current_price_milli])
+		var sort_column := 5 if page=="Stock" else (7 if page=="Markets" else 2)
+		var heading = rows.pop_front()
+		rows.sort_custom(func(a,b): return a[sort_column]>b[sort_column])
+		rows.push_front(heading)
 		var index := 0
 		for row in rows:
 			for col in 8:
 				if resources.get_child_count()<=index:
 					var cell := Label.new()
 					cell.add_theme_font_size_override("font_size",14)
+					cell.mouse_filter = Control.MOUSE_FILTER_PASS
+					if col==0 and index>=8:
+						var meter := ProgressBar.new()
+						meter.show_percentage = false
+						meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+						meter.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+						meter.offset_top = -2
+						for key in ["fill","background"]:
+							var paint := StyleBoxFlat.new()
+							paint.bg_color = Color("5cd8b9" if key=="fill" else "243646")
+							meter.add_theme_stylebox_override(key,paint)
+						cell.add_child(meter)
 					cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if col else HORIZONTAL_ALIGNMENT_LEFT
 					cell.size_flags_horizontal = SIZE_EXPAND_FILL
 					resources.add_child(cell)
 				var cell := resources.get_child(index) as Label
 				cell.text = str(row[col]) if index<8 or col==0 else "%.2f" % (float(row[col])/1000.0)
+				if index>=8:
+					if col==0:
+						cell.get_child(0).value = 100.0*row[1]/maxf(1,row[6])
+					cell.tooltip_text = "%s   /   %s   /   Storage %.1f%% full" % [row[0],rows[0][col],100.0*row[1]/maxf(1,row[6])]
 				cell.modulate = Color("7eeacb") if index<8 or (page=="Markets" and col==7) or (page=="Stock" and col==1) or (page=="Production" and col in [2,3,4]) else Color.WHITE
 				if index>=8 and ((col==4 and row[col]<0) or (col==5 and row[col]>0)):
 					cell.modulate = Color("ff9479")
 				index += 1
-		economy_summary_label.text = "%s   /   %d industries   /   Hourly flows   /   Prices in currency units" % [page,summary.industries.size()]
+		economy_summary_label.text = "%s    /    Treasury $%d    /    %d plants    /    Hourly flows    /    %d shortages" % [page,e.treasury,summary.industries.size(),alerts.size()]
+		economy_summary_label.tooltip_text = "Shortages   "+", ".join(alerts) if alerts else "All tracked needs supplied"
 		return
 	var pages := {
 		"Government":"Treasury   $%d\nMilitary spending to date   $%d\nConstruction and procurement draw from the same public funds." % [summary.treasury,depot.spent],
@@ -753,7 +808,7 @@ func _on_pause_changed(_paused: bool) -> void:
 
 
 func _on_country_selected(_country_id: String) -> void:
-	if forces.visible or economic_panel.visible:
+	if foreign.visible or forces.visible or economic_panel.visible:
 		_show_panel(strategic_panel)
 	_update_selected_country_label()
 	_update_controlled_country_label()
@@ -769,6 +824,8 @@ func _on_economy_updated(_country_id: String) -> void:
 
 
 func _on_industry_constructed(_country_id: String, _industry_id: String) -> void:
+	if _country_id!=game_manager.game_state.selected_country_id:
+		return
 	_update_economy_summary()
 	_update_status("Industry construction completed")
 
@@ -799,7 +856,7 @@ func _on_territory_selected(territory_id: String) -> void:
 
 func _inspect_earth(label: String, coordinates: Vector2) -> void:
 	province = label
-	if not economic_panel.visible and not forces.visible:
+	if not economic_panel.visible and not forces.visible and not foreign.visible:
 		context.visible = game_manager.game_state.economic_state.has(map_view.location.get("adm0",""))
 		if context.visible:
 			_profile()
@@ -838,6 +895,8 @@ func _layer_selected(index: int) -> void:
 func _profile() -> void:
 	var state := game_manager.game_state
 	var id := state.selected_country_id
+	if not province.is_empty() and state.economic_state.has(map_view.location.get("adm0","")):
+		id = map_view.location.adm0
 	var e: Dictionary = state.economic_state[id]
 	var people := 0
 	for g in state.formations.values():
@@ -848,7 +907,11 @@ func _profile() -> void:
 	if not province.is_empty() and map_view.location.get("adm0")==id:
 		var region: String = map_view.location.get("territory_id","")
 		var holder: String = state.occupations.get(region,state.territorial_control.get(region,{}).get("controller_country_id",id))
-		profile.text += "\n\n"+province+"\nControl   "+holder.to_upper()
+		var present := 0
+		for key in state.formations:
+			if not state.formations[key].origin.is_empty() and game_manager.formation_location(key).get("territory_id")==region:
+				present += 1
+		profile.text += "\n\n"+province+"\nControl   "+holder.to_upper()+"\nForces   "+str(present)+"    /    "+game_manager.routes.relation(state.selected_country_id,id)
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not strategic_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
@@ -859,6 +922,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			context.hide()
 		KEY_SPACE: _on_pause_pressed()
 		KEY_E: _on_economy_pressed()
+		KEY_D: open_foreign()
 		KEY_M:
 			_show_panel(forces)
 			forces.open()

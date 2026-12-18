@@ -65,9 +65,25 @@ func run() -> void:
 		ui.forces.refresh()
 	print("200 forces updates us ",Time.get_ticks_usec()-start)
 	await capture("forces",ui.forces)
+	ui.forces.switch(true)
+	ui.forces.command.make(1)
+	var tree: Tree = ui.forces.command.tree
+	var first := tree.get_root().get_first_child()
+	first.get_next().select(0)
+	ui.forces.command.confirm_move(first.get_metadata(0))
+	ui.forces.command.commit()
+	if game.game_state.formations.formation_usa_line.get("hq","")=="":
+		failed = true
+	tree.get_root().get_first_child().select(0)
+	ui.forces.command.inspect()
+	await capture("command",ui.forces)
+	ui.forces.switch(false)
 	ui.forces.focus_group()
 	if not ui.strategic_panel.visible or ui.map_view.operations.selected!="formation_usa_mobile_1":
 		failed = true
+	ui.open_foreign()
+	await capture("diplomacy",ui.foreign)
+	ui.foreign.closed.emit()
 	ui._on_economy_pressed()
 	ui.page = "Markets"
 	ui._update_economy_summary()
