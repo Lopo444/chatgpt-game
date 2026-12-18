@@ -79,19 +79,27 @@ func _build_grid(obstacles: Array, clearance: float) -> AStarGrid2D:
                     grid.set_point_solid(cell, true)
     return grid
 
-func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: int = 0, lane_count: int = 1) -> Array[Vector3]:
+func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: int = 0, lane_count: int = 1, risk: Dictionary = {}) -> Array[Vector3]:
     var result: Array[Vector3] = []
     var grid: AStarGrid2D = grids.get(kind,grids.get("infantry"))
     if grid == null: return result
     var start := nearest_open(grid,to_cell(from))
     var finish := nearest_open(grid,to_cell(to))
     if start.x < 0 or finish.x < 0: return result
-    var cache: Dictionary = paths.get(kind,{})
+    var cache: Dictionary = paths.get(kind,{}) if risk.is_empty() else {}
     var pair := Vector4i(start.x,start.y,finish.x,finish.y)
     if not cache.has(pair):
         if cache.size()>=1024:
             cache.clear()
+        # Temporary soft costs never change clearance or contaminate another team cache.
+        var previous := {}
+        for cell in risk:
+            if grid.region.has_point(cell) and not grid.is_point_solid(cell):
+                previous[cell] = grid.get_point_weight_scale(cell)
+                grid.set_point_weight_scale(cell,previous[cell]*risk[cell])
         cache[pair] = grid.get_id_path(start,finish)
+        for cell in previous:
+            grid.set_point_weight_scale(cell,previous[cell])
     else:
         path_hits += 1
     var cells: Array[Vector2i] = cache[pair]

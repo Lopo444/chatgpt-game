@@ -4,6 +4,9 @@ class_name TacticalUnit
 signal damaged_visual(at: Vector3, infantry: bool, fatal: bool, seated_inside: bool)
 signal unit_destroyed(unit: TacticalUnit)
 
+var autonomy := 0
+var intent := Vector3.INF
+var task := "Direct"
 var reactive := true
 var shelter := -1
 var doorway := 0

@@ -256,6 +256,7 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	add_child(unit)
 	position.y = terrain_services.elevation_at(position)
 	unit.global_position = position
+	unit.autonomy = 2 if team==1 or not campaign.is_empty() else 0
 	unit.setup(team, kind, map_seed + units.size() * 19, units.size() + 1, catalog.equipment.get(item,catalog.units[kind]))
 	if kind=="infantry":
 		var last := 0
@@ -463,6 +464,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_SPACE: paused = not paused
+			KEY_F6:
+				if not orders.actor and not selected.is_empty():
+					tactics.set_mode(self,(selected[0].autonomy+1)%3)
+				else:
+					feedback = "Select units in RTS view"
 			KEY_B: boarding = not boarding
 			KEY_X: evacuate()
 			KEY_G: attack_move_enabled = not attack_move_enabled
@@ -616,7 +622,7 @@ func _order_units(mouse: Vector2) -> void:
 		var destination := point + offset
 		destination.x = clampf(destination.x, 2-battlefield_half,battlefield_half-2)
 		destination.z = clampf(destination.z, 2-battlefield_half,battlefield_half-2)
-		var path: Array[Vector3] = navigation.route(selected[i].global_position, destination, selected[i].kind, lane, lane_count)
+		var path: Array[Vector3] = navigation.route(selected[i].global_position, destination, selected[i].kind, lane, lane_count,tactics.risks[0] if selected[i].autonomy>0 else {})
 		path = navigation.reserve_route(selected[i].tactical_id, path, selected[i].speed, time_elapsed)
 		var grid: AStarGrid2D = navigation.grids[selected[i].kind]
 		var cell: Vector2i = navigation.to_cell(destination)
@@ -625,6 +631,8 @@ func _order_units(mouse: Vector2) -> void:
 		if path.is_empty():
 			feedback = "No accessible route for some units"
 			continue
+		selected[i].intent = destination
+		selected[i].task = "Advance"
 		selected[i].order_move(path, attack_move_enabled)
 
 func _cycle_stance() -> void:
@@ -638,7 +646,9 @@ func _set_stance(stance: int) -> void:
 		u.stance = stance
 
 func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 0, lane: int = 0) -> Array[Vector3]:
-	var route: Array[Vector3] = navigation.route(from, to, kind, lane, 1)
+	var u = units[unit_id-1] if unit_id>0 and unit_id<=units.size() else null
+	var risk: Dictionary = tactics.risks[u.team] if u and u.autonomy>0 else {}
+	var route: Array[Vector3] = navigation.route(from, to, kind, lane, 1,risk)
 	return navigation.reserve_route(unit_id, route, catalog.units[kind].movement_speed, time_elapsed)
 
 func release_route_reservation(unit_id: int) -> void:
@@ -902,7 +912,7 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		snap.units.append({"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
@@ -940,6 +950,9 @@ func restore_field(snap: Dictionary) -> void:
 	for i in units.size():
 		var u: TacticalUnit = units[i]
 		var row: Dictionary = snap.units[i]
+		u.autonomy = int(row.get("autonomy",u.autonomy))
+		u.task = row.get("task","Direct")
+		u.intent = ballistics.vec(row.intent) if row.get("intent",[]) else Vector3.INF
 		u.reactive = row.get("reactive",true)
 		u.shots_fired = int(row.get("shots",0))
 		u.cargo = int(row.get("cargo",u.cargo))

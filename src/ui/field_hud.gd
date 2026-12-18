@@ -237,6 +237,9 @@ func stop_units() -> void:
 	for unit in field.selected:
 		if not unit.seated:
 			field.release_slot(unit.tactical_id-1)
+			unit.intent = Vector3.INF
+			unit.autonomy = 0
+			unit.task = "Hold"
 			unit.path.clear()
 			unit.move_goal = unit.position
 			unit.target = null
@@ -271,6 +274,9 @@ func refresh(dt: float) -> void:
 	commands.get_child(3).disabled = field.ended or not field.selected.any(func(u): return u.kind=="infantry" and u.shelter<0)
 	commands.get_child(4).disabled = field.ended or not field.selected.any(func(u): return u.shelter>=0)
 	feedback.text = field.feedback
+	if field.selected and not field.orders.actor:
+		var lead = field.selected[0]
+		feedback.text += "\nF6   %s / %s" % [field.tactics.MODES[lead.autonomy],lead.task]
 	var obj = field.objectives
 	var state := "PAUSED" if field.paused else "LIVE"
 	if field.ended:

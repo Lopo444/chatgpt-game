@@ -201,6 +201,11 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if snap.get("combat_version",0)>1 or not preload("res://src/tactical/ballistics.gd").valid(snap.get("flights",[]),expected.size()):
 		return false
+	for u in snap.units:
+		if not u is Dictionary or u.get("autonomy",0) not in [0,1,2,0.,1.,2.] or not u.get("task","") is String:
+			return false
+		if u.get("intent",[])!=[] and not vector_ok(u.intent):
+			return false
 	if snap.has("intel") and not preload("res://src/tactical/field_intel.gd").valid(snap.intel,expected.size()):
 		return false
 	var booked := {}
