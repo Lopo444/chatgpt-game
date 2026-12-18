@@ -43,8 +43,9 @@ static func pay(e: Dictionary, depot: Dictionary, cost: int, inputs: Dictionary)
 	depot.spent += cost
 	return true
 
-static func commission(state, item: String) -> String:
-	var country: String = state.selected_country_id
+static func commission(state, item: String, country := "") -> String:
+	if country=="":
+		country = state.selected_country_id
 	var d: Dictionary = state.depots[country]
 	var spec: Dictionary = definitions.programs.get(item,{})
 	if spec.is_empty() or d.queue.size()>=12:
@@ -75,8 +76,9 @@ static func register(state, g: Dictionary) -> String:
 	state.formations[id] = g
 	return id
 
-static func create(state, kind: String) -> String:
-	var country: String = state.selected_country_id
+static func create(state, kind: String, country := "") -> String:
+	if country=="":
+		country = state.selected_country_id
 	var d: Dictionary = state.depots[country]
 	var spec: Dictionary = Forces.templates.get(kind,{})
 	if spec.is_empty() or d.stock.personnel<spec.personnel:
@@ -125,6 +127,7 @@ static func reorganize(state, id: String, action: String, other := "") -> bool:
 				g.equipment[item] -= half.equipment[item]
 			half.supply = floori(g.supply*0.5)
 			g.supply -= half.supply
+			half.erase("callsign")
 			half.priority = false
 			register(state,half)
 		"merge":

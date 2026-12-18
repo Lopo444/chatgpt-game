@@ -1,4 +1,5 @@
 {
+  "platoon": {"name":"Platoon","initial":false,"personnel":40,"equipment":{"rifle_squad":4},"speed_kmh":24},
   "line": {"name":"Line Group", "personnel":600, "equipment":{"rifle_squad":60}, "speed_kmh":24},
   "mechanized": {"name":"Mechanized","initial":false,"personnel":240,"equipment":{"rifle_squad":16,"dragoon":4,"btr82at":4},"speed_kmh":45},
   "mobile": {"name":"Mobile Group", "personnel":320, "equipment":{"rifle_squad":24,"main_battle_tank":8}, "speed_kmh":40}

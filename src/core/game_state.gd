@@ -19,6 +19,8 @@ const Forces = preload("res://src/military/formations.gd")
 const Mobilization = preload("res://src/military/mobilization.gd")
 var depots := {}
 var playback := {"speed":1,"pending":0.0}
+const Command = preload("res://src/military/command_tree.gd")
+var commands := {}
 var formations := {}
 var military_formation_refs: Array[String]:
 	get:
@@ -109,6 +111,7 @@ func initialize_new_game(
 	countries = new_countries
 	player_controlled_country_ids = new_player_controlled_country_ids
 	economic_state = new_economic_state
+	commands = {}
 	formations = Forces.reserves(countries)
 	depots = Mobilization.initial(countries)
 	territorial_control = new_territorial_control
@@ -357,6 +360,7 @@ func to_dictionary() -> Dictionary:
 		"economic_state": economic_state.duplicate(true),
 		"depots": depots.duplicate(true),
 		"playback": playback.duplicate(),
+		"commands": commands.duplicate(true),
 		"formations": formations.duplicate(true),
 		"military_formation_refs": military_formation_refs.duplicate(),
 		"territorial_control": territorial_control.duplicate(true),
@@ -439,6 +443,7 @@ func from_dictionary(
 			if format_version<8 or not depot.stock.has(item):
 				depot.stock[item] = 0
 	playback = data.playback.duplicate() if format_version>=8 else {"speed":1,"pending":0.0}
+	commands = data.get("commands",{}).duplicate(true) if format_version>=8 else {}
 	formations = data.formations.duplicate(true) if format_version >= 4 else Forces.reserves(countries)
 	territorial_control = parsed_territorial_control
 	if format_version == 4:
@@ -509,7 +514,7 @@ static func is_valid_state_dictionary(
 	if not _is_reference_array(data["military_formation_refs"], "formation_"):
 		return false
 	if format_version >= 8:
-		if not Mobilization.valid(data):
+		if not Mobilization.valid(data) or not Command.valid(data):
 			return false
 		var timing = data.get("playback")
 		if not timing is Dictionary or not Forces.whole(timing.get("speed")) or int(timing.speed) not in SimulationClock.SPEED_MULTIPLIERS:

@@ -1,5 +1,7 @@
 extends PanelContainer
 const M = GameState.Mobilization
+var command = preload("res://src/ui/command_roster.gd").new()
+var procurement := VBoxContainer.new()
 var game: GameManager
 var layer: Control
 var roster := ItemList.new()
@@ -41,22 +43,29 @@ func setup(manager: GameManager, operations: Control) -> void:
 	add_child(layout)
 	var head := row(layout)
 	var title := Label.new()
-	title.text = "FORCES   /   National reserves"
+	title.text = "FORCES"
+	button(head,"Mobilization",switch.bind(false))
+	button(head,"Chain of command",switch.bind(true))
 	title.add_theme_font_size_override("font_size",24)
 	title.size_flags_horizontal = SIZE_EXPAND_FILL
 	head.add_child(title)
 	button(head,"Return to Earth",func(): closed.emit())
-	layout.add_child(totals)
+	layout.add_child(command)
+	command.setup(self)
+	command.hide()
+	layout.add_child(procurement)
+	procurement.size_flags_vertical = SIZE_EXPAND_FILL
+	procurement.add_child(totals)
 	var programs := GridContainer.new()
 	programs.columns = 3
-	layout.add_child(programs)
+	procurement.add_child(programs)
 	for item in M.definitions.programs:
 		var spec: Dictionary = M.definitions.programs[item]
 		button(programs,"%s +%d   /   $%d" % [spec.label,spec.batch,spec.cost],fund.bind(item),
 			"Base %d min   |   Inputs (milli-units) %s" % [spec.minutes,str(spec.inputs)])
-	layout.add_child(orders)
-	layout.add_child(HSeparator.new())
-	var columns := row(layout)
+	procurement.add_child(orders)
+	procurement.add_child(HSeparator.new())
+	var columns := row(procurement)
 	columns.size_flags_vertical = SIZE_EXPAND_FILL
 	roster.custom_minimum_size.x = 192
 	columns.add_child(roster)
@@ -92,7 +101,18 @@ func setup(manager: GameManager, operations: Control) -> void:
 		if visible:
 			refresh())
 
+func switch(hierarchy: bool) -> void:
+	procurement.visible = not hierarchy
+	command.visible = hierarchy
+	notice.text = "Ctrl-select or drag peers onto their parent. Confirm to apply." if hierarchy else "Select a formation to deploy."
+	if hierarchy:
+		command.rebuild()
+	else:
+		rebuild()
+
 func open() -> void:
+	command.hide()
+	procurement.show()
 	selected = layer.selected
 	notice.text = "Select a group to inspect it. Deploy reserves by clicking home territory on Earth."
 	confirm = ""
@@ -106,7 +126,7 @@ func rebuild() -> void:
 		var g: Dictionary = s.formations[id]
 		if g.owner!=s.selected_country_id:
 			continue
-		var i := roster.add_item(display(id))
+		var i := roster.add_item(g.get("callsign",display(id)))
 		roster.set_item_metadata(i,id)
 		if id==selected:
 			roster.select(i)
