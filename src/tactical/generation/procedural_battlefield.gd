@@ -8,6 +8,7 @@ const SIZE_HALF := {"small":70.0,"medium":100.0,"large":160.0,"huge":240.0,"loca
 var rng:=RandomNumberGenerator.new()
 var root:Node3D
 var obstacles:Array=[]
+var trunks := {}
 var strategic_points:Array[Dictionary]=[]
 var objective_positions:Array[Vector3]=[]
 var terrain_services:TacticalTerrainServices
@@ -949,6 +950,7 @@ func _create_forest_multimesh() -> void:
     # One transform list is shared by the trunk and canopy
     # MultiMeshes so every canopy aligns with its trunk.
     #
+    trunks.clear()
     var tree_transforms: Array[Transform3D] = []
     var footprints: Array[Rect2] = []
     for obj in obstacles:
@@ -997,6 +999,10 @@ func _create_forest_multimesh() -> void:
                 break
         if clear:
             basis = basis.scaled(Vector3(1,1.0+0.09*sin(yaw*2),1))
+            var cell := Vector2i(floori(position.x/10.),floori(position.z/10.))
+            if not trunks.has(cell):
+                trunks[cell] = []
+            trunks[cell].append(position)
             tree_transforms.append(Transform3D(basis,position))
 
         #

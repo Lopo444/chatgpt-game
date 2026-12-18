@@ -78,6 +78,7 @@ var drag_start := Vector2.ZERO
 var selecting := false
 var tracers: Array = []
 var tracer_pool: Array[MeshInstance3D] = []
+const Entry = preload("res://src/tactical/entry_zone.gd")
 var remains := preload("res://src/tactical/field_bodies.gd").new()
 var effects := preload("res://src/tactical/field_effects.gd").new()
 var dust_timer := 0.0
@@ -117,8 +118,19 @@ func _ready() -> void:
 	if campaign.is_empty():
 		_spawn_armies()
 	else:
+		var planned := []
+		if campaign.snapshot.is_empty():
+			var split := int(campaign.blue_count)
+			for team in 2:
+				var group: Array = campaign.counters.slice(0,split) if team==0 else campaign.counters.slice(split)
+				planned.append_array(Entry.positions(self,group,0,team,true))
+			if planned.size()!=campaign.counters.size():
+				push_error("No complete campaign deployment fits")
+				process_mode = Node.PROCESS_MODE_DISABLED
+				return
 		for i in campaign.counters.size():
-			spawn_campaign_counter(i)
+			# Saved positions are restored after all tactical IDs exist.
+			spawn_campaign_counter(i,planned[i] if planned else Vector3.ZERO)
 	_create_operations_systems()
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
@@ -128,12 +140,12 @@ func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 		return
 	var support := i>=int(campaign.get("red_end",campaign.counters.size()))
 	var team := 0 if i<int(campaign.blue_count) or support else 1
-	var slot := i if team==0 else i-int(campaign.blue_count)
-	if support:
-		slot = i-int(campaign.red_end)+12
-	var base := blue_spawn if team==0 else red_spawn
-	var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
-	_spawn_unit(team,campaign.counters[i].kind,base+offset if entry==Vector3.INF else entry,campaign.counters[i].item)
+	if entry==Vector3.INF:
+		var slots := Entry.positions(self,[campaign.counters[i]],0,team,true)
+		if slots.is_empty():
+			return
+		entry = slots[0]
+	_spawn_unit(team,campaign.counters[i].kind,entry,campaign.counters[i].item)
 	if host:
 		var owner_slot := team
 		var start := 0
@@ -218,17 +230,23 @@ func _build_ui() -> void:
 func _spawn_armies() -> void:
 	var infantry_count: int = 10 if map_size == "small" else (16 if map_size == "medium" else (22 if map_size == "large" else 28))
 	var vehicle_count: int = 2 if map_size == "small" else (4 if map_size == "medium" else (6 if map_size == "large" else 8))
-	var infantry_columns: int = mini(8, maxi(5, int(ceil(sqrt(float(infantry_count)))) + 2))
-	for i in range(infantry_count):
-		var lane: int = i % infantry_columns
-		var row: int = int(i / infantry_columns)
-		var x_offset: float = (float(lane) - float(infantry_columns - 1) * 0.5) * 10.0
-		_spawn_unit(0, "infantry", blue_spawn + Vector3(x_offset, 0, -float(row) * 9.0))
-		_spawn_unit(1, "infantry", red_spawn + Vector3(x_offset, 0, float(row) * 9.0))
-	for i in range(vehicle_count):
-		var x_offset: float = (float(i) - float(vehicle_count - 1) * 0.5) * 18.0
-		_spawn_unit(0, "vehicle", blue_spawn + Vector3(x_offset, 0, 5.0))
-		_spawn_unit(1, "vehicle", red_spawn + Vector3(x_offset, 0, -5.0))
+	var group := wave_members(infantry_count,vehicle_count)
+	var blue := Entry.positions(self,group,0,0,true)
+	var red := Entry.positions(self,group,0,1,true)
+	if blue.is_empty() or red.is_empty():
+		push_error("No complete deployment fits")
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
+	for i in group.size():
+		_spawn_unit(0,group[i].kind,blue[i])
+		_spawn_unit(1,group[i].kind,red[i])
+
+func wave_members(foot: int, armor: int) -> Array:
+	var group := []
+	for i in foot+armor:
+		group.append({"kind":"infantry" if i<foot else "vehicle"})
+	return group
+
 func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void:
 	if units.size() >= unit_limit:
 		return
@@ -341,13 +359,21 @@ func _deliver(dt: float) -> void:
 	eta -= dt
 	if eta>0:
 		return
+	var group := []
+	group.resize(dispatch.count)
+	group.fill(dispatch)
+	var slots := Entry.positions(self,group,0)
+	if slots.is_empty():
+		eta = 1.
+		feedback = "Entry blocked / waiting for room"
+		return
 	var fresh := 1
 	if dispatch.kind=="infantry" and dispatch.count>1:
 		for member in units:
 			if member.team==0:
 				fresh = maxi(fresh,member.kit.squad+1)
 	for i in int(dispatch.count):
-		_spawn_unit(0,dispatch.kind,blue_spawn+Vector3((i-(dispatch.count-1)*0.5)*6,0,9),dispatch.get("item",""))
+		_spawn_unit(0,dispatch.kind,slots[i],dispatch.get("item",""))
 		if dispatch.kind=="infantry" and dispatch.count>1:
 			units.back().kit.squad = fresh
 	statistics.record_reinforcement(0)
@@ -774,14 +800,16 @@ func _reinforce() -> void:
 	var wave := catalog.wave
 	if units.size() + wave.infantry + wave.vehicles > unit_limit:
 		return
+	var group := wave_members(wave.infantry,wave.vehicles)
+	var slots := Entry.positions(self,group,0)
+	if slots.is_empty():
+		feedback = "Entry blocked / wave held"
+		return
 	if not objectives.spend(0, wave.cost):
 		return
 	reinforcement_cooldown = wave.cooldown
-	for kind in ["infantry", "vehicle"]:
-		var count := int(wave.infantry if kind == "infantry" else wave.vehicles)
-		for i in range(count):
-			var offset := (i - (count - 1) * 0.5) * 12.0
-			_spawn_unit(0, kind, blue_spawn + Vector3(offset, 0, 3 if kind == "infantry" else 7))
+	for i in group.size():
+		_spawn_unit(0,group[i].kind,slots[i])
 	if statistics != null:
 		statistics.record_reinforcement(0)
 
