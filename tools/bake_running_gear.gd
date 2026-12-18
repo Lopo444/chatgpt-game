@@ -1,6 +1,6 @@
 extends SceneTree
 ## Local conversion only. Preserve all original vertices, UVs, tangents and materials.
-const DIR := "res://assets/local_detail/mechanics"
+const DIR := "res://assets/local_detail/mechanics/"
 const SHAPES := {
     "abrams":[1.425,.417,.316,[-1.9,-1.03,-.27,.48,1.2,1.94,2.69],[-1.727,-.869,-.077,.666,1.417,2.173,2.887],[-2.89,.878,.317],[3.505,.912,.406]],
     "leopard":[1.356,.425,.349,[-2.30,-1.45,-.66,.11,.96,1.8,2.64],[-2.531,-1.694,-.875,-.122,.726,1.576,2.423],[-3.187,.895,.271],[3.194,.895,.355]],

@@ -298,8 +298,9 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         var dist := global_position.distance_to(target.global_position)
         if dist <= weapon_range and _clear_line(target, obstacles):
             _fire(target, battle)
-            velocity = Vector3.ZERO
-            return
+            if not possessed or kind!="vehicle":
+                velocity = Vector3.ZERO
+                return
         if not possessed and not path.is_empty():
             move_goal = target.global_position
     if possessed and trigger and target==null and aim_point.is_finite():
@@ -377,13 +378,16 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         var limit: float = speed*slowdown*terrain_speed*(1.-suppression*.35)*kit.package.get("pace",1.)
         if kit.drive_fault:
             limit *= Kit.data.components.mobility
-        if velocity.is_zero_approx() and not kit.vehicle.active:
+        if velocity.is_zero_approx():
             kit.vehicle.speed = 0.
-        var actual: float = kit.vehicle.drive(kit,desired,limit,remaining_distance,grade,dt)
+        var actual: float = kit.vehicle.drive(kit,desired,limit,maxf(.04,remaining_distance-arrival_tolerance),grade,dt)
         turning = angle_difference(old,kit.facing)
         direction = Vector3.FORWARD.rotated(Vector3.UP,kit.facing)
         velocity = direction*actual
         var probe := position+velocity*dt
+        if absf(turning)>.0001 and absf(actual)>.001:
+            var course := position+direction*signf(actual)*2.
+            grade = (battle.terrain_height_at(course)-battle.terrain_height_at(position))*.5
         if absf(grade)>kit.vehicle.spec.grade or battle.terrain_movement_multiplier(probe,kind)<=0.:
             velocity = Vector3.ZERO
             kit.vehicle.speed = 0.
@@ -396,7 +400,16 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Swept bounds are clear only on the canonical indexed field. Resolve all
     # potential contacts (including opponents and buildings) with Godot.
     var stride := velocity.length_squared()*dt*dt
-    if close or stride>0.25:
+    if kind=="vehicle" and (close or stride>0.25):
+        # Use the simulation step even during replay or a multi-step frame.
+        var hit := move_and_collide(velocity*dt)
+        if hit:
+            var slide := hit.get_remainder().slide(hit.get_normal())
+            if slide.length_squared()>.000001:
+                move_and_collide(slide)
+            if not possessed and stride>.00001 and position.distance_squared_to(here)<stride*.09:
+                retry_motion = .09+.015*(tactical_id%5)
+    elif close or stride>0.25:
         # Godot integrates velocity over one physics delta. Sweep the entire
         # accumulated displacement, then restore velocity in units per second.
         var step_scale := dt/maxf(frame_dt,0.000001)
@@ -429,9 +442,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     next.z = clampf(next.z,2.0-bounds,bounds-2.0)
     position = next
     if kind=="vehicle":
-        var travel := (next-here).dot(direction)
+        var travel := clampf((next-here).dot(direction),minf(0.,kit.vehicle.speed*dt),maxf(0.,kit.vehicle.speed*dt))
         kit.vehicle.roll(travel,turning)
         kit.vehicle.speed = travel/maxf(.0001,dt)
+        velocity = direction*kit.vehicle.speed
         kit.vehicle.active = true
 
     if profile:

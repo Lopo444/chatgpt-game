@@ -252,7 +252,14 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	units.append(unit)
 
 func _unit_destroyed(unit: TacticalUnit) -> void:
-	if unit.kit.spec.has("seats"):
+	if unit.carrier>0:
+		var truck = units[unit.carrier-1]
+		if truck.kit.vehicle.tracked:
+			var slot: int = truck.kit.vehicle.crew.find(unit.tactical_id)
+			if slot>=0:
+				truck.kit.vehicle.crew[slot] = 0
+		unit.carrier = 0
+	if unit.kit.spec.has("seats") or unit.kit.item=="main_battle_tank":
 		Carriers.unload(self,unit,true)
 	if orders.actor==unit:
 		orders.leave()
@@ -385,6 +392,8 @@ func _step_field(dt: float) -> void:
 		if u.deployed():
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self, neighborhood)
+			if u.kind=="vehicle" and u.velocity.is_zero_approx():
+				u.kit.vehicle.speed = 0.
 			if presenting and u.presentation and u.alive:
 				var start := Time.get_ticks_usec()
 				u.presentation.advance(u.velocity, dt)
@@ -883,6 +892,8 @@ func restore_field(snap: Dictionary) -> void:
 		for p in row.path:
 			path.append(Vector3(p[0],p[1],p[2]))
 		u.order_move(path,row.attack)
+		if u.kit.vehicle:
+			u.velocity = Vector3.FORWARD.rotated(Vector3.UP,u.kit.facing)*u.kit.vehicle.speed
 		u.pending_motion = row.get("pending_motion",0)
 		u.scan_wait = row.get("scan",0)
 		u.retry_motion = row.get("retry",0)

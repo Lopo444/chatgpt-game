@@ -15,6 +15,9 @@ var blocked := {}
 var last_ids := []
 var last_pool := []
 var buttons := {}
+var crew_panel := VBoxContainer.new()
+var stations := HBoxContainer.new()
+var crew_hint := Label.new()
 var strip := HBoxContainer.new()
 var commands := GridContainer.new()
 var tick := 0.0
@@ -121,6 +124,15 @@ func setup(game) -> void:
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.add_theme_font_size_override("font_size",14)
 	menu.add_child(feedback)
+	box(Rect2(340,94,600,82),crew_panel)
+	crew_panel.get_parent().hide()
+	crew_panel.add_child(stations)
+	for i in 4:
+		var seat := action(stations,"",field.orders.command.bind(KEY_1+i),"Stand down, return or dismount this crew member")
+		seat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	crew_hint.add_theme_font_size_override("font_size",13)
+	crew_hint.modulate = MINT
+	crew_panel.add_child(crew_hint)
 	box(Rect2(14,586,312,120),detail)
 	box(Rect2(338,542,620,54),strip)
 	for entry in [["Squad T",KEY_T],["Detach J",KEY_J],["Pose C",KEY_C],["Gun Y",KEY_Y],["Reload R",KEY_R],["Direct V",KEY_V],["Walk L",KEY_L],["Gap Z",KEY_Z],["Load N",KEY_N],["Unload O",KEY_O],["Supply M",KEY_M],["Repair P",KEY_P]]:
@@ -303,12 +315,24 @@ func refresh(dt: float) -> void:
 			child.queue_free()
 		for u in field.selected:
 			action(roster,u.kind.left(1).to_upper()+" "+str(u.tactical_id),select_all.bind(u))
+	crew_panel.get_parent().hide()
 	detail.text = "FIELD COMMAND\nDrag to select   /   WASD pan\nQ E rotate   /   Scroll zoom"
 	if not field.selected.is_empty():
 		var u = field.selected[0]
 		var infantry: bool = u.kind=="infantry"
 		for i in strip.get_child_count():
 			strip.get_child(i).visible = (infantry and i<8) or i in [4,7] or (i>=8 and u.kit.spec.has("seats")) or (i==11 and not infantry)
+		if u.kit.item=="main_battle_tank":
+			var machine = u.kit.vehicle
+			crew_panel.get_parent().show()
+			for i in 4:
+				stations.get_child(i).text = "%d  %s  %s" % [i+1,machine.spec.stations[i],machine.tag(i)]
+			crew_hint.text = "N  Assign nearby    O  Exit    L  Hatch %s    V  Control    I  Crew view" % ("open" if machine.cover_open else "closed")
+			for i in [5,6,8,9]:
+				strip.get_child(i).show()
+			strip.get_child(6).text = "Hatch L"
+		else:
+			strip.get_child(6).text = "Walk L"
 		strip.get_child(1).text = "Join J" if u.kit.detached else "Detach J"
 		strip.get_child(5).text = "RTS V" if field.orders.actor else "Direct V"
 		var pose: String = ["Stand","Crouch","Prone"][u.kit.posture] if infantry else "Armor %d" % u.kit.spec.armor

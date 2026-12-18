@@ -15,6 +15,7 @@ var pitch := 0.
 var ready := false
 var active := false
 var reverse := false
+var braking := false
 var travel := Vector2.ZERO
 var steering := 0.
 
@@ -50,6 +51,8 @@ func aim(kit, origin: Vector3, target: Vector3, dt: float) -> void:
     var desired := atan2(-delta.x,-delta.z)
     var incline := atan2(delta.y,Vector2(delta.x,delta.z).length())
     var rate := (.55 if kit.sight_fault else 1.)*(1. if available(2) else .65)
+    if available(2) and not kit.sight_fault:
+        rate *= kit.package.get("tracking",1.)
     yaw = rotate_toward(yaw,desired,dt*kit.family.traverse*rate)
     var angle := clampf(incline,kit.family.min_pitch,kit.family.max_pitch)
     pitch = move_toward(pitch,angle,dt*kit.family.elevation*rate)
@@ -74,8 +77,10 @@ func drive(kit, desired: float, limit: float, distance: float, grade: float, dt:
     desired_speed *= clampf(1.-grade*1.9,.25,1.08)*(.68 if spring else 1.)*(.5 if wheel>=0 else 1.)
     if reverse:
         desired_speed *= -.44
-    var braking := absf(desired_speed)<absf(speed) or speed*desired_speed<0.
-    speed = move_toward(speed,desired_speed,dt*(brakes if braking else spec.accel*grip/mass))
+    if braking:
+        desired_speed = 0.
+    var decelerating := absf(desired_speed)<absf(speed) or speed*desired_speed<0.
+    speed = move_toward(speed,desired_speed,dt*(brakes if decelerating else spec.accel*grip/mass))
     return speed
 
 func roll(distance: float, turn: float) -> void:
@@ -117,7 +122,7 @@ static func valid(row: Variant, key: String) -> bool:
     var used := {}
     for i in row.crew.size():
         var id = row.crew[i]
-        if typeof(id) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(id) or id!=floor(id):
+        if typeof(id) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(id) or id>1e7 or id!=floor(id):
             return false
         if id<0 and (id!= -i-1 or int(row.lost)&(1<<i)):
             return false

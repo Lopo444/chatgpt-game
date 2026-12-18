@@ -13,6 +13,7 @@ var motion: OperatorMotion
 var player: AnimationPlayer
 var flag: MeshInstance3D
 var recoil: Tween
+var boarding: Tween
 var was_idle := false
 var treads: Array[StandardMaterial3D] = []
 var tread_rate := 0.0
@@ -161,6 +162,32 @@ func advance(velocity: Vector3, dt: float) -> void:
         left.rotation.x = 0.46 * sin(phase)
         right.rotation.x = -left.rotation.x
 
+func board_from(offset: Vector3) -> void:
+    # The original roster member is already aboard. Finish the last visible
+    # step outside the armor without moving the collision body or cloning it.
+    end_boarding()
+    if offset.length()<2.35:
+        return
+    position = offset
+    look_at(global_position-Vector3(offset.x,0,offset.z))
+    get_parent().show()
+    flag.hide()
+    boarding = create_tween()
+    boarding.tween_property(self,"position",offset.limit_length(maxf(2.3,offset.length()-1.45)),.46)
+    boarding.tween_callback(func():
+        if get_parent().carrier>0:
+            get_parent().hide()
+        position = Vector3.ZERO
+        flag.show()
+        boarding = null)
+
+func end_boarding() -> void:
+    if boarding:
+        boarding.kill()
+        boarding = null
+        position = Vector3.ZERO
+        flag.show()
+
 func emerge(offset: Vector3) -> void:
     var model := get_child(0) as Node3D
     model.position = offset.limit_length(1.5)
@@ -170,7 +197,7 @@ func shot_origin(destination: Vector3) -> Vector3:
     var handling: Dictionary = get_parent().kit.handling() if get_parent() and get_parent().get("kit") else {}
     var pivot := turret if turret else self
     var delta := destination - pivot.global_position
-    var stabilized: bool = gear and get_parent().kit.vehicle.tracked and get_parent().kit.vehicle.active
+    var stabilized: bool = gear and gun and turret and get_parent().kit.vehicle.tracked and get_parent().kit.vehicle.active
     if stabilized:
         var state = get_parent().kit.vehicle
         turret.rotation.y = angle_difference(rotation.y,state.yaw)

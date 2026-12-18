@@ -15,7 +15,8 @@ var last_heading := 0.
 var last_distance := Vector2.ZERO
 var loss := -1
 var supports := []
-var arc := 0.
+var smoke_timer := 0.
+var settle := 0.
 
 func apply_materials(part: ArrayMesh, source: Mesh) -> void:
     for j in part.get_surface_count():
@@ -112,6 +113,7 @@ func advance(view, velocity: Vector3, dt: float) -> void:
         var changed := detailed!=near
         if changed:
             near = detailed
+            settle = 0.
             view.hull.mesh = replacement if near else original
             for wheel in wheels:
                 wheel.visible = near
@@ -126,20 +128,29 @@ func advance(view, velocity: Vector3, dt: float) -> void:
     model.rotation.x = lerpf(model.rotation.x,slope.x+pitch,rate)
     model.rotation.z = lerpf(model.rotation.z,slope.y+lean,rate)
     model.position.y = lerpf(model.position.y,-.074-(.024 if state.spring else 0.),rate)
-    if near:
+    if near and u.kit.immobilized() and field and field.get("effects"):
+        smoke_timer -= dt
+        if smoke_timer<=0.:
+            var exhaust := view.global_position+view.global_basis*Vector3(.78,1.36,2.1) as Vector3
+            field.effects.emit_piece(field.effects.plume,exhaust,Color(.14,.13,.12,.42),1.36,Vector3(.19,1.,.12),2.1)
+            smoke_timer = .36
+    if not step.is_zero_approx() or loss!=state.wheel:
+        settle = 0.
+    if near and settle<.85:
+        settle += dt
         for i in wheels.size():
             var wheel: MeshInstance3D = wheels[i]
             var c: Vector3 = centers[i]
             var flat: bool = state.wheel==i
             var side := 0 if c.x<0 else 1
-            var roll := -float(travel[side])/float(radii[i])
+            var roll := 0. if flat else -float(travel[side])/float(radii[i])
             var steer := 0. if state.tracked or c.z>0 or absf(speed)<.01 else float(state.steering)*(.64 if c.z> -1. else 1.)
             wheel.basis = Basis(Vector3.UP,steer)*Basis(Vector3.RIGHT,roll)
             if flat:
                 wheel.basis = Basis(Vector3.FORWARD,.115)*wheel.basis
             wheel.position.y = lerpf(wheel.position.y,c.y+supports[i]-(.014 if flat else 0.),rate)
         loss = state.wheel
-    if state.active and state.tracked:
+    if state.active and state.tracked and view.turret and view.gun:
         view.turret.rotation.y = angle_difference(last_heading,state.yaw)
         view.gun.global_basis = Basis(Vector3.UP,state.yaw)*Basis(Vector3.RIGHT,state.pitch)
     elif not state.active and view.finish:

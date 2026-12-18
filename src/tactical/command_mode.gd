@@ -21,6 +21,9 @@ func leave() -> void:
 		view.hide()
 		view.queue_free()
 		view = null
+	if actor.kit.vehicle:
+		actor.kit.vehicle.reverse = false
+		actor.kit.vehicle.braking = false
 	actor.visible = actor.alive
 	actor.aim_point = Vector3.INF
 	first_person = false
@@ -41,8 +44,8 @@ func toggle() -> void:
 	if field.selected.is_empty() or field.ended:
 		return
 	var unit: TacticalUnit = field.selected[0]
-	if not unit.deployed() or unit.kind!="infantry" or unit.shelter>=0:
-		field.feedback = "Select infantry outside a building"
+	if not unit.deployed() or (unit.kind!="infantry" and unit.kit.item!="main_battle_tank") or unit.shelter>=0:
+		field.feedback = "Select a tank or infantry outside a building"
 		return
 	field.hud.select_all(unit)
 	field.hud.stop_units()
@@ -51,7 +54,7 @@ func toggle() -> void:
 	field.selecting = false
 	field.selection_box.hide()
 	old_camera = field.camera.global_transform
-	yaw = field.camera_yaw
+	yaw = unit.kit.vehicle.yaw if unit.kit.vehicle else field.camera_yaw
 	actor = unit
 	actor.pending_motion = 0.0
 	actor.retry_motion = 0.0
@@ -65,6 +68,22 @@ func camera_step(dt: float) -> void:
 	var back := Vector3.BACK.rotated(Vector3.UP,yaw)
 	var eye: Vector3 = actor.position+Vector3.UP*[1.65,1.18,0.64][actor.kit.posture]
 	var forward := (-back).rotated(Vector3.RIGHT.rotated(Vector3.UP,yaw),pitch)
+	if actor.kit.vehicle:
+		var vehicle = actor.kit.vehicle
+		var head := Vector3(0.,3.6,.38)
+		if actor.presentation and actor.presentation.turret:
+			eye = actor.presentation.turret.global_position+Vector3.UP*(2.17 if vehicle.cover_open else 1.78)
+		else:
+			eye = actor.position+head
+		if first_person:
+			field.camera.global_position = eye
+			field.camera.look_at(eye+forward*10.)
+		else:
+			var follow_pos := eye-forward*10.+Vector3.UP*2.
+			follow_pos.y = maxf(follow_pos.y,field.terrain_height_at(follow_pos)+.6)
+			field.camera.global_position = follow_pos
+			field.camera.look_at(eye+forward*6.)
+		return
 	var p := eye
 	if not first_person:
 		var desired := eye-forward*5.5+Vector3.UP*1.95
@@ -90,7 +109,17 @@ func look(motion: Vector2) -> void:
 
 func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 	var delta := Vector3(axis.x,0,axis.y).limit_length().rotated(Vector3.UP,yaw)
-	actor.move_goal = actor.position+delta*4
+	if actor.kit.vehicle:
+		var state = actor.kit.vehicle
+		state.braking = axis.is_zero_approx() and absf(state.speed)>.01
+		if state.braking:
+			delta = Vector3.FORWARD.rotated(Vector3.UP,actor.kit.facing)
+			state.reverse = state.speed<0.
+			if state.reverse:
+				delta = -delta
+		else:
+			state.reverse = axis.y>0.
+	actor.move_goal = actor.position+delta*(14 if actor.kit.vehicle else 4)
 	actor.target = null
 	actor.trigger = firing
 	actor.aim_point = field.camera.project_ray_origin(cursor)+field.camera.project_ray_normal(cursor)*actor.weapon_range
@@ -105,7 +134,7 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 			best = d
 			actor.target = enemy if firing else null
 	var aim: Vector3 = field.camera.project_ray_normal(cursor)
-	if actor.presentation:
+	if actor.presentation and not actor.kit.vehicle:
 		actor.presentation.rotation.y = atan2(-aim.x,-aim.z)
 
 func poll() -> void:
@@ -116,7 +145,7 @@ func poll() -> void:
 func command(key: Key) -> void:
 	if key==KEY_I and actor:
 		first_person = not first_person
-		actor.visible = not first_person
+		actor.visible = actor.kind=="vehicle" or not first_person
 		camera_step(0)
 		return
 	if key==KEY_V:
@@ -125,6 +154,21 @@ func command(key: Key) -> void:
 	if field.selected.is_empty():
 		return
 	var first: TacticalUnit = field.selected[0]
+	if first.kit.item=="main_battle_tank" and not field.ended:
+		var state = first.kit.vehicle
+		if key in [KEY_1,KEY_2,KEY_3,KEY_4]:
+			field.feedback = field.Carriers.seat(field,first,key-KEY_1)
+			return
+		if key==KEY_N:
+			field.feedback = field.Carriers.assign(field,first)
+			return
+		if key==KEY_O:
+			field.feedback = "Dismounted %d / stop for exit" % field.Carriers.unload(field,first)
+			return
+		if key==KEY_L:
+			state.cover_open = not state.cover_open
+			field.feedback = "Hatch open / exposed" if state.cover_open else "Hatch secured"
+			return
 	if key==KEY_P and first.kind=="vehicle" and not field.ended:
 		if first.velocity.length_squared()>0.01 or first.suppression>0.1:
 			field.feedback = "Stop and wait for stress to fall"
