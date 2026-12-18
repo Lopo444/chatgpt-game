@@ -386,8 +386,7 @@ func _halt(id: String, player: bool) -> bool:
 	point.road = bool(routes.sample(routes.cell(GameState.Forces.xy(point))) & routes.ROAD)
 	GameState.Forces.settle(g,point,game_state.simulation_unix_time)
 	for record in game_state.battles.values():
-		if record.pending==id:
-			record.pending=""
+		record.waves.erase(id)
 	return true
 
 func order_formation(id: String, point: Vector2) -> bool:
@@ -475,7 +474,7 @@ func reinforce(key: String, id: String) -> bool:
 	var g: Dictionary = game_state.formations.get(id,{})
 	if record.is_empty() or g.is_empty() or g.origin.is_empty() or game_state.engaged(id) or g.personnel<=0:
 		return false
-	if Engagement.roster(g).is_empty() or record.pending!="" or record.participants.size()!=2 or g.owner!=game_state.formations[record.participants[0]].owner:
+	if Engagement.roster(g).is_empty() or g.owner!=game_state.formations[record.participants[0]].owner:
 		return false
 	if g.owner!=game_state.selected_country_id or not g.target.is_empty():
 		return false
@@ -487,14 +486,18 @@ func reinforce(key: String, id: String) -> bool:
 	elif GeographicProjection.distance_km(GameState.Forces.xy(g.origin),destination)>=0.01:
 		if not order_formation(id,destination):
 			return false
-	record.pending=id
+	record.waves[id] = {"arrival":game_state.simulation_unix_time if g.target.is_empty() else g.arrival,"sector":""}
 	return true
 
-func deploy_support(key: String, lane: int) -> bool:
+func deploy_support(key: String, lane: int, id := "") -> bool:
 	var record: Dictionary = game_state.battles.get(key,{})
-	if record.get("pending","")=="" or not battle_hosts.has(key):
+	if record.is_empty() or not battle_hosts.has(key):
 		return false
-	var id: String = record.pending
+	# Legacy commands are unambiguous only for a single-wave battle.
+	if id=="" and record.waves.size()==1:
+		id = record.waves.keys()[0]
+	if not record.waves.has(id) or id in record.participants:
+		return false
 	var g: Dictionary = game_state.formations[id]
 	var field = battle_hosts[key].field
 	if field.ended or g.owner!=game_state.selected_country_id or not g.target.is_empty() or g.origin.is_empty():
@@ -505,9 +508,10 @@ func deploy_support(key: String, lane: int) -> bool:
 	var slots := preload("res://src/tactical/entry_zone.gd").positions(field,counters,lane)
 	if slots.is_empty():
 		return false
-	record.pending = ""
+	record.waves[id].sector = ["West","Mid","East"][lane+1]
 	record.participants.append(id)
-	record.red_end = record.counters.size()
+	if not record.has("red_end"):
+		record.red_end = record.counters.size()
 	for i in counters.size():
 		record.counters.append(counters[i])
 		field.spawn_campaign_counter(record.counters.size()-1,slots[i])
@@ -624,9 +628,10 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 	if not battle_hosts.has(key) or not battle_hosts[key].field.ended:
 		return
 	var field = battle_hosts[key].field
-	var pending: String = game_state.battles[key].pending
-	if pending!="":
-		_halt(pending,false)
+	var record: Dictionary = game_state.battles[key]
+	for id in record.waves.keys():
+		if id not in record.participants:
+			_halt(id,false)
 	var result := Engagement.resolve(game_state,key,field.winner_team,field.units,withdrawn)
 	_close_field(key)
 	if result.is_empty():

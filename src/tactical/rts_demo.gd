@@ -134,12 +134,23 @@ func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 	var offset := Vector3((slot%6-2.5)*7,0,floori(slot/6.0)*7*(1 if team==1 else -1))
 	_spawn_unit(team,campaign.counters[i].kind,base+offset if entry==Vector3.INF else entry,campaign.counters[i].item)
 	if host:
-		var owner_slot := 2 if support else team
+		var owner_slot := team
+		var start := 0
+		if support:
+			owner_slot = 2
+			start = int(campaign.red_end)
+			while owner_slot+1<campaign.participants.size():
+				var prior: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]
+				var end := start+preload("res://src/military/engagement.gd").roster(prior).size()
+				if i<end:
+					break
+				start = end
+				owner_slot += 1
 		var group: Dictionary = host.manager.game_state.formations[campaign.participants[owner_slot]]
 		var unit: TacticalUnit = units.back()
 		unit.kit.issue(group.supply)
 		unit.cargo = floori(unit.cargo*minf(1,group.supply/1500.0))
-		if support and i==int(campaign.red_end) and unit.kind=="infantry":
+		if support and i==start and unit.kind=="infantry":
 			unit.kit.squad += 1
 		if not field_control and unit.presentation and unit.presentation.player:
 			unit.presentation.player.process_mode = Node.PROCESS_MODE_DISABLED

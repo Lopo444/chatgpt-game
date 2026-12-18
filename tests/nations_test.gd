@@ -57,7 +57,7 @@ func run() -> void:
 			game.set_paused(false)
 		if hour==8:
 			var key: String = game.game_state.active_battle_refs[0]
-			assert(game.game_state.battles[key].pending==support)
+			assert(game.game_state.battles[key].waves.has(support))
 			assert(game.deploy_support(key,0) or game.deploy_support(key,1) or game.deploy_support(key,-1))
 			assert(not game.deploy_support(key,0))
 			var field = game.battle_hosts[key].field

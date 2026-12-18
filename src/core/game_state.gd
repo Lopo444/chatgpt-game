@@ -39,7 +39,7 @@ var engagement: Dictionary:
 
 func engaged(id: String) -> bool:
 	for battle in battles.values():
-		if id in battle.participants or id==battle.get("pending",""):
+		if id in battle.participants or battle.waves.has(id):
 			return true
 	return false
 
@@ -458,7 +458,9 @@ func from_dictionary(
 	occupations = data.occupations.duplicate() if format_version>=7 else {}
 	if format_version==6 and not data.engagement.is_empty():
 		battles["battle_campaign"] = data.engagement.duplicate(true)
-		battles["battle_campaign"].pending = ""
+		battles["battle_campaign"].waves = {}
+	for record in battles.values():
+		preload("res://src/military/engagement.gd").migrate(record,formations)
 	last_engagement = data.last_engagement.duplicate(true) if format_version>=6 else {}
 	active_battle_refs.assign(parsed_active_battle_refs if format_version>=6 else [])
 	settings = parsed_settings

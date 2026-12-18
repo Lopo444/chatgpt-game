@@ -19,7 +19,7 @@ static func begin(state: GameState, ids: Array, site: Dictionary) -> String:
 		counters.append_array(roster(state.formations[id]))
 	state.active_battle_refs.append(key)
 	state.battles[key] = {"participants":ids.duplicate(),"site":site.duplicate(),"seed":state.simulation_unix_time,
-		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size(),"pending":""}
+		"snapshot":{},"counters":counters,"blue_count":roster(state.formations[ids[0]]).size(),"waves":{}}
 	return key
 
 static func resolve(state: GameState, key: String, winner: int, units: Array, withdrawn: bool) -> Dictionary:
@@ -65,6 +65,46 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 	state.last_engagement = summary
 	return summary
 
+# A wave is identified by battle + formation. Movement settles at its exact
+# scheduled timestamp. Legacy saves lack sector and arrival history.
+static func migrate(record: Dictionary, formations: Dictionary) -> void:
+	if record.has("waves"):
+		return
+	record.waves = {}
+	var id: String = record.get("pending","")
+	if id!="":
+		record.waves[id] = {"arrival":formations.get(id,{}).get("arrival",0),"sector":""}
+	if record.participants.size()==3:
+		record.waves[record.participants[2]] = {"arrival":0,"sector":"Unknown"}
+	record.erase("pending")
+
+static func valid_waves(record: Dictionary, data: Dictionary, ids: Array) -> bool:
+	if not record.get("waves") is Dictionary or record.has("pending"):
+		return false
+	for id in ids.slice(2):
+		if not record.waves.has(id):
+			return false
+	for id in record.waves:
+		var wave: Variant = record.waves[id]
+		var g: Dictionary = data.formations.get(id,{})
+		if not wave is Dictionary or not GameState.Forces.whole(wave.get("arrival")):
+			return false
+		if g.is_empty() or g.owner!=data.formations[ids[0]].owner or g.origin.is_empty() or g.personnel<=0 or roster(g).is_empty():
+			return false
+		var moving: bool = not g.target.is_empty()
+		if GameState.Forces.xy(g.target if moving else g.origin).distance_to(GameState.Forces.xy(record.site))>0.001:
+			return false
+		if (moving and wave.arrival!=g.arrival) or (not moving and wave.arrival>data.simulation_unix_time):
+			return false
+		if id in record.participants:
+			if id in record.participants.slice(0,2) or wave.get("sector") not in ["West","Mid","East","Unknown"]:
+				return false
+		else:
+			if wave.get("sector")!="":
+				return false
+			ids.append(id)
+	return true
+
 static func valid_all(data: Dictionary) -> bool:
 	if not data.get("battles") is Dictionary or not data.get("battle_history") is Array or not data.get("occupations") is Dictionary:
 		return false
@@ -73,26 +113,26 @@ static func valid_all(data: Dictionary) -> bool:
 	var used := {}
 	for key in data.active_battle_refs:
 		var record: Variant = data.battles.get(key)
-		if not record is Dictionary or record.is_empty() or not record.get("pending") is String:
+		if not record is Dictionary or record.is_empty():
 			return false
 		if key!="battle_campaign" and (not key.begins_with("battle_field_") or not key.trim_prefix("battle_field_").is_valid_int() or int(key.trim_prefix("battle_field_"))>=data.next_battle):
 			return false
 		if not valid({"engagement":record,"active_battle_refs":["battle_campaign"],"formations":data.formations,"last_engagement":{}},true):
 			return false
 		var ids: Array = record.participants.duplicate()
-		if ids.size()==3:
+		if not record.has("waves"):
+			if not record.get("pending") is String or ids.size()>3 or (ids.size()==3 and record.pending!=""):
+				return false
+			record = record.duplicate()
+			migrate(record,data.formations)
+		if ids.size()>=3:
 			var expected_end := roster(data.formations[ids[0]]).size()+roster(data.formations[ids[1]]).size()
-			if record.get("red_end")!=expected_end or record.pending!="":
+			if record.get("red_end")!=expected_end:
 				return false
 		elif record.has("red_end"):
 			return false
-		if record.pending!="":
-			var support: Dictionary = data.formations.get(record.pending,{})
-			if support.is_empty() or support.owner!=data.formations[ids[0]].owner or support.origin.is_empty() or support.personnel<=0 or roster(support).is_empty():
-				return false
-			if GameState.Forces.xy(support.origin if support.target.is_empty() else support.target).distance_to(GameState.Forces.xy(record.site))>0.001:
-				return false
-			ids.append(record.pending)
+		if not valid_waves(record,data,ids):
+			return false
 		for id in ids:
 			if used.has(id):
 				return false
@@ -127,7 +167,7 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 		return false
 	if record.is_empty():
 		return data.active_battle_refs.is_empty()
-	if data.active_battle_refs!=["battle_campaign"] or not record.get("participants") is Array or record.participants.size()<2 or record.participants.size()>(3 if concurrent else 2):
+	if data.active_battle_refs!=["battle_campaign"] or not record.get("participants") is Array or record.participants.size()<2 or (not concurrent and record.participants.size()>2):
 		return false
 	if not GameState.Forces.whole(record.get("seed")) or not record.get("site") is Dictionary:
 		return false
@@ -135,7 +175,7 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 	var owner := ""
 	for id in record.participants:
 		var g: Dictionary = data.formations.get(id,{})
-		if g.is_empty() or not g.target.is_empty() or g.owner==owner or roster(g).is_empty():
+		if g.is_empty() or not g.target.is_empty() or (owner!="" and expected.size()==record.blue_count and g.owner==owner) or roster(g).is_empty():
 			return false
 		if owner=="":
 			if g.origin.is_empty() or g.origin!=record.site or record.get("blue_count")!=roster(g).size():

@@ -103,9 +103,17 @@ func refresh() -> void:
 			participants.append(display_name(id))
 		var status := "Paused" if game.is_paused() else "AI command"
 		var support := ""
-		if record.pending!="":
-			var eta := ceili((state.formations[record.pending].arrival-state.simulation_unix_time)/60.0)
-			support = "   |   Enter to deploy support" if eta<=0 else "   |   Support in %d min" % eta
+		var ready := 0
+		var moving := 0
+		for id in record.waves:
+			if id in record.participants:
+				continue
+			if state.formations[id].target.is_empty():
+				ready += 1
+			else:
+				moving += 1
+		if moving+ready>0:
+			support = "   |   %d traveling / %d ready" % [moving,ready]
 		labels[key].text = "%s   /   %s   /   %ds   /   Tickets %d : %d%s\n%s" % [record.site.name,status,field.time_elapsed,field.objectives.tickets[0],field.objectives.tickets[1],support,"    /    ".join(participants)]
 
 func display_name(id: String) -> String:
@@ -132,7 +140,7 @@ func add_battle(key: String) -> void:
 			hide())
 	button(actions,"Reinforce",func():
 		var ok := game.reinforce(key,view.operations.selected)
-		notice.text = "Support dispatched." if ok else "Choose a separate idle, deployed group of the same country with a valid route. One wave per battle.")
+		notice.text = "Support dispatched." if ok else "Choose a separate idle, deployed group of the same country with a valid route.")
 	button(actions,"Withdraw",func():
 		if confirm!=key:
 			confirm=key

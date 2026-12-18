@@ -16,6 +16,79 @@ func stage(id: String, point: Vector2) -> void:
 	check(game.order_formation(id,point),"deploy "+id)
 	check(game.order_formation(id,point+Vector2(0.4,0)),"order "+id)
 
+func exercise_waves(first: String, second: String) -> void:
+	var ids := []
+	var s := game.game_state
+	for i in 5:
+		var id := GameState.Mobilization.create(s,"platoon")
+		ids.append(id)
+		var key := first if i<3 else second
+		var site := GameState.Forces.xy(s.battles[key].site)
+		check(game.order_formation(id,site-Vector2([0.06,0.19,0.35,0,0][i],0)),"stage wave "+id)
+		check(game.reinforce(key,id),"dispatch "+id)
+		check(not game.reinforce(second,id),"exclusive wave")
+	var arrivals := []
+	for id in ids.slice(0,3):
+		arrivals.append(s.formations[id].arrival)
+	check(arrivals[0]<arrivals[1] and arrivals[1]<arrivals[2],"staggered ETA")
+	check(game.save_game(1) and game.load_game(1),"multi transit")
+	s = game.game_state
+	check(s.formations[ids[1]].arrival==arrivals[1],"preserve ETA")
+	s.advance_simulation(int(arrivals[0])-s.simulation_unix_time)
+	check(s.formations[ids[0]].target.is_empty() and not s.formations[ids[1]].target.is_empty(),"only first arrived")
+	check(not game.deploy_support(first,0,ids[1]),"early wave")
+	game.enter_battle(second)
+	check(not game.deploy_support(second,0,ids[0]),"wrong battle")
+	game.enter_battle(first)
+	s.advance_simulation(int(arrivals[2])-s.simulation_unix_time)
+	check(game.save_game(1) and game.load_game(1),"multi arrival")
+	var field = game.battle_hosts[first].field
+	var hud = field.hud
+	hud.refresh(1.0)
+	check(hud.waves.item_count==3 and hud.entry.visible,"three selectable waves")
+	hud.waves.select(2)
+	hud.refresh(1.0)
+	check(hud.waves.get_item_metadata(2)==ids[2],"HUD wave identity")
+	var initial: int = field.units.size()
+	var limit: int = field.unit_limit
+	field.unit_limit = initial
+	check(not game.deploy_support(first,0,ids[2]) and field.units.size()==initial,"blocked capacity")
+	field.unit_limit = limit
+	var nav = field.navigation
+	var grid: AStarGrid2D = nav.grids.infantry
+	var anchor: Vector2i = nav.nearest_open(grid,nav.to_cell(field.blue_spawn))
+	var blocked := []
+	for step in 90:
+		var cell := anchor+Vector2i(-13+step%9,-floori(step/9.0))
+		if grid.region.has_point(cell) and not grid.is_point_solid(cell):
+			grid.set_point_solid(cell)
+			blocked.append(cell)
+	hud.land(-1)
+	hud.refresh(1.0)
+	check(hud.entry.visible and field.units.size()==initial,"blocked west")
+	for cell in blocked:
+		grid.set_point_solid(cell,false)
+	hud.land(1)
+	hud.refresh(1.0)
+	check(not hud.entry.visible and field.units.size()==initial+1,"retry east from HUD")
+	hud.land(1)
+	check(field.units.size()==initial+1,"repeated HUD click")
+	for i in [0,1]:
+		check(game.deploy_support(first,i-1,ids[i]),"independent sector "+str(i))
+		check(not game.deploy_support(first,0,ids[i]),"duplicate wave")
+	check(game.save_game(1) and game.load_game(1),"multi deployment")
+	s = game.game_state
+	field = game.battle_hosts[first].field
+	check(field.units.size()==initial+3 and s.battles[first].waves[ids[2]].sector=="East","exact restored roster")
+	check(not game.deploy_support(first,0,ids[0]),"duplicate after reload")
+	field.units[initial].take_hit(10000)
+	check(game.withdraw(first) and s.battles[second].waves.size()==2,"independent queues")
+	for i in ids.size():
+		var g: Dictionary = s.formations[ids[i]]
+		check(g.personnel==(0 if i==2 else 40) and g.equipment.rifle_squad==(0 if i==2 else 4),"wave inventory "+ids[i])
+	check(game.deploy_support(second,0,ids[3]) and game.withdraw(second),"settle second")
+	check(not s.engaged(ids[4]),"release undeployed wave")
+
 func run() -> void:
 	if DisplayServer.get_name()!="headless":
 		root.borderless = true
@@ -145,6 +218,8 @@ func run() -> void:
 		check(game.battle_hosts.is_empty() and game.game_state.battle_history.size()==2,"two AI settlements")
 		print("two AI battles ticks ",ticks," wall ms ",(Time.get_ticks_usec()-auto_start)/1000)
 		check(game.load_game(2),"restore pair")
+	exercise_waves(first,second)
+	check(game.load_game(2),"restore before waves")
 	start = Time.get_ticks_usec()
 	check(game.withdraw(first),"withdraw")
 	print("settle us ",Time.get_ticks_usec()-start)
@@ -177,12 +252,16 @@ func run() -> void:
 	check(old_position==GameState.Forces.xy(game.game_state.formations[B].origin) and not game.game_state.engaged(B),"no teleport")
 	check(game.reinforce(key,B) and not game.cancel_movement(B),"support locked")
 	check(not game.deploy_support(key,0),"no early arrival")
+	var old_save := game.game_state.to_dictionary()
+	old_save.battles[key].erase("waves")
+	old_save.battles[key].pending = B
+	check(migrated.from_dictionary(old_save,8) and migrated.battles[key].waves.has(B),"single pending migration")
 	check(game.save_game(1),"pending save")
 	check(game.withdraw(key) and game.game_state.formations[B].target.is_empty(),"support recall")
 	check(game.load_game(1),"pending load")
 	game.set_paused(false)
 	game._process(60.0)
-	check(game.game_state.battles[key].pending==B and not game.game_state.formations[B].target,"waiting for player")
+	check(game.game_state.battles[key].waves.has(B) and not game.game_state.formations[B].target,"waiting for player")
 	check(game.save_game(1) and game.load_game(1),"arrival reload")
 	check(game.game_state.formations[B].hq==hq,"pending command link")
 	if DisplayServer.get_name()!="headless":

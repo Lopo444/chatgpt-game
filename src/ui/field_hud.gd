@@ -10,6 +10,8 @@ var sector: OptionButton
 var entry: HBoxContainer
 var support: OptionButton
 var feedback := Label.new()
+var waves: OptionButton
+var last_ids := []
 var last_pool := []
 var buttons := {}
 var strip := HBoxContainer.new()
@@ -96,6 +98,10 @@ func setup(game) -> void:
 		support = OptionButton.new()
 		menu.add_child(support)
 		action(menu,"Request support",request_support,"Dispatch an idle formation from Earth")
+		waves = OptionButton.new()
+		waves.fit_to_longest_item = false
+		waves.clip_text = true
+		menu.add_child(waves)
 		entry = HBoxContainer.new()
 		menu.add_child(entry)
 		for lane in [-1,0,1]:
@@ -141,9 +147,42 @@ func buy(category: String,title: String) -> void:
 	if field.purchase(category,title):
 		field.feedback = title+" ordered"
 
+func refresh_waves(s: GameState, record: Dictionary) -> void:
+	var selected_id: String = waves.get_item_metadata(waves.selected) if waves.selected>=0 else ""
+	var ids: Array = record.waves.keys()
+	waves.visible = not ids.is_empty()
+	entry.hide()
+	status.text = "SUPPORT"
+	if last_ids!=ids:
+		last_ids = ids
+		waves.clear()
+		for id in ids:
+			waves.add_item(id)
+			waves.set_item_metadata(waves.item_count-1,id)
+			if id==selected_id:
+				waves.select(waves.item_count-1)
+	for i in ids.size():
+		var id: String = ids[i]
+		var g: Dictionary = s.formations[id]
+		var wave: Dictionary = record.waves[id]
+		var label := "Arrived / choose entry"
+		if not g.target.is_empty():
+			label = "Traveling / %dm" % ceili((wave.arrival-s.simulation_unix_time)/60.0)
+		elif wave.sector!="":
+			label = "Deployed / "+wave.sector
+		var title := id.trim_prefix("formation_")+" / "+label
+		if waves.get_item_text(i)!=title:
+			waves.set_item_text(i,title)
+		if i==waves.selected:
+			entry.visible = g.target.is_empty() and wave.sector==""
+			var items := PackedStringArray()
+			for item in g.equipment:
+				items.append("%d %s" % [g.equipment[item],item.replace("_"," ")])
+			status.text = "%s / %d people\n%s\n%s" % [GameState.Forces.templates[g.kind].name,g.personnel,", ".join(items),label]
+
 func land(lane: int) -> void:
 	var host = field.host
-	field.feedback = "Wave deployed" if host.manager.deploy_support(host.key,lane) else "Blocked or unsafe. Try another sector."
+	field.feedback = "Wave deployed" if host.manager.deploy_support(host.key,lane,waves.get_item_metadata(waves.selected)) else "Blocked or unsafe. Try another sector."
 
 func request_support() -> void:
 	if support.selected>=0:
@@ -202,18 +241,12 @@ func refresh(dt: float) -> void:
 	elif field.host:
 		var s = field.host.manager.game_state
 		var record = field.campaign
-		entry.visible = record.pending!="" and s.formations[record.pending].target.is_empty()
-		support.visible = not entry.visible
-		menu.get_child(2).visible = not entry.visible
-		status.text = "SUPPORT"
+		refresh_waves(s,record)
 		var pool := []
-		if record.pending!="":
-			status.text += "   /   Choose entry" if entry.visible else "   /   %dm" % ceili((s.formations[record.pending].arrival-s.simulation_unix_time)/60.0)
-		elif record.participants.size()==2:
-			for id in s.formations:
-				var g: Dictionary = s.formations[id]
-				if g.owner==s.selected_country_id and not g.origin.is_empty() and g.target.is_empty() and not s.engaged(id) and g.personnel>0:
-					pool.append(id)
+		for id in s.formations:
+			var g: Dictionary = s.formations[id]
+			if g.owner==s.selected_country_id and not g.origin.is_empty() and g.target.is_empty() and not s.engaged(id) and g.personnel>0:
+				pool.append(id)
 		if pool!=last_pool:
 			last_pool = pool
 			support.clear()
@@ -221,7 +254,7 @@ func refresh(dt: float) -> void:
 				support.add_item(id.trim_prefix("formation_"))
 				support.set_item_metadata(support.item_count-1,id)
 		menu.get_child(2).disabled = support.item_count==0
-		if support.item_count==0 and record.pending=="":
+		if support.item_count==0 and record.waves.is_empty():
 			status.text += "   /   None available"
 	strip.get_parent().visible = not field.selected.is_empty()
 	strip.get_parent().position.y = 652 if field.orders.actor else 542
