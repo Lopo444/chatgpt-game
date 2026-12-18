@@ -138,6 +138,34 @@ func burst(point: Vector3, large: bool) -> void:
         emit_piece(chip,point,Color(.36,.31,.24),.05*scale_factor,dir*3.1,0.68)
         emit_piece(plume,point+dir*(scale_factor*.3),Color(.23,.21,.19,.62),scale_factor*.72,dir*.9,2.6 if large else .52)
 
+func shell_hit(at: Vector3, surface: String, back: Vector3, fatal: bool) -> void:
+    if not nearby(at,230):
+        return
+    var metal := surface in ["armor","metal"]
+    var soil := surface=="soil"
+    var dust := Color(.62,.49,.32,.65) if soil else Color(.55,.54,.51,.58)
+    if surface=="vegetation":
+        dust = Color(.36,.35,.19,.58)
+    if metal:
+        dust = Color(.21,.22,.24,.62)
+    if fatal and surface=="armor":
+        burst(at,true)
+    var count := 7 if live.size()<LIMIT-24 else 3
+    for i in count:
+        var angle := TAU*(i+random.randf_range(-.2,.2))/count
+        var radial := Vector3(cos(angle),random.randf_range(.25,1.),sin(angle))
+        var eject := radial+back*(.15 if soil else .84)
+        var spark := metal or i==0
+        var color := Color(1.,.68,.21) if spark else dust.darkened(.33)
+        emit_piece(chip,at,color,.056 if spark else .09,eject*random.randf_range(3.5,7.),.31 if spark else .64)
+        if spark:
+            emit_piece(plume,at,Color(1.,.68,.25,.94),.14,eject*6.,.24)
+        if soil or i%2==0:
+            emit_piece(plume,at+eject*.18,dust,1.24 if soil else .81,eject*(1.8 if soil else 1.25),1.28 if soil else .82)
+    emit_piece(plume,at+back*.22,Color(.18,.17,.16,.58),1.12,Vector3(.23,1.36,.12),1.9)
+    emit_piece(plume,at+back*.19,Color(1.,.39,.07,.95),2.12,Vector3.UP*3.9,.155)
+    emit_piece(plume,at+back*.38,Color(1.,.91,.63,1.),1.13,Vector3.UP*4.,.092)
+
 func surface_hit(point: Vector3, back: Vector3) -> void:
     if nearby(point,120) and live.size()<LIMIT-24:
         emit_piece(plume,point,Color(.66,.62,.54,.43),.35,back*.4+Vector3.UP*.43,.31)

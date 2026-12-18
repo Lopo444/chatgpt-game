@@ -335,6 +335,8 @@ func _clean_tracers(dt: float) -> void:
 		var item: Dictionary = tracers[i]
 		item.time -= dt
 		if item.time<=0:
+			if item.surface!="":
+				effects.shell_hit(item.end,item.surface,-item.delta.normalized(),item.fatal)
 			item.node.hide()
 			tracer_pool.append(item.node)
 			tracers.remove_at(i)
@@ -819,7 +821,7 @@ func _show_order_marker(position: Vector3, color: Color) -> void:
 	marker.global_position = Vector3(position.x, 0.12, position.z)
 	marker.setup(color)
 
-func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot := 1) -> void:
+func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot := 1, surface := "", fatal := false) -> void:
 	if not campaign.is_empty() and not field_control:
 		return
 	var cannon := weapon=="tank_gun_120mm"
@@ -844,6 +846,7 @@ func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot :=
 	var delta := end-start
 	var duration := clampf(delta.length()/(530.0 if cannon else 410.0),.038,.17)
 	var item := {"node":node,"time":duration,"life":duration,"from":start,"delta":delta,
+		"end":end,"surface":surface if cannon else "","fatal":fatal,
 		"fraction":minf(.24,(2.6 if cannon else (.8 if rifle else 1.5))/maxf(.1,delta.length()))}
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

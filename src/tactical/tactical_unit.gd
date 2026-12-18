@@ -622,22 +622,37 @@ func _fire(
 
     var shot_hit: bool = rng.randf() < accuracy
 
+    var cannon: bool = kit.spec.arms[kit.slot]=="tank_gun_120mm"
+    var surface := ""
+    var end := enemy.global_position+Vector3.UP*1.5
+    var incoming := global_position-enemy.global_position
     if enemy.seated and not shot_hit:
-        battle.call("damage_structure",enemy.shelter,int(kit.rule().get("breach",2)))
+        if cannon:
+            surface = "concrete"
+        battle.call("damage_structure",enemy.shelter,int(kit.rule().get("breach",2)),not cannon)
     if shot_hit:
-        enemy.take_hit(impact_against(enemy), global_position-enemy.global_position, battle.campaign.is_empty() or battle.field_control)
+        if cannon and enemy.kind=="vehicle":
+            surface = "armor"
+        elif cannon:
+            surface = "concrete" if enemy.seated else "person"
+        var visible_hit: bool = battle.campaign.is_empty() or battle.field_control
+        enemy.take_hit(impact_against(enemy),incoming,visible_hit and surface!="armor")
     else:
         enemy.suppression = minf(1,enemy.suppression+0.12)
 
     var origin := global_position + Vector3.UP * 1.5
     if presentation and (battle.campaign.is_empty() or battle.field_control):
-        origin = presentation.shot_origin(enemy.global_position + Vector3.UP * 1.5)
-    battle.call(
-        "show_tracer",
-        origin,
-        enemy.global_position + Vector3.UP * 1.5,
-        team,kit.spec.arms[kit.slot],shots_fired
-    )
+        origin = presentation.shot_origin(end)
+    if surface=="armor":
+        # Clip the presentation segment against the oriented exterior hull.
+        # The hit roll, penetration and casualty outcome are already resolved.
+        var hull: MeshInstance3D = enemy.presentation.hull if enemy.presentation else null
+        var frame: Node3D = hull if hull else enemy
+        var box := hull.mesh.get_aabb() if hull else AABB(Vector3(-1.55,0,-3.),Vector3(3.1,2.,6.))
+        var contact = box.intersects_segment(frame.to_local(origin),frame.to_local(end))
+        if contact is Vector3:
+            end = frame.to_global(contact)
+    battle.show_tracer(origin,end,team,kit.spec.arms[kit.slot],shots_fired,surface,not enemy.alive)
 
 func impact_against(enemy: TacticalUnit) -> float:
     var impact := weapon_damage
@@ -678,10 +693,34 @@ func fire_at_point(point: Vector3, battle: Node3D, obstacles: Array) -> void:
             length = maxf(0,along-sqrt(chord))
             hit = i
     var end := start+ray*length
-    if hit>=0 and battle.get("effects"):
+    var cannon: bool = kit.spec.arms[kit.slot]=="tank_gun_120mm"
+    var surface := ""
+    if cannon and hit>=0:
+        var kind_hit: String = obstacles[hit].get("kind","")
+        surface = "vegetation" if kind_hit=="forest_cluster" else ("metal" if kind_hit=="metal" else "concrete")
+    elif cannon:
+        # Only terrain actually crossed by the original finite ray gets dust.
+        var low := 0.
+        for i in range(1,ceili(length)+1):
+            var high := minf(float(i),length)
+            var p := start+ray*high
+            if p.y<=battle.terrain_height_at(p)+.001:
+                for j in 9:
+                    var mid := (high+low)*.5
+                    p = start+ray*mid
+                    if p.y>battle.terrain_height_at(p):
+                        low = mid
+                    else:
+                        high = mid
+                end = start+ray*high
+                end.y = battle.terrain_height_at(end)
+                surface = "pavement" if battle.terrain_movement_multiplier(end,"vehicle")>1.2 else "soil"
+                break
+            low = high
+    elif hit>=0 and battle.get("effects"):
         battle.effects.surface_hit(end,-ray)
     if hit>=0 and obstacles[hit].has("garrison"):
-        battle.damage_structure(hit,int(kit.rule().get("breach",2)))
+        battle.damage_structure(hit,int(kit.rule().get("breach",2)),not cannon)
     if presentation:
         start = presentation.shot_origin(end)
-    battle.show_tracer(start,end,team,kit.spec.arms[kit.slot],shots_fired)
+    battle.show_tracer(start,end,team,kit.spec.arms[kit.slot],shots_fired,surface)
