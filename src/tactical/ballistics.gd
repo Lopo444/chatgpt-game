@@ -27,11 +27,13 @@ static func response(power: float, resistance: float, cosine: float) -> Dictiona
 	return {"result":"ricochet" if bounce else ("penetrated" if power>cost else "stopped"),
 		"remaining":power*.3 if bounce else maxf(0,power-cost)}
 
-static func armor(victim, incoming: Vector3, power: float, consume := false) -> Dictionary:
+static func armor(victim, incoming: Vector3, power: float, consume := false, normal := Vector3.ZERO) -> Dictionary:
 	var front := Vector3.FORWARD.rotated(Vector3.UP,victim.kit.facing)
 	var aspect := front.dot(incoming.normalized())
 	var zone := "front" if aspect>.65 else ("rear" if aspect<-.65 else "flank")
 	var cosine := absf(aspect) if zone!="flank" else absf(front.cross(incoming.normalized()).y)
+	if not normal.is_zero_approx():
+		cosine = minf(cosine,absf(normal.dot(incoming.normalized())))
 	var rating: float = victim.kit.spec.armor*victim.Kit.data.armor_factors[zone]
 	var layer: Dictionary = rules.layers.get(victim.kit.variant,{})
 	if zone=="front":
@@ -64,8 +66,30 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 	# Range-zero aimed shots. Unassisted free fire retains the drop.
 	if target or not shooter.possessed:
 		velocity.y += 4.905*flight*flight*spec.speed/maxf(length,.01)
+	var shot := {"team":shooter.team,"type":ammo,"seed":radial,"accuracy":accuracy,
+		"power":shooter.penetration*spec.power,"damage":shooter.weapon_damage*spec.damage,
+		"seat":shooter.tactical_id-1 if shooter.seated else -1,"breach":int(shooter.kit.rule().get("breach",2))}
+	var event := trace(field,origin,velocity,length,shot,obstacles)
+	var end := vec(event.end)
+	launched += 1
+	field.intel.hear(field,shooter)
+	if event.time<=1./60.:
+		impact(field,event)
+	else:
+		pending.append(event)
+	var start := origin
+	if shooter.presentation and (field.campaign.is_empty() or field.field_control):
+		start = shooter.presentation.shot_origin(end)
+	field.show_tracer(start,end,shooter.team,weapon,shooter.shots_fired,event.surface,event.unit>0 and not field.units[int(event.unit)-1].alive,shooter)
+	elapsed_us += Time.get_ticks_usec()-begin
+
+# Reflected shots reuse this query without firing a weapon or spending another round.
+func trace(field, origin: Vector3, velocity: Vector3, length: float, shot: Dictionary, obstacles: Array) -> Dictionary:
+	var spec: Dictionary = rules.rounds[shot.type]
+	var flight := travel(length,spec)
+	var normal := Vector3.ZERO
 	var end := at(origin,velocity,spec.drag,flight)
-	var power: float = shooter.penetration*spec.power*exp(-2*spec.drag*length)
+	var power: float = shot.power*exp(-2*spec.drag*length)
 	var energy := power
 	var surface := ""
 	var wall := -1
@@ -78,7 +102,7 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 	# Resolve nearest geometry first, including incidental hits on point fire.
 	var candidates: Array = field.neighborhood.candidates(origin,length+2,[]) if field.field_step>0 else field.units
 	for other in candidates:
-		if other.team==shooter.team or not other.deployed():
+		if other.team==shot.team or not other.deployed():
 			continue
 		var body: Vector3 = other.position+Vector3.UP*(1.4 if other.kind=="vehicle" else other.kit.eye_height()*.72)
 		var radius := 1.52 if other.kind=="vehicle" else .62
@@ -93,7 +117,7 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 			hit_point = origin+ray*along
 	var layers := []
 	for item in (field.neighborhood.between(origin,end) if field.field_step>0 else obstacles):
-		if item.get("destroyed",false) or (shooter.seated and item.has("garrison") and item.garrison.occupants.has(shooter.tactical_id-1)):
+		if item.get("destroyed",false) or (shot.seat>=0 and item.has("garrison") and item.garrison.occupants.has(shot.seat)):
 			continue
 		var center: Vector3 = item.position+Vector3.UP
 		var along := (center-origin).dot(ray)
@@ -101,7 +125,7 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 		if along<0 or chord<0 or along-sqrt(chord)>limit:
 			continue
 		var entry := maxf(0,along-sqrt(chord))
-		if contact and contact.seated and item.has("garrison") and item.garrison.occupants.has(contact.tactical_id-1) and radial<accuracy:
+		if contact and contact.seated and item.has("garrison") and item.garrison.occupants.has(contact.tactical_id-1) and shot.seed<shot.accuracy:
 			continue
 		layers.append([entry,item,sqrt(chord)/maxf(.01,item.radius)])
 	layers.sort_custom(func(a,b): return a[0]<b[0])
@@ -110,14 +134,15 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 		var material: String = {"forest_cluster":"vegetation","wood":"wood","tree":"wood","metal":"metal","vegetation":"vegetation"}.get(item.get("kind",""),"concrete")
 		var result := response(energy,rules.resistance[material],layer[2])
 		energy = result.remaining
-		if item.get("kind")=="rock" and weapon=="tank_gun_120mm":
+		if item.get("kind")=="rock" and shot.type=="solid" and result.result!="ricochet":
 			rock = field.obstacles.find(item)
-		if item.has("garrison") and wall<0:
+		if item.has("garrison") and wall<0 and result.result!="ricochet":
 			wall = field.obstacles.find(item)
 		if result.result!="penetrated":
 			roll = result.result
 			limit = layer[0]
 			surface = material
+			normal = (origin+ray*limit-item.position-Vector3.UP).normalized()
 			contact = null
 			break
 	# Sample every two metres nearby, coarser in the far band. Never use camera distance.
@@ -129,27 +154,32 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 			limit = origin.distance_to(p)
 			surface = "pavement" if field.terrain_movement_multiplier(p,"vehicle")>1.2 else "soil"
 			wall = -1
+			rock = -1
+			roll = ""
 			contact = null
 			break
 	end = origin+ray*limit
 	flight = travel(limit,spec)
 	if contact:
 		surface = "armor" if contact.kind=="vehicle" else "person"
-	var event := {"type":ammo,"time":flight,"from":pack(origin),"end":pack(end),"hit":pack(hit_point),
-		"unit":contact.tactical_id if contact else 0,"rock":rock,"wall":wall,"breach":int(shooter.kit.rule().get("breach",2)),
-		"power":energy,"damage":shooter.weapon_damage*spec.damage*energy/maxf(.01,power),
-		"team":shooter.team,"surface":surface,"result":roll,"seed":radial}
-	launched += 1
-	field.intel.hear(field,shooter)
-	if flight<=1./60.:
-		impact(field,event)
-	else:
-		pending.append(event)
-	var start := origin
-	if shooter.presentation and (field.campaign.is_empty() or field.field_control):
-		start = shooter.presentation.shot_origin(end)
-	field.show_tracer(start,end,shooter.team,weapon,shooter.shots_fired,surface,contact!=null and not contact.alive,shooter)
-	elapsed_us += Time.get_ticks_usec()-begin
+	return {"type":shot.type,"time":flight,"from":pack(origin),"end":pack(end),"hit":pack(hit_point),
+		"unit":contact.tactical_id if contact else 0,"rock":rock,"wall":wall,"breach":shot.breach,
+		"power":energy,"damage":shot.damage*energy/maxf(.01,power),
+		"team":shot.team,"surface":surface,"result":roll,"seed":shot.seed,
+		"normal":pack(normal),"spent":shot.get("spent",false)}
+
+func deflect(field,event: Dictionary, normal: Vector3) -> void:
+	if event.get("spent",false) or normal.is_zero_approx() or pending.size()>=LIMIT:
+		return
+	var p := vec(event.end)
+	var dir := vec(event.from).direction_to(p).bounce(normal.normalized())
+	var speed: float = rules.rounds[event.type].speed
+	var shot := {"team":event.team,"type":event.type,"seed":event.seed,"accuracy":0.,
+		"power":event.power,"damage":event.damage,"seat":-1,"breach":0,"spent":true}
+	var leg := trace(field,p+dir*.03,dir*speed,rules.rebound_range,shot,field.obstacles)
+	pending.append(leg)
+	if event.team==0:
+		field.show_tracer(p,vec(leg.end),0)
 
 func mission(field,gun,aim: Vector3,smoke: bool) -> bool:
 	var spec: Dictionary = rules.mission
@@ -247,6 +277,8 @@ func impact(field, e: Dictionary) -> void:
 		detonate(field,e,point)
 		return
 	var incoming := vec(e.from)-point
+	if e.get("result","")=="ricochet" and e.has("normal"):
+		deflect(field,e,vec(e.normal))
 	if e.get("rock",-1)>=0:
 		field.damage.remove_cover(field,int(e.rock))
 	if e.type=="solid" and e.surface in ["soil","pavement"]:
@@ -258,8 +290,13 @@ func impact(field, e: Dictionary) -> void:
 		var center: Vector3 = victim.position+Vector3.UP*(1.4 if victim.kind=="vehicle" else victim.kit.eye_height()*.72)
 		if center.distance_to(vec(e.hit))<=(1.52 if victim.kind=="vehicle" else .62):
 			if victim.kind=="vehicle":
-				var result := armor(victim,incoming,e.power,true)
+				var normal := center.direction_to(point)
+				var result := armor(victim,incoming,e.power,true,normal)
 				e.merge(result,true)
+				if result.result=="ricochet":
+					e.damage *= result.remaining/maxf(.001,e.power)
+					e.power = result.remaining
+					deflect(field,e,normal)
 				if result.result!="penetrated":
 					e.damage = 0.
 			if e.damage>0:
@@ -284,6 +321,8 @@ static func valid(rows, size: int) -> bool:
 		if e.unit<0 or e.unit>size or e.unit!=floor(e.unit) or e.time<0 or e.time>120 or e.damage<0 or e.damage>10000 or not e.has("surface"):
 			return false
 		if e.team not in [0,1,0.,1.] or not number(e.get("rock",-1)):
+			return false
+		if not e.get("spent",false) is bool or (e.has("normal") and not vector(e.normal)):
 			return false
 		if e.has("mission") and (e.mission not in ["smoke","blast"] or not vector(e.get("aim")) or not vector(e.get("launch")) or not number(e.get("duration"))):
 			return false

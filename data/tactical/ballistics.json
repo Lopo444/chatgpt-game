@@ -10,5 +10,6 @@
   "transfer": {"ball":1,"compact":1,"light":3,"shell":5,"solid":10},
   "resistance": {"vegetation":1,"wood":4,"metal":26,"concrete":72},
   "layers": {"guard":{"front":2,"reactive":5},"line":{"front":0,"reactive":0}},
-  "glance":0.32
+  "glance":0.32,
+  "rebound_range":12
 }

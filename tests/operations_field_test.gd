@@ -34,6 +34,16 @@ func run():
 	hp = b.hp
 	f.ballistics.advance(f,1.)
 	assert(b.hp==hp)
+	# A grazing wall hit reflects once and retains only a fraction of the energy.
+	var grazing := {"team":0,"type":"ball","seed":.4,"accuracy":1.,"power":5.,"damage":8.,"seat":-1,"breach":2}
+	var wall := {"position":Vector3(1.95,19,-3),"radius":2.,"kind":"metal"}
+	var glancing = f.ballistics.trace(f,Vector3(0,20,0),Vector3.FORWARD*515,9.,grazing,[wall])
+	assert(glancing.result=="ricochet" and glancing.power<2.)
+	f.ballistics.impact(f,glancing)
+	assert(f.ballistics.pending.size()==1 and f.ballistics.pending[0].spent)
+	assert(B.vec(f.ballistics.pending[0].end).x<0 and B.valid(f.ballistics.pending,f.units.size()))
+	f.ballistics.advance(f,1.)
+	assert(f.ballistics.pending.is_empty() and a.kit.rounds()[0]==ammo-1)
 	f.neighborhood.rebuild([a,b])
 	f.intel.contacts = [{},{}]
 	assert(not f.intel.observed(0,b))
