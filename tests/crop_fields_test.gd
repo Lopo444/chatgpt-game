@@ -41,7 +41,12 @@ func run() -> void:
 		var far: Mesh = cover.crop_far_meshes[crop]
 		check((mesh != null) == standing and (far != null) == standing,"Only growing crops produce standing meshes")
 		if standing:
-			check(far.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() < mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size(),"Distance mesh uses fewer vertices")
+			var close_paint := mesh.surface_get_material(0) as ShaderMaterial
+			var far_paint := far.surface_get_material(0) as ShaderMaterial
+			check(close_paint.shader.resource_path.ends_with("crop_photo.gdshader"),"The close crop uses photo shading")
+			var photo := close_paint.get_shader_parameter("photo") as Texture2D
+			check(photo != null and photo.get_width()<=1024 and photo.get_height()<=1024,"Crop photo uses a bounded runtime texture")
+			check(not far_paint.shader.resource_path.ends_with("crop_photo.gdshader"),"Distant crops skip photo shading")
 		if not standing and (crop!=0 or not cover.native_foliage):
 			continue
 		var point := find_plot(cover,crop)

@@ -5,6 +5,12 @@ enum Stage { DORMANT, YOUNG, MATURE, CUT }
 const ROW_SPACING := [0.59, 0.91, 1.04]
 const PLANT_SPACING := [0.83, 1.18, 1.31]
 
+const PHOTOS := [
+    preload("res://assets/textures/crops/wheat_heads_photo.jpg"),
+    preload("res://assets/textures/crops/corn_leaf_photo.jpg"),
+    preload("res://assets/textures/crops/sunflower_head_photo.jpg")
+]
+
 static func crop_at(use: float) -> int:
     if use <= .27 or use >= .45:
         return -1
@@ -90,9 +96,13 @@ static func build(palette, crop: int, phase: int, detail := true) -> Mesh:
                 Crop.SUNFLOWER:
                     flower(mesh,top+Vector3.UP*.04,height,detail)
     var paint := ShaderMaterial.new()
-    paint.shader = preload("res://src/tactical/generation/native_ground_cover.gdshader")
+    if detail:
+        paint.shader = preload("res://src/tactical/generation/crop_photo.gdshader")
+        paint.set_shader_parameter("photo",PHOTOS[crop])
+        paint.set_shader_parameter("variety",crop)
+    else:
+        paint.shader = preload("res://src/tactical/generation/native_ground_cover.gdshader")
     paint.set_shader_parameter("wind_dir",palette.wind)
-    paint.set_shader_parameter("fine_leaves",detail and crop!=Crop.WHEAT)
     paint.set_shader_parameter("breeze",0. if palette.preset=="performance" else palette.breeze*1.65)
     palette.weather_parameters(paint)
     mesh.set_material(paint)
@@ -131,8 +141,8 @@ static func curved_leaf(mesh: SurfaceTool, root: Vector3, direction: Vector3, sp
     var edge_left := root
     var edge_right := root
     var rise := .54 if arch else .32
-    for i in range(1,6):
-        var t := float(i)*.20
+    for i in range(1,7):
+        var t := float(i)/6.
         var side := direction.cross(Vector3.UP).rotated(direction,t*.37)
         var center := root+direction*span*t+Vector3.UP*span*(rise*sin(t*PI*.92)-.25*t*t)
         var profile := sin(PI*t) if arch else pow(sin(PI*t),.66)
@@ -143,15 +153,15 @@ static func curved_leaf(mesh: SurfaceTool, root: Vector3, direction: Vector3, sp
         var shade := color.lightened(.035+float(i)*.009)
         var deep := color.darkened(.18)
         var normal := (Vector3.UP+direction*(t-.26)*.43).normalized()
-        if i<5:
-            leaf_section(mesh,edge_left,ridge,mid,left,normal,height,deep,shade,Vector4(-1.,0.,t-.20,t))
-            leaf_section(mesh,ridge,edge_right,right,mid,normal,height,shade,deep,Vector4(0.,1.,t-.20,t))
+        if i<6:
+            leaf_section(mesh,edge_left,ridge,mid,left,normal,height,deep,shade,Vector4(-1.,0.,t-1./6.,t))
+            leaf_section(mesh,ridge,edge_right,right,mid,normal,height,shade,deep,Vector4(0.,1.,t-1./6.,t))
         else:
-            vertex(mesh,edge_left,normal,height,deep,Vector2(-1.,t-.20))
-            vertex(mesh,ridge,normal,height,shade,Vector2(0.,t-.20))
+            vertex(mesh,edge_left,normal,height,deep,Vector2(-1.,t-1./6.))
+            vertex(mesh,ridge,normal,height,shade,Vector2(0.,t-1./6.))
             vertex(mesh,center,normal,height,shade,Vector2(0.,1.))
-            vertex(mesh,ridge,normal,height,shade,Vector2(0.,t-.20))
-            vertex(mesh,edge_right,normal,height,deep,Vector2(1.,t-.20))
+            vertex(mesh,ridge,normal,height,shade,Vector2(0.,t-1./6.))
+            vertex(mesh,edge_right,normal,height,deep,Vector2(1.,t-1./6.))
             vertex(mesh,center,normal,height,shade,Vector2(0.,1.))
         ridge = mid
         edge_left = left
@@ -180,20 +190,15 @@ static func tassel(mesh: SurfaceTool, top: Vector3, height: float) -> void:
         crossed_stem(mesh,base,tip,.009,height,color.lightened(.035*index))
 
 static func grain_head(mesh: SurfaceTool, top: Vector3, height: float) -> void:
+    # Two small cards preserve the photographed awns instead of modeling them.
+    # The card stays aligned with the top of the existing animated stalk.
+    var bottom := top-Vector3.UP*.125
+    var peak := top+Vector3.UP*.115
     for side in [Vector3.RIGHT,Vector3.BACK]:
+        var width: Vector3 = side*.066
         var normal: Vector3 = side.cross(Vector3.UP)
-        for index in 5:
-            var base: Vector3 = top-Vector3.UP*(.148-index*.033)
-            var width: Vector3 = side*(.018-float(index)*.0015)
-            var gold := Color("a18b54").lightened(.04*index)
-            for sign_value in [-1.,1.]:
-                var v: Vector3 = width*sign_value
-                var origin := base + v*.18
-                var shoulder := base + v*.92 + Vector3.UP*.018
-                var tip := base + v*.85 + Vector3.UP*.044
-                triangle(mesh,origin,shoulder,tip,normal,height,gold)
-                triangle(mesh,origin,tip,base+Vector3.UP*.038,normal,height,gold.darkened(.16))
-                triangle(mesh,shoulder,tip,base+v*1.20+Vector3.UP*.077,normal,height,gold.lightened(.12))
+        var gold := Color("b9a271")
+        photo_quad(mesh,bottom-width,bottom+width,peak+width,peak-width,normal,height,gold,1.,Vector4(.386,.453,.359,.151))
 
 static func flower(mesh: SurfaceTool, center: Vector3, height: float, detail: bool) -> void:
     var right := Vector3(.79,0.,-.61)
@@ -217,13 +222,21 @@ static func flower(mesh: SurfaceTool, center: Vector3, height: float, detail: bo
             var base_a := center+edge_a*.059
             var base_b := center+edge_b*.059
             var crown := shoulder+front*.019
-            leaf_section(mesh,base_a,base_b,crown+tangent*wing,crown-tangent*wing,front,height,petal.darkened(.21),petal)
-            quad(mesh,crown-tangent*wing,crown+tangent*wing,tip+tangent*.008,tip-tangent*.008,front,height,petal.lightened(.09))
-            quad(mesh,hub+edge_a*.04,hub+edge_b*.04,center+edge_b*.073,center+edge_a*.073,front,height,Color("5d432a").lightened(index%3*.025))
-            triangle(mesh,hub+front*.006,hub+edge_a*.044,hub+edge_b*.044,front,height,Color("3f2e24").lightened(index%3*.045))
+            photo_quad(mesh,base_a,base_b,crown+tangent*wing,crown-tangent*wing,front,height,petal,3.,Vector4(.63,.71,.36,.32))
+            photo_quad(mesh,crown-tangent*wing,crown+tangent*wing,tip+tangent*.008,tip-tangent*.008,front,height,petal.lightened(.06),3.,Vector4(.71,.80,.35,.315))
+            for point in [hub+front*.006,center+edge_a*.074,center+edge_b*.074]:
+                var local: Vector3 = point-center
+                var seed_uv := Vector2(.365,.519)+Vector2(local.dot(right)*3.,-local.dot(up)*3.92)
+                vertex(mesh,point,front,height,Color("665134"),seed_uv,2.)
         else:
             triangle(mesh,center+edge_a*.045,center+edge_b*.045,tip,front,height,petal)
             triangle(mesh,hub,hub+edge_a*.074,hub+edge_b*.074,front,height,Color("563c27"))
+
+static func photo_quad(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, height: float, color: Color, surface: float, rect: Vector4) -> void:
+    var corners := [a,b,c,d]
+    var coords := [Vector2(rect.x,rect.z),Vector2(rect.y,rect.z),Vector2(rect.y,rect.w),Vector2(rect.x,rect.w)]
+    for i in [0,1,2,0,2,3]:
+        vertex(mesh,corners[i],normal,height,color,coords[i],surface)
 
 static func quad(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, height: float, color: Color) -> void:
     triangle(mesh,a,b,c,normal,height,color)
@@ -234,9 +247,9 @@ static func triangle(mesh: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, norm
     vertex(mesh,b,normal,height,color)
     vertex(mesh,c,normal,height,color)
 
-static func vertex(mesh: SurfaceTool, p: Vector3, normal: Vector3, height: float, color: Color, leaf := Vector2(0.,-1.)) -> void:
+static func vertex(mesh: SurfaceTool, p: Vector3, normal: Vector3, height: float, color: Color, leaf := Vector2(0.,-1.), surface := 0.) -> void:
     mesh.set_normal(normal)
     mesh.set_color(color)
-    mesh.set_uv(Vector2(0.,clampf(p.y/height,0.,1.)))
+    mesh.set_uv(Vector2(surface,clampf(p.y/height,0.,1.)))
     mesh.set_uv2(leaf)
     mesh.add_vertex(p)

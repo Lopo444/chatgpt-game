@@ -63,3 +63,24 @@ from 2.77–2.87 ms to 3.13–3.19 ms, while the slowest sampled frames improved
 ```text
 godot --path . --script tests/crop_render_benchmark.gd -- --weather=clear --hour=12 --crop-month=8 --capture-label=after
 ```
+
+## Photographic surface pass
+
+The nearby models now use a dedicated material with real crop photos.
+Wheat heads are crossed cutouts from the photograph so the jagged heads
+and fine bristles are visible without individual geometry. The shader keys
+out the sky and uses the photographed grain pattern with the field's
+warm tint. Corn gets photographed parallel veins on curved leaves.
+Sunflowers use photographed color on the petals and seed disks. The
+distant and Performance meshes keep the existing opaque material and
+never sample the crop photos.
+
+| Game image | Source and reuse |
+| --- | --- |
+| `wheat_heads_photo.jpg` | [Standing wheat in Kansas](https://commons.wikimedia.org/wiki/File:Standing_wheat_in_Kansas.jpg), David F. Warren / USDA, public domain |
+| `corn_leaf_photo.jpg` | [Underside of a Corn Leaf](https://commons.wikimedia.org/wiki/File:Underside_of_a_Corn_Leaf,_2020-07-25.jpg), Cbaile19, CC0 1.0; 500-pixel upstream thumbnail |
+| `sunflower_head_photo.jpg` | [Close-up sunflower head, New Mexico](https://commons.wikimedia.org/wiki/File:Close-up_sunflower_head,_New_Mexico,_U.S.jpg), NathanScientific, CC0 1.0; 960-pixel upstream thumbnail |
+
+The runtime maps are unmodified files; the material selects the useful
+regions. The additional [sunflower reference](https://commons.wikimedia.org/wiki/File:Closer_look_of_a_sunflower_head.jpg)
+by Mothusi Sekhomba (CC0) is kept in the intake only.
