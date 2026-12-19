@@ -6,7 +6,7 @@ generation. It selects the exact existing California campaign benchmark
 parcel, GeneratedBuilding_70 (sector seed 1735689600), and uses its production
 terrain, material, lighting, weather and lot transforms. No parcel fallback.
 
-The Grade C GLB is an original visual-only 2,916-triangle mesh with baked
+The Grade C GLB is an original visual-only 2,968-triangle mesh with baked
 color, embedded atlas and vertex colors. The review uses the actual yard; its
 99-vertex survey strip is retained as data, never drawn twice. The detached
 fixture's collision layers are disabled and the original generated solid
@@ -46,7 +46,7 @@ room or universal fit is claimed.
 ## Provenance
 
 The pinned file is assets/review_fixtures/kitchen/cottage_kitchen_grade_c.glb
-(SHA-256 ef302079f870a331a96146cdf362d9297e79076935bff352113212ae8233672c).
+(SHA-256 7260f6cfd42422fda2d2d48eb4048506aa63620d73afbf7bf678db2c08296ff0).
 It lives under .gdignore and the review reads the raw GLB after hashing.
 The mesh is original; its atlas uses procedural tint and three retained
 [Poly Haven CC0 inputs](https://polyhaven.com/license):
@@ -67,3 +67,10 @@ scene lighting. The real opening lights the counter and the material grade
 makes shadowed tiles easier to distinguish without extra lights or changing the
 atlas layout. Directional shadow banding remains under real lighting, not
 baked into the material; disabling shadows in an isolated test removed it.
+
+The masonry scale revision retargets only ten vertical skirting/plinth faces
+to 1.15–1.54 m repeats. The original 1K atlas bytes and covered geometry are
+unchanged. Alternating mirrored U joins share edge texels, with a 17 px atlas
+inset. This changes 20 target triangles into 72 coplanar panels, leaving
+2,896 triangles unchanged (52 added total). Hearth and all openings stay
+intact; no new texture, render surface, light, collision or gameplay feature.

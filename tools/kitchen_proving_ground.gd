@@ -9,7 +9,7 @@ const DATUM := .02722299099
 const LOCATION := {"adm0":"usa","latitude":38.5800018310547,"longitude":-121.48999786377,
     "name":"California","region_id":"region_usa","road":true,"territory_id":"region_usa_california"}
 const GLB := "res://assets/review_fixtures/kitchen/cottage_kitchen_grade_c.glb"
-const DIGEST := "ef302079f870a331a96146cdf362d9297e79076935bff352113212ae8233672c"
+const DIGEST := "7260f6cfd42422fda2d2d48eb4048506aa63620d73afbf7bf678db2c08296ff0"
 
 func review() -> void:
     var args := OS.get_cmdline_user_args()
