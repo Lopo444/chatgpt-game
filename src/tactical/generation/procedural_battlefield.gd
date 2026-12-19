@@ -108,7 +108,7 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         _create_water_and_bridges()
         _create_structure_kits()
         _place_objectives()
-    if district and landscape.detailed and DisplayServer.get_name()!="headless":
+    if district and DisplayServer.get_name()!="headless":
         ground_cover = preload("res://src/tactical/generation/undergrowth.gd").new()
         root.add_child(ground_cover)
         ground_cover.configure(self)
@@ -1192,7 +1192,7 @@ func _create_forest_multimesh() -> void:
                     chunks[key].append(t)
                 for key in chunks:
                     var canopy: Array = chunks[key]
-                    if ground_cover and ground_cover.plants.size()==4:
+                    if ground_cover and not ground_cover.native_foliage and ground_cover.plants.size()==4:
                         # Switch entire spatial batches together to keep roots fixed at the transition.
                         _grove(canopy,ground_cover.plants[3],false,0,0,landscape.fir_distance)
                         _grove(canopy,branches.mesh,false,0,landscape.fir_distance)

@@ -12,6 +12,7 @@ var grid := {}
 var current := Vector2i(99999,99999)
 var field_noise := FastNoiseLite.new()
 var stand_count := 0
+var native_foliage := false
 
 func configure(g) -> void:
     terrain = g.terrain_services
@@ -22,12 +23,18 @@ func configure(g) -> void:
     field_noise.seed = seed_id
     field_noise.frequency = .065
     field_noise.fractal_octaves = 3
+    native_foliage = not palette.detailed or not load_authored_plants()
+    if native_foliage:
+        plants = preload("res://src/tactical/generation/native_ground_cover.gd").build(palette,climate)
+    index_lots()
+    if not native_foliage:
+        borders(g.obstacles)
+
+func load_authored_plants() -> bool:
     for key in palette.catalog.plants:
         var path: String = palette.ROOT+key+".glb"
         if not ResourceLoader.exists(path):
-            set_process(false)
-            plants.clear()
-            return
+            return false
         var source: Node = load(path).instantiate()
         var model: MeshInstance3D = source.find_children("*","MeshInstance3D",true,false)[0]
         var mesh: Mesh = model.mesh.duplicate()
@@ -38,9 +45,7 @@ func configure(g) -> void:
             var tex: String = palette.ROOT+label+".png"
             if not ResourceLoader.exists(tex):
                 source.free()
-                plants.clear()
-                set_process(false)
-                return
+                return false
             paint.set_shader_parameter("leaves",load(tex))
             palette.weather_parameters(paint)
             paint.set_shader_parameter("wind_dir",palette.wind)
@@ -52,6 +57,9 @@ func configure(g) -> void:
             mesh.surface_set_material(i,paint)
         plants.append(mesh)
         source.free()
+    return plants.size() == 4
+
+func index_lots() -> void:
     for entry in district.accepted:
         var p: Vector2 = entry[0]
         var r: float = entry[1]+1.
@@ -63,7 +71,6 @@ func configure(g) -> void:
                 if not lots.has(key):
                     lots[key] = []
                 lots[key].append([p,r*r])
-    borders(g.obstacles)
 
 func cell(p: Vector2) -> Vector2i:
     return Vector2i((p/SIZE).floor())
@@ -176,8 +183,12 @@ func grow(key: Vector2i) -> void:
     var rng := RandomNumberGenerator.new()
     rng.seed = hash([seed_id,key])
     var groups := [[],[],[]]
+    if native_foliage:
+        groups.append([])
     var dense := climate=="forest"
     var count: int = {"desert":20,"snow":49,"urban":132,"forest":380}.get(climate,310)
+    if native_foliage:
+        count = mini(count,180 if palette.preset=="performance" else 280)
     if palette.preset=="performance":
         count = count*2/3
     elif palette.preset=="high" and palette.forward:
@@ -188,31 +199,41 @@ func grow(key: Vector2i) -> void:
             continue
         var use: float = district.sample(Vector3(p.x,0,p.y)).a
         var crop := use>.27 and use<.45 and climate not in ["desert","snow"]
-        if crop and absf(sin(p.dot(palette.rows)*PI/1.45))>.53:
+        if crop and absf(sin(p.dot(palette.rows)*PI/1.45))>(.68 if native_foliage else .53):
             continue
         var shade := field_noise.get_noise_2dv(p)
-        if shade<-.23 or (shade<.01 and i%3!=0):
+        if shade<(-.36 if native_foliage and crop else -.23) or (not (native_foliage and crop) and shade<.01 and i%3!=0):
             continue
         var id := 0
-        if crop:
+        if native_foliage:
+            if crop:
+                id = 3
+            elif shade > .15 and i%7 == 0:
+                id = 2
+            elif shade > -.06 and i%4 == 0:
+                id = 1
+        elif crop:
             id = 0
         elif dense and i%5==0:
             id = 1
         elif shade>.19 and i%23==0 and free_ground(p,.65):
             id = 2
         var s := rng.randf_range(1.41,2.84) if id==0 else rng.randf_range(.46,.83)
+        if native_foliage:
+            s = rng.randf_range(.72,1.29) * (.83 if crop else 1.)
         if climate=="desert" or climate=="snow":
             s *= .62
         groups[id].append(instance_at(p,s,rng.randf()*TAU))
-    for id in 3:
-        batch(tile,groups[id],id,29.)
+    for id in groups.size():
+        batch(tile,groups[id],id,21. if native_foliage and palette.preset=="performance" else 29.)
 
 func _process(_dt: float) -> void:
-    var cam := get_viewport().get_camera_3d()
-    if not cam or not is_visible_in_tree():
+    var viewport := get_viewport()
+    var cam := viewport.get_camera_3d()
+    if not cam or not is_visible_in_tree() or (viewport is SubViewport and viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED):
         return
     var p := cam.global_position
-    if p.y>34.:
+    if p.y-terrain.surface_height(p)>34.:
         return
     var key := cell(Vector2(p.x,p.z))
     if current==key:
