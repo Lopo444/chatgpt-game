@@ -12,6 +12,8 @@ Run `res://scenes/main.tscn` with Godot 4.4.1. Choose USA, United Kingdom or Fra
 
 The tactical [weather presentation pilot](docs/architecture/WEATHER_PRESENTATION.md) adds a rain ambience loop, a textured rain draw pass and a direct-control transition cue.
 
+The tactical [lighting pass](docs/architecture/TACTICAL_LIGHTING.md) adds low-sun shafts in Balanced and screen-space bounced lighting with volumetric shafts in optional Forward+ High.
+
 ## Earth and field controls
 
 The layer selector keeps the same latitude, longitude, zoom and selection. Hybrid combines NASA Blue Marble and Natural Earth. Political emphasizes sovereignty. Terrain suppresses border lines. Provinces and Control show boundaries above 18 pixels per degree. Roads shows route-grid roads and rivers above 64 pixels per degree. Economy counts plants by reporting region and Supply displays formation stock bars. World resets the camera. Country toggles the national report.

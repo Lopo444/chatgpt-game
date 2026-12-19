@@ -27,3 +27,7 @@ import/blender/enabled=false
 [rendering]
 
 renderer/rendering_method="gl_compatibility"
+environment/ssil/half_size=true
+environment/ssil/blur_passes=2
+environment/ssil/fadeout_from=28.0
+environment/ssil/fadeout_to=100.0

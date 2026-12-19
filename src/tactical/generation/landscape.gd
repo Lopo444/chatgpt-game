@@ -5,6 +5,7 @@ const RAIN_BED := preload("res://assets/audio/sfx/sfx_rain_bed_v01.ogg")
 const FARM_ALBEDO := preload("res://assets/textures/ground/farm_soil_diff_2k.jpg")
 const GRASS_ALBEDO := preload("res://assets/textures/ground/sparse_grass_diff_2k.jpg")
 const RAIN_STREAK := preload("res://assets/textures/vfx/tex_rain_streak_v01.png")
+const SUN_SHAFTS := preload("res://src/tactical/generation/field_sun_shafts.gd")
 const RAIN_BUS := &"Field Rain"
 const OPEN_RAIN_DB := -16.
 const COVERED_RAIN_DB := -27.
@@ -35,6 +36,8 @@ var preset := "balanced"
 var fir_distance := 178
 var shadow_range := 184
 var forward := false
+var lighting_enabled := true
+var sun_shafts: MeshInstance3D
 
 func configure_quality(sun: DirectionalLight3D, env: Environment) -> void:
     for arg in OS.get_cmdline_user_args():
@@ -72,6 +75,7 @@ func weather_parameters(mat: ShaderMaterial) -> void:
 
 
 func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
+    lighting_enabled = not "--field-lighting-off" in OS.get_cmdline_user_args()
     configure_quality(sun,env)
     set_physics_process(false)
     pilot_enabled = not "--weather-pilot-off" in OS.get_cmdline_user_args()
@@ -118,6 +122,7 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     env.fog_sun_scatter = .06 if cloud else .095
     configure_fog(g,env)
     env.fog_sky_affect = .67 if cloud else .24
+    configure_indirect_and_shafts(sun,env,cloud)
     env.background_energy_multiplier = .66 if cloud else .88
     if detailed and not cloud:
         var daylight := ProceduralSkyMaterial.new()
@@ -141,6 +146,35 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
                 rain_splashes.terrain = g.terrain_services
                 add_child(rain_splashes)
     set_process(precipitation!=null)
+
+func configure_indirect_and_shafts(sun: DirectionalLight3D, env: Environment, cloud: bool) -> void:
+    if not lighting_enabled or preset == "performance":
+        return
+    # A modest ground-colored ambient bounce works without extra lights on GL.
+    var ground := Color("b4a584")
+    match climate:
+        "desert": ground = Color("d6af82")
+        "snow": ground = Color("d2ddeb")
+        "forest": ground = Color("949a76")
+        "urban": ground = Color("a4a6a2")
+    env.ambient_light_color = env.ambient_light_color.lerp(ground,.16 if cloud else .28)
+    if forward and preset == "high":
+        # Actual view-dependent color bounce. Keep it local; no world voxel cache.
+        env.ssil_enabled = true
+        env.ssil_radius = 2.2
+        env.ssil_intensity = .55
+        env.ssil_sharpness = .92
+        env.ssil_normal_rejection = .9
+        if env.volumetric_fog_enabled:
+            sun.light_volumetric_fog_energy = 1. if cloud else 2.55
+    if cloud or env.volumetric_fog_enabled or DisplayServer.get_name() == "headless":
+        return
+    var low_sun := 1. - smoothstep(.35,.72,sun.global_basis.z.y)
+    if low_sun > .03:
+        sun_shafts = SUN_SHAFTS.new()
+        sun_shafts.setup(sun,low_sun*.32)
+        add_child(sun_shafts)
+
 
 func bind(mat: ShaderMaterial, names: Array) -> void:
     for i in names.size():
@@ -185,7 +219,8 @@ func configure_fog(g, env: Environment) -> void:
     mist += {"fog":.021,"snow":.005,"rain":.003}.get(sky_state,0.)
     var rng := RandomNumberGenerator.new()
     rng.seed = g.seed_value+2821
-    var volume := forward and preset=="high" and mist>.001
+    var shaft_haze := lighting_enabled and sky_state=="clear" and (morning>.10 or sun_hour>15.7)
+    var volume := forward and preset=="high" and (mist>.001 or shaft_haze)
     env.fog_enabled = true
     env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
     var haze := .55 if sky_state=="clear" else 1.
@@ -194,11 +229,12 @@ func configure_fog(g, env: Environment) -> void:
     env.fog_height_density = mist*(.3 if volume else .64)
     env.volumetric_fog_enabled = volume
     if volume:
-        env.volumetric_fog_density = extinction*.54*haze
-        env.volumetric_fog_length = 156.
-        env.volumetric_fog_anisotropy = .45
+        env.volumetric_fog_density = maxf(extinction*.54*haze,.0022 if shaft_haze else 0.)
+        env.volumetric_fog_length = 104. if shaft_haze else 156.
+        env.volumetric_fog_anisotropy = .68 if shaft_haze else .45
         env.volumetric_fog_albedo = env.fog_light_color
-        env.volumetric_fog_ambient_inject = .68
+        env.volumetric_fog_ambient_inject = .36 if shaft_haze else .68
+        env.volumetric_fog_sky_affect = .52 if shaft_haze else 1.
         env.volumetric_fog_temporal_reprojection_enabled = true
     if mist<.001:
         return
