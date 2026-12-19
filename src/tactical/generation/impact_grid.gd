@@ -1,0 +1,185 @@
+extends RefCounted
+## Sparse refinement of the generator's original NW-SE grid. The two triangles
+## of each base cell are replaced, never overlaid. Mesh and physics share faces.
+const TILE := 12
+# Radius, excavation, rim, edge noise. Game tuning, in field units.
+const PROFILES := {
+	"soil":[2.55,1.13,.34,.105], "mud":[2.35,1.26,.22,.13],
+	"sand":[3.06,.85,.23,.085], "asphalt":[2.05,.69,.22,.16],
+	"concrete":[1.55,.35,.12,.18], "rock":[1.26,.21,.085,.19]
+}
+var terrain
+var parts := {}
+var samples := {}
+var sources := {}
+var n: int
+var stride: int
+var pitch: float
+var divisions: int
+var half: float
+var original: Array
+var elapsed_us := 0
+var worst_us := 0
+var revision := 0
+
+func build(t, body: StaticBody3D, visual: MeshInstance3D, arrays: Array) -> void:
+	terrain = t
+	original = arrays
+	n = t.surface_resolution
+	half = t.half_extent
+	pitch = 2.*half/n
+	divisions = clampi(ceili(pitch/.24),8,96)
+	stride = divisions+1
+	for z in range(0,n,TILE):
+		for x in range(0,n,TILE):
+			var at := Vector2i(x,z)
+			var instance := visual if at==Vector2i.ZERO else MeshInstance3D.new()
+			if instance!=visual:
+				instance.material_override = visual.material_override
+				body.add_child(instance)
+			var collider := CollisionShape3D.new()
+			if at==Vector2i.ZERO:
+				collider.name = "TerrainCollision"
+			body.add_child(collider)
+			parts[at] = [instance,collider]
+			rebuild(at)
+
+func cell(p: Vector3) -> Vector2i:
+	return Vector2i(((Vector2(p.x,p.z)+Vector2.ONE*half)/pitch).floor()).clampi(0,n-1)
+
+func elevation(p: Vector3, key: Vector2i) -> float:
+	var points: PackedVector3Array = samples[key][0]
+	var g := (((Vector2(p.x,p.z)+Vector2.ONE*half)/pitch-Vector2(key))*divisions).clampf(0,divisions)
+	var corner := Vector2i(g).mini(divisions-1)
+	var f := g-Vector2(corner)
+	var i := corner.y*stride+corner.x
+	if f.x+f.y<=1.:
+		return points[i].y*(1.-f.x-f.y)+points[i+1].y*f.x+points[i+stride].y*f.y
+	return points[i+stride+1].y*(f.x+f.y-1.)+points[i+1].y*(1.-f.y)+points[i+stride].y*(1.-f.x)
+
+func apply(rows: Array) -> void:
+	var start := Time.get_ticks_usec()
+	var dirty := {}
+	var tiles := {}
+	for row in rows:
+		var center := Vector3(row.p[0],0,row.p[2])
+		var reach: Vector3 = Vector3.ONE*float(PROFILES[row.material][0])*row.scale*1.76
+		var lo := cell(center-reach)
+		var hi := cell(center+reach)
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key := Vector2i(x,y)
+				if not sources.has(key):
+					sources[key] = []
+				sources[key].append(row)
+				dirty[key] = true
+				tiles[(key/TILE)*TILE] = true
+	for key in dirty:
+		refine(key)
+	for key in tiles:
+		rebuild(key)
+	revision += 1
+	var cost := Time.get_ticks_usec()-start
+	elapsed_us += cost
+	worst_us = maxi(worst_us,cost)
+
+func refine(key: Vector2i) -> void:
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	var normals := PackedVector3Array()
+	var count := stride*stride
+	points.resize(count)
+	colors.resize(count)
+	normals.resize(count)
+	var step := pitch/divisions
+	for j in stride:
+		for i in stride:
+			var pos := Vector2(key*divisions+Vector2i(i,j))*step-Vector2.ONE*half
+			var point := Vector3(pos.x,0,pos.y)
+			point.y = terrain.base_surface(point)
+			points[j*stride+i] = point
+	for row in sources[key]:
+		var profile: Array = PROFILES[row.material]
+		var center := Vector2(row.p[0],row.p[2])
+		var angle: float = row.angle
+		var axis := Vector2.from_angle(angle)
+		var r: float = profile[0]*row.scale
+		var phase: float = row.phase
+		var index := PROFILES.keys().find(row.material)
+		var local := (center+Vector2.ONE*half-Vector2(key)*pitch)/step
+		var ext := Vector2.ONE*(r*1.76/step+1.)
+		var lo := Vector2i((local-ext).floor()).clampi(0,divisions)
+		var hi := Vector2i((local+ext).ceil()).clampi(0,divisions)
+		for j in range(lo.y,hi.y+1):
+			for i in range(lo.x,hi.x+1):
+				var k := j*stride+i
+				var p := points[k]
+				var v := Vector2(p.x,p.z)-center
+				var q := Vector2(v.dot(axis)*.88,v.dot(axis.orthogonal())*1.09)/r
+				var a := q.angle()
+				var d := q.length()*(1.+float(profile[3])*(.56*sin(a*5.+phase)+.31*cos(a*9.-phase)+.13*sin(a*17.)))
+				if d>=1.3:
+					continue
+				var bowl := 1.-smoothstep(.13,.91,d)
+				var lip := smoothstep(.64,.92,d)*(1.-smoothstep(.92,1.3,d))
+				var grain := sin(p.x*12.+phase)*cos(p.z*9.)
+				var change: float = (lip*profile[2]*(1.+grain*.29)-bowl*profile[1])*row.scale
+				p.y += change
+				points[k] = p
+				var weight := 1.-smoothstep(.91,1.3,d)
+				if weight>colors[k].r:
+					colors[k] = Color(weight,index*.18,lip,1.)
+	for k in count:
+		if colors[k].r>0.:
+			var base: float = terrain.base_surface(points[k])
+			points[k].y = clampf(points[k].y,base-2.25,base+.68)
+	for j in stride:
+		for i in stride:
+			var k := j*stride+i
+			var dx := points[k+int(i<divisions)]-points[k-int(i>0)]
+			var dz := points[k+stride*int(j<divisions)]-points[k-stride*int(j>0)]
+			normals[k] = dz.cross(dx).normalized()
+	samples[key] = [points,normals,colors]
+
+func rebuild(tile: Vector2i) -> void:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var shades := PackedColorArray()
+	var ids := PackedInt32Array()
+	var end := (tile+Vector2i.ONE*TILE).mini(n)
+	var width := end.x-tile.x+1
+	for z in range(tile.y,end.y+1):
+		for x in range(tile.x,end.x+1):
+			var k := z*(n+1)+x
+			verts.append(original[Mesh.ARRAY_VERTEX][k])
+			norms.append(original[Mesh.ARRAY_NORMAL][k])
+	shades.resize(verts.size())
+	for z in range(tile.y,end.y):
+		for x in range(tile.x,end.x):
+			var key := Vector2i(x,z)
+			var offset := (z-tile.y)*width+x-tile.x
+			var dim := 1
+			var row := width
+			if samples.has(key):
+				offset = verts.size()
+				dim = divisions
+				row = stride
+				verts.append_array(samples[key][0])
+				norms.append_array(samples[key][1])
+				shades.append_array(samples[key][2])
+			for j in dim:
+				for i in dim:
+					var start := offset+j*row+i
+					ids.append_array(PackedInt32Array([start,start+1,start+row,start+1,start+row+1,start+row]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = shades
+	arrays[Mesh.ARRAY_INDEX] = ids
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(mesh.get_faces())
+	parts[tile][0].mesh = mesh
+	parts[tile][1].shape = shape

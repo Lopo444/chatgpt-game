@@ -255,16 +255,6 @@ func _create_heightfield() -> void:
     arrays[Mesh.ARRAY_TEX_UV] = uvs
     arrays[Mesh.ARRAY_INDEX] = indices
 
-    var terrain_mesh := ArrayMesh.new()
-
-    terrain_mesh.add_surface_from_arrays(
-        Mesh.PRIMITIVE_TRIANGLES,
-        arrays
-    )
-
-    #
-    # Create the visible and collided terrain body.
-    #
     var terrain_body := StaticBody3D.new()
     terrain_body.name = "HeightfieldTerrain"
     terrain_body.collision_layer = 1
@@ -273,7 +263,6 @@ func _create_heightfield() -> void:
 
     var terrain_visual := MeshInstance3D.new()
     terrain_visual.name = "TerrainVisual"
-    terrain_visual.mesh = terrain_mesh
     terrain_visual.material_override = _ground_material()
 
     if district:
@@ -292,16 +281,7 @@ func _create_heightfield() -> void:
     #
     # Generate collision from the same terrain triangles.
     #
-    var terrain_collision := CollisionShape3D.new()
-    terrain_collision.name = "TerrainCollision"
-
-    var collision_shape := ConcavePolygonShape3D.new()
-    collision_shape.set_faces(
-        terrain_mesh.get_faces()
-    )
-
-    terrain_collision.shape = collision_shape
-    terrain_body.add_child(terrain_collision)
+    terrain_services.relief.build(terrain_services,terrain_body,terrain_visual,arrays)
 
     report.increment(
         "terrain_vertices",

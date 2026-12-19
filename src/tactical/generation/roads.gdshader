@@ -18,6 +18,7 @@ void vertex() {
 }
 
 void fragment() {
+    if (COLOR.r>.24 && COLOR.g<.98) discard;
 	float edge = -1000.0;
 	float stripe = 0.0;
 	float rubber = 0.0;

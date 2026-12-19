@@ -1,12 +1,20 @@
 extends Node
 class_name TacticalTerrainServices
 
+var relief = preload("res://src/tactical/generation/impact_grid.gd").new()
 var plan
 var surface_vertices: PackedVector3Array
 var surface_resolution := 0
 
 # Match the mesh diagonal for visual placement without changing simulation heights.
 func surface_height(p: Vector3) -> float:
+    if not relief.samples.is_empty():
+        var key: Vector2i = relief.cell(p)
+        if relief.samples.has(key):
+            return relief.elevation(p,key)
+    return base_surface(p)
+
+func base_surface(p: Vector3) -> float:
     var n := surface_resolution
     if n==0:
         return elevation_at(p)
@@ -40,6 +48,10 @@ func configure(map_seed: int, bounds: float, height_scale: float) -> void:
     noise.fractal_gain = 0.48
 
 func elevation_at(position: Vector3) -> float:
+    if not relief.samples.is_empty():
+        var key: Vector2i = relief.cell(position)
+        if relief.samples.has(key):
+            return relief.elevation(position,key)
     var edge_falloff := 1.0 - clampf(maxf(absf(position.x), absf(position.z)) / maxf(half_extent, 1.0), 0.0, 1.0)
     return noise.get_noise_2d(position.x, position.z) * elevation_scale * (0.35 + edge_falloff * 0.65)
 

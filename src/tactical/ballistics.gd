@@ -237,7 +237,7 @@ func detonate(field,e: Dictionary,point: Vector3) -> void:
 		field.effects.shell_hit(point,"soil",Vector3.UP,false)
 	if smoke:
 		return
-	field.damage.crater(field,point)
+	field.damage.crater(field,point,e)
 	for o in field.neighborhood.local_obstacles(point):
 		if o.destroyed or o.position.distance_to(point)>o.radius+4:
 			continue
@@ -282,7 +282,7 @@ func impact(field, e: Dictionary) -> void:
 	if e.get("rock",-1)>=0:
 		field.damage.remove_cover(field,int(e.rock))
 	if e.type=="solid" and e.surface in ["soil","pavement"]:
-		field.damage.crater(field,point)
+		field.damage.crater(field,point,e)
 	if e.wall>=0 and e.wall<field.obstacles.size():
 		field.damage_structure(int(e.wall),int(e.breach))
 	var victim = field.units[int(e.unit)-1] if e.unit>0 else null

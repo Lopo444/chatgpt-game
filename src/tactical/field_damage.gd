@@ -1,6 +1,5 @@
 extends RefCounted
-## Stable obstacle indices belong to a particular generation seed. A crater
-## changes one navigation cell; adjacent road links retain the original cost.
+## Stable obstacle indices and ordered, versioned impact records belong to one site.
 const B = preload("res://src/tactical/ballistics.gd")
 var craters := {}
 var rubble := {}
@@ -58,32 +57,41 @@ func wreck(f,row: Dictionary) -> void:
 	f.terrain_services.register_cover(p,4.,.52)
 
 
-func crater(f, point: Vector3) -> void:
-	var cell: Vector2i = f.navigation.to_cell(point)
-	if craters.has(cell) or craters.size()>=256:
+func crater(f, point: Vector3, event := {}) -> void:
+	if craters.size()>=256 or not point.is_finite() or maxf(absf(point.x),absf(point.z))>f.battlefield_half:
 		return
-	var p := point
-	p.y = f.terrain_height_at(p)
-	craters[cell] = B.pack(p)
+	var t = f.terrain_services
+	if t.route_weight(point,false)<=0:
+		return
+	var ground := "soil"
+	if t.route_weight(point,false)==1.:
+		ground = "asphalt"
+	elif f.battlefield_generator.biome=="desert":
+		ground = "sand"
+	elif f.battlefield_generator.landscape.wet>0:
+		ground = "mud"
+	elif t._slope_at(point)>.14:
+		ground = "rock"
+	if event.get("surface","") in ["concrete","rock","sand","mud"]:
+		ground = event.surface
+	var id := craters.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([f.map_seed,id,roundi(point.x*100),roundi(point.z*100),float(event.get("seed",0))])
+	var dir := point-B.vec(event.from) if event.has("from") else Vector3.ZERO
+	var angle := Vector2(dir.x,dir.z).angle() if dir.length()>0.01 else rng.randf()*TAU
+	var scale_factor := clampf(.88+float(event.get("damage",80))*.0015,.92,1.22)
+	point.y = f.terrain_height_at(point)
+	var row := {"id":id,"p":B.pack(point),"angle":angle,"phase":rng.randf()*TAU,"scale":scale_factor,"material":ground}
+	craters[id] = row
+	t.relief.apply([row])
+	refresh_ground(f,row)
+
+func refresh_ground(f,row) -> void:
+	var cell: Vector2i = f.navigation.to_cell(B.vec(row.p))
 	for kind in f.navigation.grids:
 		var grid: AStarGrid2D = f.navigation.grids[kind]
 		grid.set_point_weight_scale(cell,maxf(3.,grid.get_point_weight_scale(cell)))
 		f.navigation.paths[kind].clear()
-	var mark := MeshInstance3D.new()
-	var bowl := CylinderMesh.new()
-	bowl.top_radius = 1.8
-	bowl.bottom_radius = 2.4
-	bowl.height = .19
-	mark.mesh = bowl
-	var dirt := StandardMaterial3D.new()
-	dirt.albedo_color = Color("423528")
-	mark.material_override = dirt
-	mark.position = p
-	f.add_child(mark)
-	var chunks = preload("res://src/tactical/structure_damage.gd").scatter()
-	mark.add_child(chunks)
-	chunks.position.y = .12
-	f.terrain_services.register_cover(p,3.,.86)
 
 func remove_cover(f,index: int) -> void:
 	if index<0 or index>=f.obstacles.size():
@@ -124,15 +132,27 @@ func snapshot(f) -> Dictionary:
 		var o: Dictionary = f.obstacles[i]
 		if o.has("garrison") and o.garrison.integrity<100:
 			walls.append([i,o.garrison.integrity])
-	return {"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"holes":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
+	return {"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"version":2,"holes":craters.values().map(func(r):return r.p.duplicate()),"impacts":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
 
 func restore(f,marks: Dictionary, buildings: bool) -> void:
 	if marks.get("seed")!=f.map_seed:
 		return
 	for hull in marks.get("hulls",[]):
 		wreck(f,hull)
-	for p in marks.holes:
-		crater(f,B.vec(p))
+	if marks.has("impacts"):
+		var pending := []
+		for row in marks.impacts:
+			if not craters.has(int(row.id)):
+				craters[int(row.id)] = row.duplicate(true)
+				pending.append(row)
+		if pending:
+			f.terrain_services.relief.apply(pending)
+			for row in pending:
+				refresh_ground(f,row)
+	else:
+		for i in marks.holes.size():
+			if not craters.has(i):
+				crater(f,B.vec(marks.holes[i]))
 	for index in marks.removed:
 		remove_cover(f,int(index))
 	if buildings:
@@ -147,6 +167,21 @@ static func valid(m) -> bool:
 			return false
 	if m.holes.size()>256 or not m.get("hulls",[]) is Array or m.get("hulls",[]).size()>96:
 		return false
+	if m.get("version",1) not in [1,2,1.,2.] or (m.get("version",1)==2)!=m.has("impacts"):
+		return false
+	if m.has("impacts"):
+		if not m.impacts is Array or m.impacts.size()!=m.holes.size():
+			return false
+		for i in m.impacts.size():
+			var r = m.impacts[i]
+			if not r is Dictionary or r.get("id")!=i or not B.vector(r.get("p")) or r.p!=m.holes[i]:
+				return false
+			if r.get("material") not in preload("res://src/tactical/generation/impact_grid.gd").PROFILES:
+				return false
+			if not B.number(r.get("angle")) or not B.number(r.get("phase")) or not B.number(r.get("scale")) or r.scale<.9 or r.scale>1.25:
+				return false
+			if maxf(absf(r.p[0]),absf(r.p[2]))>ProceduralBattlefieldGenerator.SIZE_HALF[m.get("map_size","small")]:
+				return false
 	for hull in m.get("hulls",[]):
 		if not hull is Dictionary or hull.get("item") not in ["main_battle_tank","dragoon","btr82at"]:
 			return false
