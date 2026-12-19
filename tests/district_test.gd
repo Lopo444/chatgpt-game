@@ -64,7 +64,14 @@ func run() -> void:
                 water+=1
             check(not field.obstacles.any(func(a):return u.position.distance_to(a.position)<a.radius),"Spawn collision "+key)
         var trees := 0
-        for stand in field.find_children("ForestCanopies*","MultiMeshInstance3D",true,false):
+        # Dummy rendering returns identity transforms. Always check source
+        # positions, and additionally verify GPU batches on an actual renderer.
+        for group in field.battlefield_generator.trunks.values():
+            for p in group:
+                if plan.sample(p).r>.24:
+                    trees+=1
+        var batches = field.find_children("ForestCanopies*","MultiMeshInstance3D",true,false)
+        for stand in batches if DisplayServer.get_name()!="headless" else []:
             for i in stand.multimesh.instance_count:
                 var p: Vector3 = stand.multimesh.get_instance_transform(i).origin
                 if plan.sample(p).r>.24:

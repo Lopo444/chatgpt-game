@@ -57,7 +57,8 @@ func elevation_at(position: Vector3) -> float:
     if region:
         if surface_resolution>0:
             return base_surface(position)
-        return region.graded(Vector2(position.x,position.z),plan)
+        var p := Vector2(position.x,position.z)
+        return plan.foundation(p,region.graded(p,plan))
     var edge_falloff := 1.0 - clampf(maxf(absf(position.x), absf(position.z)) / maxf(half_extent, 1.0), 0.0, 1.0)
     return noise.get_noise_2d(position.x, position.z) * elevation_scale * (0.35 + edge_falloff * 0.65)
 

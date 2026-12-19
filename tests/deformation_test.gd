@@ -8,11 +8,7 @@ func run():
 	root.add_child(f)
 	f.set_physics_process(false)
 	var t = f.terrain_services
-	var p := Vector3(20,0,23)
-	for i in range(15,60):
-		p.x = i
-		if t.route_weight(p,false)>1 and not f.obstacles.any(func(o):return o.position.distance_to(p)<o.radius+6):
-			break
+	var p := preload("res://tests/terrain_fixture.gd").soil_lane(f)
 	var base: float = t.surface_height(p)
 	var start := Vector3(p.x-5,base+.21,p.z)
 	var shot := {"team":0,"type":"ball","seed":.5,"accuracy":1.,"damage":10.,"power":3.,"seat":-1,"breach":0}

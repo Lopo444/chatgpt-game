@@ -13,6 +13,15 @@ var accepted := []
 var seed_value: int
 var water_lines := []
 var building_limit := 0
+var region: Region
+var metadata: BattlefieldMetadata
+const Region = preload("res://src/tactical/generation/regional_relief.gd")
+var field_angle := 0.
+var belts: Array[Vector2] = []
+var hubs: Array[Vector2] = []
+var woods := FastNoiseLite.new()
+var pads := {}
+
 
 func pixel(p: Vector2) -> Vector2i:
     return Vector2i(((p+Vector2.ONE*extent)*scale).clamp(Vector2.ZERO,Vector2.ONE*(raster.get_width()-1)))
@@ -28,6 +37,10 @@ func init(size: float, key: String, seed_id: int, urban: bool) -> void:
     raster = Image.create(res,res,false,Image.FORMAT_RGBA8)
     raster.fill(Color(0,0,0,0))
     building_limit = (150 if urban else 88) if extent<500 else (240 if extent<2000 else 340)
+    if region:
+        fields()
+        if extent>=500 and not urban:
+            building_limit = roundi((148 if region.name=="ukraine" else 178)*clampf(metadata.settlement_density,.65,1.3))
     var path := "res://assets/local_detail/geography/"+key+".json"
     if key in ["bavaria","ukraine"] and OS.get_environment("FIELD_PORTABLE")!="1" and FileAccess.file_exists(path):
         var data = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -54,7 +67,10 @@ func init(size: float, key: String, seed_id: int, urban: bool) -> void:
                 var size_z := clampf(b.distance_to(c),5.5,14)
                 sites.append([(a+c)*.5,-(b-a).angle(),size_x,size_z,item[0] in ["industrial","warehouse","barn"]])
             return
-    procedural(urban)
+    if region:
+        network(urban)
+    else:
+        procedural(urban)
 
 func fill_polygon(poly: PackedVector2Array, value: float) -> void:
     if poly.size()<3:
@@ -73,6 +89,175 @@ func fill_polygon(poly: PackedVector2Array, value: float) -> void:
         cuts.sort()
         for i in range(1,cuts.size(),2):
             raster.fill_rect(Rect2i(cuts[i-1],y,cuts[i]-cuts[i-1]+1,1),Color(0,0,0,value))
+
+# The base polygons also fill unmapped space in the optional local extracts.
+# Alpha .30/.35/.41 marks rotations of arable crops, .55 pasture, .85 wood.
+func fields() -> void:
+    var rand := RandomNumberGenerator.new()
+    rand.seed = seed_value+587
+    woods.seed = seed_value+1517
+    woods.frequency = .0075 if extent>=500 else .018
+    woods.fractal_octaves = 3
+    var steppe := region.name=="ukraine"
+    var width := clampf(extent*.22,48.,155.)
+    var pitch := Vector2(width,width*1.24)
+    if steppe:
+        pitch *= Vector2(2.4,1.43)
+    field_angle = rand.randf_range(-.36,.36)
+    var skew := .043 if steppe else .19
+    var limit := Vector2i((Vector2.ONE*extent*1.44/pitch).ceil())+Vector2i.ONE
+    var previous: Array[Vector2] = []
+    for z in range(-limit.y,limit.y+1):
+        var line: Array[Vector2] = []
+        for x in range(-limit.x,limit.x+1):
+            var drift := Vector2(rand.randf_range(-skew,skew),rand.randf_range(-skew,skew))
+            var p := ((Vector2(x,z)+drift)*pitch).rotated(field_angle)
+            line.append(p)
+            if previous.is_empty() or line.size()<2:
+                continue
+            var a := previous[line.size()-2]
+            var b := previous[line.size()-1]
+            var center := (a+p)*.5
+            var growth := woods.get_noise_2dv(center)
+            var forest_threshold := .48-metadata.forest_cover*.47
+            if region.name=="forest":
+                forest_threshold -= .3
+            elif steppe or region.name in ["desert","urban"]:
+                forest_threshold += .32
+            var crop := rand.randf()
+            var use := .30 if crop<.29 else (.41 if crop<.53 else .35)
+            if growth>forest_threshold:
+                use = .85
+            elif region.name=="desert" or (not steppe and crop>.69):
+                use = .55
+            fill_polygon(PackedVector2Array([a,b,p,line[-2]]),use)
+            if region.name in ["desert","urban"] or rand.randf()>(.83 if steppe else .36):
+                continue
+            var n := ceili(a.distance_to(b)/(4.6 if steppe else 7.5))
+            for j in range(1,n):
+                if rand.randf()<.13:
+                    continue
+                var pos := a.lerp(b,float(j)/n)+Vector2(rand.randf_range(-1.,1.),rand.randf_range(-1.,1.))
+                if absf(pos.x)>extent:
+                    continue
+                if absf(pos.y)<extent and belts.size()<2200:
+                    belts.append(pos)
+        previous = line
+
+func hub(at: Vector2, radius: float, rand: RandomNumberGenerator) -> Vector2:
+    var best := at
+    var score := INF
+    for i in 9:
+        var p := at+Vector2.from_angle(rand.randf()*TAU)*radius*rand.randf()
+        var h := region.natural(p)
+        var slope := absf(region.natural(p+Vector2(12,0))-h)+absf(region.natural(p+Vector2(0,12))-h)
+        var cost := slope+maxf(0.,woods.get_noise_2dv(p))*.52+.17*p.distance_to(at)/radius
+        if cost<score:
+            best = p
+            score = cost
+    hubs.append(best)
+    return best
+
+# Every link terminates at a shared graph node. Keep bend offsets small on
+# long farming lanes and favor low grades on the winding village approaches.
+func link(a: Vector2, b: Vector2, width: float, kind: String, rand: RandomNumberGenerator) -> void:
+    var axis := a.direction_to(b)
+    var span := a.distance_to(b)
+    var bends := clampi(ceili(span/94.),1,16)
+    var amplitude := minf(span*.082,46.)*(.17 if region.name=="ukraine" else 1.)
+    var bend := rand.randf_range(-amplitude,amplitude)
+    var before := a
+    for j in range(1,bends+1):
+        var t := float(j)/bends
+        var point := b
+        if j<bends:
+            var mid := a.lerp(b,t)+axis.orthogonal()*sin(PI*t)*bend
+            var target := lerpf(region.natural(a),region.natural(b),t)
+            var best := INF
+            for k in [-1,0,1]:
+                var trial: Vector2 = mid+axis.orthogonal()*amplitude*.16*k
+                var cost := absf(region.natural(trial)-target)+.22*absi(k)
+                if cost<best:
+                    point = trial
+                    best = cost
+        segment(before,point,width,kind)
+        before = point
+
+func network(urban: bool) -> void:
+    var rand := RandomNumberGenerator.new()
+    rand.seed = seed_value+823
+    var center := hub(Vector2.ZERO,extent*.12,rand)
+    var steppe := region.name=="ukraine"
+    var spacing := .54 if not urban else .41
+    var skew := rand.randf_range(-.09,.09) if steppe else rand.randf_range(-.32,.32)
+    var side_nodes: Array[Vector2] = []
+    for side in [-1,1]:
+        var arm: Vector2 = Vector2(spacing,skew)*extent*side
+        var node := hub(center+arm,extent*(.044 if steppe else .105),rand)
+        side_nodes.append(node)
+        link(center,node,7.6,"primary",rand)
+        link(node,Vector2((extent-1.)*side,node.y+arm.y*.44),6.7,"secondary",rand)
+    for side in [-1,1]:
+        var junction := hub(Vector2(center.x*.55,side*extent*.51),extent*.085,rand)
+        link(center,junction,7.,"primary",rand)
+        link(junction,Vector2(0,side*(extent-1.)),6.2,"secondary",rand)
+        for flank in 2:
+            var node := side_nodes[flank]
+            if not urban and (side>0)==(flank==1) and (steppe or rand.randf()>.31*metadata.road_density):
+                continue
+            var farm := hub(Vector2(node.x,junction.y),extent*(.04 if steppe else .14),rand)
+            link(node,farm,5.2,"residential",rand)
+            link(farm,junction,5.4 if urban else 4.2,"residential" if urban else "service",rand)
+    var parcels := []
+    for road in roads:
+        var axis: Vector2 = road.a.direction_to(road.b)
+        var length: float = road.a.distance_to(road.b)
+        var frontage := (18. if urban else (30. if steppe else 22.))/clampf(metadata.settlement_density,.75,1.25)
+        var count := maxi(1,floori(length/frontage))
+        for i in count:
+            var point: Vector2 = road.a.lerp(road.b,(i+.5)/count)
+            var distance := INF
+            for node in hubs:
+                distance = minf(distance,node.distance_to(point))
+            var reach := (172. if steppe else 106.)*metadata.settlement_density
+            if extent>=500 and not urban and distance>reach and rand.randf()>.05:
+                continue
+            for side in [-1,1]:
+                var workshop: bool = road.kind=="service" or (urban and rand.randf()<.31)
+                var large: bool = workshop or (distance>reach*.6 and rand.randf()<.42)
+                var depth := rand.randf_range(8.,11.) if large else rand.randf_range(6.,8.8)
+                var width := rand.randf_range(10.,13.) if large else rand.randf_range(6.4,9.)
+                var offset := rand.randf_range(10.,13.)+(3.8 if large or steppe else 0.)
+                var lot: Vector2 = point+axis.orthogonal()*side*(road.w*.5+offset)
+                var facing := -axis.angle()+(PI if side<0 else 0.)
+                var kind := "brick" if rand.randf()<(.66 if steppe else .29) else "farm"
+                if urban:
+                    kind = "works" if workshop else "apartments"
+                elif large:
+                    kind = "works" if workshop and "industrial" in metadata.strategic_tags and rand.randf()<.38 else "barn"
+                elif rand.randf()<.13:
+                    kind = "barn"
+                parcels.append([lot,facing,width,depth,workshop,kind,distance+rand.randf()*21.])
+    parcels.sort_custom(func(a,b):return a[6]<b[6])
+    sites = parcels
+
+func pad(center: Vector2, radius: float, height: float) -> void:
+    var margin := Vector2.ONE*(radius+4.)
+    var lo := Vector2i(((center-margin)/32.).floor())
+    var hi := Vector2i(((center+margin)/32.).floor())
+    for x in range(lo.x,hi.x+1):
+        for z in range(lo.y,hi.y+1):
+            var key := Vector2i(x,z)
+            if not pads.has(key):
+                pads[key] = []
+            pads[key].append([center,radius,height])
+
+func foundation(p: Vector2, h: float) -> float:
+    for row in pads.get(Vector2i((p/32.).floor()),[]):
+        var d: float = p.distance_to(row[0])-row[1]
+        if d<4.:
+            return lerpf(row[2],h,smoothstep(-.5,4.,d))
+    return h
 
 func procedural(urban: bool) -> void:
     var rand := RandomNumberGenerator.new()
@@ -175,6 +360,10 @@ func clear(p: Vector2, radius: float) -> bool:
         return false
     if raster.get_pixelv(pixel(p)).a>.96:
         return false
+    if region and radius>4. and not origin.is_empty():
+        for i in 8:
+            if raster.get_pixelv(pixel(p+Vector2.from_angle(i*PI*.25)*radius)).a>.96:
+                return false
     for road in bins.get(Vector2i((p/64).floor()),[]):
         if Geometry2D.get_closest_point_to_segment(p,road.a,road.b).distance_squared_to(p)<pow(road.w*.5+radius+1.6,2):
             return false

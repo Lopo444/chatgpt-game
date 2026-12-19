@@ -207,6 +207,11 @@ func refresh_impact(center: Vector3, radius: float) -> void:
                 var point := center.clamp(mid-Vector3.ONE*cell_size*.5,mid+Vector3.ONE*cell_size*.5)
                 var delta := absf(terrain.base_surface(point)-terrain.elevation_at(point))
                 var slope: float = maxf(terrain.relief.grade(point,Vector3.RIGHT,0.),terrain.relief.grade(point,Vector3.BACK,0.))
+                # Deep overlapping impacts can bottom out at the excavation
+                # cap. Check the approaches too when both tracks sit on that flat floor.
+                if terrain.region and kind=="vehicle" and delta>1.28 and slope<=.54:
+                    for axis in [Vector3.RIGHT,Vector3.BACK,Vector3.LEFT,Vector3.FORWARD]:
+                        slope = maxf(slope,terrain.relief.grade(point+axis*.9,axis,0.))
                 var base: float = costs[kind][y*grid_size+x]
                 var load_factor := delta+slope*.8
                 grid.set_point_weight_scale(cell,maxf(1.,base)+load_factor*(4. if kind=="vehicle" else .65))

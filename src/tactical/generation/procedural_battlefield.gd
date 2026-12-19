@@ -91,6 +91,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         if district_version>=2:
             terrain_services.region = Region.new()
             terrain_services.region.configure(metadata,size_name,half_extent,map_seed,saved_profile)
+        district.region = terrain_services.region
+        district.metadata = metadata
         district.init(half_extent,size_name,map_seed,biome=="urban")
         terrain_services.plan = district
         terrain_services.noise.frequency = 0.0021 if half_extent>=500 else 0.004
@@ -746,6 +748,10 @@ func _district_sites() -> void:
         var p: Vector2 = row[0]
         var radius := Vector2(row[2],row[3]).length()*.5
         var pos := Vector3(p.x,0,p.y)
+        if district.region and not district.origin.is_empty() and not district.bins.get(Vector2i((p/64.).floor()),[]).any(
+            func(r):return r.kind!="water" and Geometry2D.get_closest_point_to_segment(p,r.a,r.b).distance_to(p)<36.):
+            district.rejected += 1
+            continue
         if not district.clear(p,radius+1) or not _clear_site(pos,radius+4.5) or terrain_services._slope_at(pos)>.095:
             district.rejected += 1
             continue
@@ -754,7 +760,21 @@ func _district_sites() -> void:
         var cottage: bool = half_extent>=500 and not row[4] and (not district.origin.is_empty() or index%8!=2)
         if cottage:
             dimensions.y = rng.randf_range(4.9,7.0)
-        _structure(pos,2 if row[4] else index,dimensions,row[1],cottage)
+        var recipe := ""
+        if district.region:
+            if row.size()>5:
+                recipe = row[5]
+            elif row[4]:
+                recipe = "works" if index%3==0 else "barn"
+            elif index%9==0:
+                recipe = "barn"
+            else:
+                recipe = "brick" if index%4<(3 if district.region.name=="ukraine" else 1) else "farm"
+            cottage = recipe in ["brick","farm","barn"] and biome!="desert"
+            if cottage:
+                dimensions.y = rng.randf_range(4.6,6.1) if district.region.name=="ukraine" else rng.randf_range(5.6,7.2)
+            district.pad(p,radius,terrain_services.elevation_at(pos))
+        _structure(pos,2 if row[4] else index,dimensions,row[1],cottage,recipe)
         if half_extent>=500:
             district.access(p,row[1],dimensions.z)
         district.accepted.append([p,radius])
@@ -786,7 +806,10 @@ func _create_structure_kits()->void:
 
 func _clear_site(pos: Vector3, radius: float) -> bool:
     for obstacle in obstacles:
-        if pos.distance_to(obstacle.position)<radius+float(obstacle.radius):
+        var delta: Vector3 = pos-obstacle.position
+        if terrain_services.region:
+            delta.y = 0.
+        if delta.length()<radius+float(obstacle.radius):
             return false
     return true
 
@@ -795,7 +818,8 @@ func _structure(
     index: int,
     dimensions := Vector3.ZERO,
     heading := 0.0,
-    cottage := false
+    cottage := false,
+    recipe := ""
 ) -> void:
     position.y = terrain_services.elevation_at(
         position
@@ -964,6 +988,8 @@ func _structure(
             kind = "works" if zone>.05 or variant%9==2 else "apartments"
         elif variant%7==3 and biome not in ["desert","coastal"]:
             kind = "barn"
+        if not recipe.is_empty():
+            kind = recipe
         if biome=="desert":
             kind = "apartments" if index%4 else "works"
         for part in body.get_children():
@@ -1047,14 +1073,22 @@ func _create_forest_multimesh() -> void:
         if obj.has("garrison"):
             var size: Vector3 = obj.node.find_children("*","CollisionShape3D",false,false)[0].shape.size
             var half := Vector2(size.x,size.z)*.5
+            if district and district.region:
+                half = Vector2.ONE*obj.radius
             footprints.append(Rect2(Vector2(obj.position.x,obj.position.z)-half,half*2).grow(1.3))
 
+    var regional: bool = district!=null and district.region!=null
+    var planted := {}
+    var belt_count := mini(count/4,district.belts.size()) if regional else 0
     for i in range(count):
         var position: Vector3 = _random_position(8.0)
 
         if district and half_extent>=500 and i%8!=0 and not tree_transforms.is_empty():
             var previous := tree_transforms[-1].origin
             position = previous+Vector3(sin(i*8.7),0,cos(i*3.48))*float(4+i%11)
+        if i<belt_count:
+            var belt: Vector2 = district.belts[i*district.belts.size()/belt_count]
+            position = Vector3(belt.x,0,belt.y)
         position.y = (
             terrain_services.elevation_at(position)
         )
@@ -1080,7 +1114,22 @@ func _create_forest_multimesh() -> void:
             var p := Vector2(position.x,position.z)
             var use := district.sample(position).a
             var grove := terrain_services.noise.get_noise_2d(p.x*5+182,p.y*5-331)
-            if not district.clear(p,1.8) or (use<.8 and (grove<-.08 or (use>.24 and use<.5 and i%13!=0))):
+            if regional:
+                if not district.clear(p,1.8) or (use>.63 and use<.7):
+                    continue
+                var density_field := district.woods.get_noise_2dv(p)+grove*.35
+                if i>=belt_count:
+                    if use>.24 and use<.5 and density_field<.52:
+                        continue
+                    if use<.8 and density_field<(-.14 if biome=="forest" else .035):
+                        continue
+                    if use>.8 and density_field<-.34:
+                        continue
+                var key := Vector2i((p/2.75).floor())
+                if planted.has(key):
+                    continue
+                planted[key] = true
+            elif not district.clear(p,1.8) or (use<.8 and (grove<-.08 or (use>.24 and use<.5 and i%13!=0))):
                 continue
         var clear := true
         for footprint in footprints:

@@ -16,11 +16,7 @@ func run():
         print("Footwork requires the detailed Phase 4 rig")
         quit()
         return
-    var p := Vector3(20,0,23)
-    for i in range(15,60):
-        p.x = i
-        if f.terrain_services.route_weight(p,false)>1 and not f.obstacles.any(func(o):return o.position.distance_to(p)<o.radius+6):
-            break
+    var p := preload("res://tests/terrain_fixture.gd").soil_lane(f)
     f.camera.position = p+Vector3.UP*3
     var base: float = f.terrain_height_at(p)
     f.damage.crater(f,p)
