@@ -25,7 +25,7 @@ Standalone tactical play starts paused. Queue a soldier, squad or vehicle order 
 - Split, merge and disband idle reserves. A template sets authorized strength. Survivors and equipment go back to national stock on disbandment. Enable replacements for hourly delivery at home. Active participants, inbound support and moving groups are locked.
 - Recruit from finite eligibility, then train completed recruits. Order equipment against materials, energy, components and cash. A single prepaid queue holds 12 jobs per country. Manufacturing scales with staffed industrial capacity up to nominal speed. Open Economy for stock, output, prices, employment, government funds, defense spending and construction.
 - Idle groups incur hourly maintenance. Fuel and components replenish aggregate supply. Home roads improve throughput. Replacements consume fuel, funds and reserves. Combat and travel draw down supply. No separate ammunition ledger, physical depots, connected supply routes or international trade yet. Eligible pools are scenario allowances, independent of civilian employment.
-- Settings stores fullscreen, mute and initial speed locally. Continue loads the most recent valid slot by timestamp.
+- Settings stores fullscreen, mute and initial speed locally. Continue loads the most recent valid slot by timestamp. The toolbar and pause menu both ask before overwriting any occupied save slot, even if the existing file is unreadable or incompatible.
 
 ## State and scheduling
 

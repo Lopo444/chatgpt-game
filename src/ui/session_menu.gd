@@ -159,9 +159,10 @@ func slots(saving: bool) -> void:
 	page("Save Game" if saving else "Load Game")
 	for slot in range(1,4):
 		var info = game.get_save_slot_info(slot)
-		var title := "Slot %d   /   %s" % [slot,str(info.saved_at) if info.valid else "Empty"]
+		var status: String = str(info.saved_at) if info.valid else ("Invalid" if info.exists else "Empty")
+		var title := "Slot %d   /   %s" % [slot,status]
 		var callback := use_slot.bind(slot,saving)
-		if not saving or info.valid:
+		if not saving or info.exists:
 			callback = confirm.bind("Overwrite slot %d?" % slot if saving else "Replace current session?",callback)
 		action(title,callback).disabled = not saving and not info.valid
 	action("Back",home)

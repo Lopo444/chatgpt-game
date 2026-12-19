@@ -43,6 +43,8 @@ var map_mode_buttons: Dictionary[int, Button] = {}
 var economic_industry_buttons: Dictionary[String, Button] = {}
 var slot_buttons: Dictionary[int, Button] = {}
 var slot_action: String = "load"
+var pending_save_slot := 0
+var save_confirmation := ConfirmationDialog.new()
 
 
 func _ready() -> void:
@@ -111,6 +113,13 @@ func _build_ui() -> void:
 	slot_panel = _create_centered_panel("Save Slots")
 	_build_slot_panel(slot_panel)
 	add_child(slot_panel)
+
+	save_confirmation.name = "SaveOverwriteConfirmation"
+	save_confirmation.title = "Overwrite save?"
+	save_confirmation.get_ok_button().text = "Overwrite"
+	save_confirmation.confirmed.connect(_overwrite_save_slot)
+	save_confirmation.canceled.connect(func(): pending_save_slot = 0)
+	add_child(save_confirmation)
 
 	status_label = UI.label(chrome,"",UI.FONT,UI.MINT)
 	status_label.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
@@ -688,7 +697,19 @@ func _on_regional_map_pressed() -> void:
 func _on_slot_pressed(slot: int) -> void:
 	if slot_action == "load":
 		game_manager.load_game(slot)
-	else:
+		return
+	if game_manager.get_save_slot_info(slot).exists:
+		pending_save_slot = slot
+		save_confirmation.dialog_text = "Overwrite the existing save in slot %d?" % slot
+		save_confirmation.popup_centered()
+		return
+	game_manager.save_game(slot)
+
+
+func _overwrite_save_slot() -> void:
+	var slot := pending_save_slot
+	pending_save_slot = 0
+	if slot > 0 and slot_action == "save":
 		game_manager.save_game(slot)
 
 
