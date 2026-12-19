@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared 8 m reference shell. Encode wall, tile and trim groups in vertex alpha.
 const TrimAsset = preload("res://assets/models/buildings/bld_village_trim_v01.glb")
+const RuralFacade = preload("res://src/tactical/generation/rural_facade_catalog.gd")
 static var designs := {}
 static var trim_meshes: Array[Mesh] = []
 static var trim_atlas: Texture2D
@@ -21,16 +22,18 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
         st.set_normal(frame*buffers[Mesh.ARRAY_NORMAL][i])
         st.add_vertex(basis*center+frame*(buffers[Mesh.ARRAY_VERTEX][i]*size))
 
-func make(style: int, legacy_finish := true, use_trim := false) -> MeshInstance3D:
+func make(style: int, legacy_finish := true, use_trim := false, recipe := -1) -> MeshInstance3D:
     var authored := use_trim and _load_trim()
-    var key := "entry_"+str(style) if authored else str(style)
+    var modular := authored and RuralFacade.is_valid(recipe)
+    var design_style := RuralFacade.silhouette_style(recipe) if modular else style
+    var key := RuralFacade.identifier(recipe) if modular else ("entry_"+str(style) if authored else str(style))
     var home := MeshInstance3D.new()
     home.name = "Masonry"
     if not designs.has(key):
         buffers = block.get_mesh_arrays()
         st.begin(Mesh.PRIMITIVE_TRIANGLES)
-        var wall: Color = [Color(.77,.65,.44),Color(.69,.73,.69),Color(.53,.37,.24),Color(.65,.55,.38)][style]
-        var roof: Color = [Color(.55,.18,.085,.5),Color(.21,.23,.26,.5),Color(.36,.20,.12,.5),Color(.33,.16,.09,.5)][style]
+        var wall: Color = [Color(.77,.65,.44),Color(.69,.73,.69),Color(.53,.37,.24),Color(.65,.55,.38)][design_style]
+        var roof: Color = [Color(.55,.18,.085,.5),Color(.21,.23,.26,.5),Color(.36,.20,.12,.5),Color(.33,.16,.09,.5)][design_style]
         var base := Color(.24,.23,.21,.12)
         var lintel := Color(.55,.51,.41,.12)
         var trim := Color(.115,.079,.052,.12)
@@ -52,8 +55,16 @@ func make(style: int, legacy_finish := true, use_trim := false) -> MeshInstance3
         for face in 4:
             var yaw := face*PI*.5
             if authored:
-                _opened_wall(yaw,face%2==0,wall)
+                if modular:
+                    _recipe_wall(yaw,face%2==0,wall,recipe)
+                else:
+                    _opened_wall(yaw,face%2==0,wall)
             for x in [-2.43,0.,2.43]:
+                if modular:
+                    var door: bool = x==0. and face%2==0
+                    var variant := RuralFacade.profile(recipe,door,face%2!=0)
+                    _recipe_opening(yaw,x,door,variant,design_style)
+                    continue
                 if x==0 and face%2==0:
                     if authored:
                         _authored_opening(yaw,x,true,style)
@@ -76,6 +87,8 @@ func make(style: int, legacy_finish := true, use_trim := false) -> MeshInstance3
     home.mesh = designs[key]
     if authored:
         home.set_meta("authored_village_trim",true)
+    if modular:
+        home.set_meta("rural_facade_id",RuralFacade.identifier(recipe))
     if not legacy_finish:
         return home
     var mat := StandardMaterial3D.new()
@@ -130,6 +143,67 @@ func _authored_opening(yaw: float, x: float, doorway: bool, style: int) -> void:
             st.set_normal(frame * normals[i])
             st.add_vertex(frame * (anchor + positions[i]))
 
+func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: int) -> void:
+    if doorway and profile==RuralFacade.DOOR_TRANSOM:
+        # The original authored transom matches this exact catalog cutout.
+        _authored_opening(yaw,x,true,style)
+        return
+    var cut := RuralFacade.aperture(profile,doorway)
+    var w := cut.size.x
+    var h := cut.size.y
+    var y := cut.get_center().y
+    var trim := Color(.76,.50,.38,.15) # atlas-trim channel
+    var timber := Color(.48,.33,.24,.15)
+    var pale := Color(.53,.51,.46,.12)
+    for side in [-1,1]:
+        box(Vector3(x+side*(w*.5-.037),y,3.975),Vector3(.105,h,.31),trim,yaw,0.,true)
+    box(Vector3(x,cut.end.y-.032,3.978),Vector3(w+.12,.118,.29),trim,yaw,0.,true)
+    if doorway:
+        box(Vector3(x,cut.position.y+.018,4.025),Vector3(w+.19,.118,.45),pale,yaw)
+        _recipe_door(yaw,x,cut,profile,timber)
+    else:
+        box(Vector3(x,cut.position.y+.001,4.033),Vector3(w+.23,.112,.38),pale,yaw)
+        _recipe_window(yaw,x,cut,profile,trim)
+
+func _recipe_door(yaw: float, x: float, cut: Rect2, profile: int, timber: Color) -> void:
+    var y := cut.get_center().y
+    var h := cut.size.y
+    var w := cut.size.x
+    var panel := Color(.53,.40,.31,.15)
+    # A dark base backstops the two-leaf seam. All the wood sits in the reveal.
+    box(Vector3(x,y,3.765),Vector3(w-.10,h-.075,.04),Color(.12,.08,.061,.12),yaw)
+    if profile==RuralFacade.DOOR_PAIRED:
+        for side in [-1,1]:
+            var leaf: float = x+side*w*.226
+            box(Vector3(leaf,y,3.827),Vector3(w*.418,h-.11,.082),timber,yaw,0.,true)
+            for dy in [-.44,.43]:
+                box(Vector3(leaf,y+dy,3.88),Vector3(w*.32,.078,.027),panel,yaw,0.,true)
+            box(Vector3(leaf-side*.13,y-.08,3.903),Vector3(.076,.038,.04),Color(.54,.37,.21,.12),yaw)
+    else:
+        box(Vector3(x,y,3.829),Vector3(w-.122,h-.11,.079),timber,yaw,0.,true)
+        for side in [-.29,-.10,.10,.29]:
+            box(Vector3(x+side*w,y+.01,3.878),Vector3(.016,h-.18,.02),Color(.115,.078,.047,.12),yaw)
+        for dy in [-.62,.55]:
+            box(Vector3(x,y+dy,3.895),Vector3(w-.20,.097,.052),panel,yaw,0.,true)
+        box(Vector3(x+w*.30,y-.07,3.915),Vector3(.13,.033,.058),Color(.48,.33,.20,.12),yaw)
+
+func _recipe_window(yaw: float, x: float, cut: Rect2, profile: int, trim: Color) -> void:
+    var y := cut.get_center().y
+    var h := cut.size.y
+    var w := cut.size.x
+    var glass := Color(.16,.24,.26,.21)
+    box(Vector3(x,y,3.816),Vector3(w-.105,h-.083,.034),glass,yaw)
+    # Three discernible glazing patterns: sash, tall transom and three lights.
+    if profile==RuralFacade.WINDOW_NARROW:
+        box(Vector3(x,y+.15,3.876),Vector3(w-.115,.057,.046),trim,yaw,0.,true)
+    elif profile==RuralFacade.WINDOW_TALL:
+        box(Vector3(x,y+.44,3.88),Vector3(w-.115,.067,.046),trim,yaw,0.,true)
+        box(Vector3(x,y-.235,3.88),Vector3(.056,h*.69,.046),trim,yaw,0.,true)
+    else:
+        for side in [-1,1]:
+            box(Vector3(x+side*w*.157,y,3.88),Vector3(.058,h-.11,.05),trim,yaw,0.,true)
+
+
 func _wall_patch(left: float, right: float, floor_y: float, cap: float, yaw: float, wall: Color) -> void:
     if right-left <= .001 or cap-floor_y <= .001:
         return
@@ -154,6 +228,19 @@ func _opened_wall(yaw: float, entries: bool, wall: Color) -> void:
         _wall_patch(x-half,x+half,.26,bottom,yaw,wall)
         _wall_patch(x-half,x+half,top,3.66,yaw,wall)
         cursor = x+half
+    _wall_patch(cursor,4.0,.26,3.66,yaw,wall)
+
+func _recipe_wall(yaw: float, entries: bool, wall: Color, recipe: int) -> void:
+    var cursor := -4.0
+    for x in [-2.43,0.,2.43]:
+        var is_entry: bool = entries and x==0.
+        var cut := RuralFacade.aperture(RuralFacade.profile(recipe,is_entry,not entries),is_entry)
+        var left: float = x+cut.position.x
+        var right: float = x+cut.end.x
+        _wall_patch(cursor,left,.26,3.66,yaw,wall)
+        _wall_patch(left,right,.26,cut.position.y,yaw,wall)
+        _wall_patch(left,right,cut.end.y,3.66,yaw,wall)
+        cursor = right
     _wall_patch(cursor,4.0,.26,3.66,yaw,wall)
 
 
@@ -237,9 +324,9 @@ func entrance(yaw: float, trim: Color, lintel: Color, roof: Color) -> void:
         box(Vector3(0,step*.105,4.67-step*.25),Vector3(1.74,.15,.32),lintel,yaw)
     box(Vector3(0,2.75,4.41),Vector3(1.94,.13,1.12),roof,yaw,.13)
 
-func regional(kind: String, style: int, palette) -> MeshInstance3D:
+func regional(kind: String, style: int, palette, recipe := -1) -> MeshInstance3D:
     var cottage := kind in ["farm","brick"]
-    var shell := make(style,false,true) if cottage else block_shell(kind,style)
+    var shell := make(style,false,true,recipe) if cottage else block_shell(kind,style)
     var paint := ShaderMaterial.new()
     paint.shader = preload("res://src/tactical/generation/masonry.gdshader")
     palette.bind(paint,palette.catalog.shells[kind])

@@ -36,6 +36,8 @@ var seed_value:=1
 const District = preload("res://src/tactical/generation/district.gd")
 var district: District
 const Landscape = preload("res://src/tactical/generation/landscape.gd")
+const RuralFacade := preload("res://src/tactical/generation/rural_facade_catalog.gd")
+var rural_facades := true
 var saved_weather := {}
 var landscape: Landscape
 var ground_cover
@@ -68,6 +70,7 @@ var asset_root:="res://assets/tactical/"
 
 func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,metadata_path:String = "res://data/tactical/strategic_region.json", location:Dictionary = {})->Dictionary:
     var started:=Time.get_ticks_msec()
+    rural_facades = not "--rural-facades-off" in OS.get_cmdline_user_args()
     root=Node3D.new();root.name="GeneratedBattlefield";parent.add_child(root)
     half_extent=float(SIZE_HALF.get(size_name,100.0));biome=biome_name;seed_value=map_seed;rng.seed=map_seed
     if location.is_empty():
@@ -834,6 +837,12 @@ func _structure(
     if dimensions!=Vector3.ZERO:
         size = dimensions
         body.rotation.y = heading
+    # This recipe only affects the visual shell. It must neither call rng
+    # nor alter placement, sockets, garrison sizing or save reconstruction.
+    var facade_recipe := -1
+    if rural_facades and ((cottage and half_extent>=500 and recipe not in ["farm","barn"])
+            or (district and landscape.keep_private_shell_layout)):
+        facade_recipe = RuralFacade.choose(seed_value,Vector2(position.x,position.z))
     # Compact maps retain authored entrance/opening markers underneath
     # the regional shell. Larger village lots use their original kit.
     if cottage and half_extent>=500:
@@ -845,7 +854,7 @@ func _structure(
             home = _timber_barn(index%4)
         else:
             var village := preload("res://src/tactical/generation/village_house.gd")
-            home = village.new().make(index%4,false,true)
+            home = village.new().make(index%4,false,true,facade_recipe)
             home.material_override = landscape.cottage_material(finish,index%4)
             village.bind_trim(home)
         body.set_meta("visual_architecture",finish)
@@ -1000,7 +1009,8 @@ func _structure(
             match kind:
                 "farm": cover = _farmhouse(style)
                 "barn": cover = _timber_barn(style)
-                _: cover = preload("res://src/tactical/generation/village_house.gd").new().regional(kind,style,landscape)
+                _: cover = preload("res://src/tactical/generation/village_house.gd").new().regional(
+                    kind,style,landscape,facade_recipe if kind=="brick" else -1)
             for part in body.get_children():
                 if part is Node3D and not part is CollisionShape3D:
                     part.hide()
