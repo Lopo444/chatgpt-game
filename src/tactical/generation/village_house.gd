@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shared 8 m reference shell. Encode wall, tile and trim groups in vertex alpha.
 const TrimAsset = preload("res://assets/models/buildings/bld_village_trim_v01.glb")
+const EstateTallCasement := preload("res://src/tactical/generation/estate_tall_casement.gd")
 const RoofAsset = preload("res://assets/models/buildings/bld_rural_roof_kit_v01.glb")
 const ROOF_IDS := ["gable","hip","half_hip"]
 # Immutable recipe mapping: neither facade IDs nor the battlefield RNG move.
@@ -28,7 +29,7 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
         st.set_normal(frame*buffers[Mesh.ARRAY_NORMAL][i])
         st.add_vertex(basis*center+frame*(buffers[Mesh.ARRAY_VERTEX][i]*size))
 
-func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, roof_variants := true) -> MeshInstance3D:
+func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, roof_variants := true, estate_tall_casement := false) -> MeshInstance3D:
     var authored := use_trim and _load_trim()
     var modular := authored and RuralFacade.is_valid(recipe)
     var design_style := RuralFacade.silhouette_style(recipe) if modular else style
@@ -38,6 +39,11 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, ro
         if wanted>0 and _load_roofs():
             roof_type = wanted
     var key: String = RuralFacade.identifier(recipe)+"/"+ROOF_IDS[roof_type] if modular else ("entry_"+str(style) if authored else str(style))
+    var casement: Mesh
+    if estate_tall_casement and modular and RuralFacade.identifier(recipe)=="v1/estate_cottage":
+        casement = EstateTallCasement.part()
+        if casement:
+            key += "/tall_casement"
     var home := MeshInstance3D.new()
     home.name = "Masonry"
     if not designs.has(key):
@@ -81,7 +87,7 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, ro
                 if modular:
                     var door: bool = x==0. and face%2==0
                     var variant := RuralFacade.profile(recipe,door,face%2!=0)
-                    _recipe_opening(yaw,x,door,variant,design_style)
+                    _recipe_opening(yaw,x,door,variant,design_style,casement)
                     continue
                 if x==0 and face%2==0:
                     if authored:
@@ -111,6 +117,8 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, ro
         if InteriorPilot.allowed(id):
             home.add_child(InteriorPilot.new())
         home.set_meta("rural_roof_id",ROOF_IDS[roof_type])
+        if casement:
+            home.set_meta("estate_tall_casement",true)
     if not legacy_finish:
         return home
     var mat := StandardMaterial3D.new()
@@ -196,7 +204,7 @@ func _authored_opening(yaw: float, x: float, doorway: bool, style: int) -> void:
             st.set_normal(frame * normals[i])
             st.add_vertex(frame * (anchor + positions[i]))
 
-func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: int) -> void:
+func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: int, casement: Mesh = null) -> void:
     if doorway and profile==RuralFacade.DOOR_TRANSOM:
         # The original authored transom matches this exact catalog cutout.
         _authored_opening(yaw,x,true,style)
@@ -213,6 +221,10 @@ func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: i
     var trim := Color(.76,.50,.38,.15) # atlas-trim channel
     var timber := Color(.48,.33,.24,.15)
     var pale := Color(.53,.51,.46,.12)
+    if not doorway and profile==RuralFacade.WINDOW_TALL and casement:
+        box(Vector3(x,cut.position.y+.001,4.033),Vector3(w+.23,.112,.38),pale,yaw)
+        _append_estate_casement(casement,yaw,x)
+        return
     for side in [-1,1]:
         box(Vector3(x+side*(w*.5-.037),y,3.975),Vector3(.105,h,.31),trim,yaw,0.,true)
     box(Vector3(x,cut.end.y-.032,3.978),Vector3(w+.12,.118,.29),trim,yaw,0.,true)
@@ -246,6 +258,19 @@ func _recipe_door(yaw: float, x: float, cut: Rect2, profile: int, timber: Color)
         for dy in [-.62,.55]:
             box(Vector3(x,y+dy,3.895),Vector3(w-.20,.097,.052),panel,yaw,0.,true)
         box(Vector3(x+w*.30,y-.07,3.915),Vector3(.13,.033,.058),Color(.48,.33,.20,.12),yaw)
+
+func _append_estate_casement(part: Mesh, yaw: float, x: float) -> void:
+    var a := part.surface_get_arrays(0)
+    var positions: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+    var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+    var colors: PackedColorArray = a[Mesh.ARRAY_COLOR]
+    var face := Basis(Vector3.UP,yaw)
+    for i in a[Mesh.ARRAY_INDEX]:
+        st.set_uv(uv[i])
+        st.set_normal(face*normals[i])
+        st.set_color(colors[i])
+        st.add_vertex(face*(positions[i]+Vector3(x,0.,0.)))
 
 func _recipe_window(yaw: float, x: float, cut: Rect2, profile: int, trim: Color) -> void:
     var y := cut.get_center().y

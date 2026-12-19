@@ -19,3 +19,25 @@ godot --headless --path . --script res://tests/first_battle_test.gd
 ```
 
 Use `baseline` instead of `authored` for the matching 1080p pre-change eye, RTS and detail cameras. A/B previews are CPU Blender visualizations with the bundled brick and tile swatches. They are not Godot screenshots or GPU frame-rate evidence.
+
+## Optional estate tall casement
+
+Off by default. `--estate-tall-casement` selects ten existing Tall apertures
+on portable, modern v5 temperate `v1/estate_cottage` modular brick homes,
+outside Performance. Fitted standalone homes, older or private paths and
+other trim or pane codes remain unchanged.
+
+The replacement uses the same window silhouette and recessed whole panes.
+Within the 72-triangle insert, narrow inner jamb bevels replace buried end
+faces. The lower mullion meets its crossbar without coplanar overlap; the stone sill is still generated separately at its original
+location. The single shared masonry surface retains the existing trim
+atlas, with muted weathered timber and a subdued opaque glass treatment on
+the dedicated window lanes instead of extra images or render nodes. Walls,
+roof, doors, sills, seed/RNG, collision, routes, garrison ports and saves
+are not modified. An absent or incompatible resource keeps stock even
+when editor import metadata is stale.
+
+- Runtime: `assets/models/buildings/bld_estate_tall_casement_v01.glb`
+- Editable: `assets/source/blender/buildings/bld_estate_tall_casement_v01.blend`, original module.
+- Test: run `--headless --path . --script res://tests/estate_tall_casement_test.gd`
+  under `FIELD_PORTABLE=1`, then repeat with `-- --estate-tall-casement`.

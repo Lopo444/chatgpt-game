@@ -12,6 +12,7 @@ uniform bool regional = false;
 uniform bool modern_cottage = false;
 uniform bool cottage_uv = false;
 uniform bool trim_atlas_enabled = false;
+uniform bool estate_tall_casement = false;
 uniform sampler2D trim_atlas : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D chimney_brick : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool cottage_normals = true;
@@ -35,7 +36,9 @@ void vertex() {
 void fragment() {
     float edge = breach>0. ? edge_distance(p) : 5.;
     if(edge<0.) discard;
-    bool authored_trim = trim_atlas_enabled && abs(COLOR.a - .15) < .006;
+    bool estate_frame = estate_tall_casement && abs(COLOR.a-.163)<.004;
+    bool estate_pane = estate_tall_casement && abs(COLOR.a-.225)<.005;
+    bool authored_trim = trim_atlas_enabled && (abs(COLOR.a - .15) < .006 || estate_frame);
     float shutter_seam = COLOR.g < .39 ? mix(.80,1.,smoothstep(.004,.018,abs(UV.x-.6245)/.225)) : 1.;
     if (modern_cottage) {
         bool roof = COLOR.a>.30 && COLOR.a<.70;
@@ -88,7 +91,14 @@ void fragment() {
         }
         if (authored_trim) {
             float splash = 1.0 - smoothstep(.21,.88,local.y);
-            color = texture(trim_atlas,UV).rgb * shutter_seam * mix(.85,1.12,COLOR.r) * (1.0 - .12*splash);
+            vec3 finish = texture(trim_atlas,UV).rgb;
+            if (estate_frame) {
+                // Keep the shared timber grain, but not its saturated old green paint.
+                float grain = dot(finish,vec3(.2126,.7152,.0722));
+                vec3 warm_gray = OUTPUT_IS_SRGB ? vec3(1.035,1.0,.948) : vec3(1.071,1.0,.899);
+                finish = mix(vec3(grain)*warm_gray,finish,.08) * (OUTPUT_IS_SRGB ? 1.17 : 1.30);
+            }
+            color = finish * (estate_frame ? 1. : shutter_seam) * mix(.85,1.12,COLOR.r) * (1.0 - .12*splash);
             material_data.b = .86;
         }
         ROUGHNESS = clamp(material_data.b,.55,.98);
@@ -104,9 +114,22 @@ void fragment() {
             vec3 interior = mix(vec3(.037,.043,.038),vec3(.109,.109,.086),pane*.8);
             color = mix(interior,vec3(.21,.27,.30),skyline*.43);
             vec3 glow = mix(vec3(.022,.026,.026),vec3(.058,.086,.102),skyline);
+            if (estate_pane) {
+                // The new panes remain opaque; a muted horizon and slight depth gradient suggest glass.
+                float top = smoothstep(.84,2.83,local.y);
+                vec3 dim = mix(vec3(.058,.067,.072),vec3(.092,.112,.123),.55*top+.45*pane);
+                float cosine = clamp(abs(dot(normalize(NORMAL),normalize(VIEW))),0.,1.);
+                float fresnel = pow(1.-cosine,2.4);
+                float sheen = min(.035,mix(.018,.035,skyline)*fresnel);
+                color = mix(dim,vec3(.168,.200,.218),skyline*.48) + vec3(.83,.94,1.)*sheen;
+                glow = vec3(0.);
+                ROUGHNESS = mix(.38,.30,skyline);
+                SPECULAR = mix(.48,.55,fresnel);
+            } else {
+                ROUGHNESS = mix(.43,.28,skyline);
+                SPECULAR = .59;
+            }
             EMISSION = OUTPUT_IS_SRGB ? glow : glow*glow*1.7;
-            ROUGHNESS = mix(.43,.28,skyline);
-            SPECULAR = .59;
         }
         ALBEDO = color*mix(.26,1.,smoothstep(0.,.64,edge))*(1.-.47*damage);
     } else {

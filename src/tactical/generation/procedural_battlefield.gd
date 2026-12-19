@@ -44,6 +44,7 @@ const TownServiceWorks := preload("res://src/tactical/generation/town_service_wo
 var rural_facades := true
 var rural_dwelling_fits := true
 var paired_sash_crofts := false
+var estate_tall_casement := false
 var town_works_visuals := true
 var implement_sheds := true
 var saved_weather := {}
@@ -127,6 +128,9 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         terrain_services.noise.fractal_octaves = 2
         terrain_services.elevation_scale = clampf(half_extent*.013,2.5,10)
     _create_environment()
+    estate_tall_casement = "--estate-tall-casement" in OS.get_cmdline_user_args() and district!=null \
+        and district_version==DISTRICT_VERSION and not legacy_layout and biome=="temperate" \
+        and not landscape.optional_art and landscape.preset!="performance"
     if district:
         _district_sites()
         _create_heightfield()
@@ -879,8 +883,10 @@ func _structure(
                         PairedSash.apply(home,terrain_services,position,body.basis,size,seed_value)
             if not home:
                 var village := preload("res://src/tactical/generation/village_house.gd")
-                home = village.new().make(index%4,false,true,facade_recipe)
+                home = village.new().make(index%4,false,true,facade_recipe,true,estate_tall_casement)
                 home.material_override = landscape.cottage_material(finish,index%4)
+                if home.has_meta("estate_tall_casement"):
+                    home.material_override.set_shader_parameter("estate_tall_casement",true)
                 village.bind_trim(home)
         body.set_meta("visual_architecture",finish)
         if not home.has_meta("rural_dwelling_fit") and not home.has_meta("implement_shed"):
