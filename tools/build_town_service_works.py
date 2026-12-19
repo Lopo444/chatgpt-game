@@ -194,7 +194,7 @@ def works(mat):
         patch(cursor,w,plinth,head,wall_y,t,'concrete')
         if end:
             p=t(0,wall_y,0)
-            roof_z=(lo(p[1]) if p[1]<step else hi(p[1]))-.12
+            roof_z=(lo(p[1]) if p[1]<step else hi(p[1]))-.080
             patch(-w,w,head,roof_z,wall_y,t,'concrete')
         else:
             ygrid=[-w,w,step if side==1 else -step]
@@ -214,7 +214,15 @@ def works(mat):
             g.face([d,c,(side*wx,b[1],b[2]-.127),(side*wx,a[1],a[2]-.127)],'hard',(0,0,-1))
         for y,sg in ((y0,-1),(y1,1)):
             z=height(y)
-            g.face([(-X,y,z),(X,y,z),(X,y,z-.12),(-X,y,z-.12)],'paint',(0,sg,0))
+            g.face([(-X,y,z),(X,y,z),(X,y,z-.127),(-X,y,z-.127)],'paint',(0,sg,0))
+            if abs(y)==Y:
+                # Close both service-front eaves. Return behind the wall
+                # plane, not merely to its edge; the wall overlaps it
+                # vertically so angled views cannot expose the sky.
+                inner_y=sg*(wy-.028)
+                inner_z=height(inner_y)-.127
+                g.face([(-X,y,z-.127),(X,y,z-.127),(X,inner_y,inner_z),(-X,inner_y,inner_z)],
+                       'hard',(0,0,-1))
     lo_z=lo(step)-.035;hi_z=hi(step)-.114
     cursor=-X
     # Roof step carries one continuous solid mullioned glazing wall, not a

@@ -21,14 +21,21 @@ void fragment() {
     if (edge < 0.) { discard; }
     bool metal = UV.x > .5 && UV.y > .5;
     bool timber = UV.x < .5 && UV.y > .5;
-    vec3 paint = texture(shed_atlas,UV).rgb * COLOR.rgb;
+    vec3 atlas_color = texture(shed_atlas,UV).rgb;
+    vec3 paint = atlas_color * COLOR.rgb;
     if (metal) {
         float luma = dot(paint,vec3(.26,.57,.17));
         paint = mix(paint,luma*vec3(.96,1.05,1.11),.45);
         METALLIC = .16;
     }
     if (timber) {
-        paint *= mix(.78,1.,smoothstep(.5,2.3,height_local));
+        // Lift only the wood lane: the live shaded frontage crushed to
+        // near-black, while roof, iron hardware and masonry already read.
+        vec3 silvered_wood = vec3(.48,.43,.37);
+        if (!OUTPUT_IS_SRGB) { silvered_wood *= silvered_wood; }
+        vec3 timber_tint = mix(COLOR.rgb,vec3(1.),.36);
+        paint = mix(atlas_color*timber_tint,silvered_wood,.30)
+            * mix(.90,1.,smoothstep(.5,2.3,height_local));
     }
     float cover = metal ? snow*smoothstep(.52,.94,normal_world.y)*.88 : 0.;
     vec3 snowy = vec3(.76,.80,.83);

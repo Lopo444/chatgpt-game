@@ -206,10 +206,26 @@ func _roof_shell(mesh: Mesh) -> void:
 
 
 
+func _service_end_soffits(mesh: Mesh) -> void:
+    var aabb := mesh.get_aabb()
+    var lift := aabb.end.y-FIT.TEMPLATE_TOP
+    for s in [-1.,1.]:
+        var z: float = (aabb.end.z-.043)*s
+        var source_y: float = -4.35*s
+        var end_y: float = 3.66 if source_y<0. else 5.102-.098*(source_y-.58)
+        for frac in [-.94,-.70,-.35,0.,.35,.70,.94]:
+            var x: float = aabb.end.x*frac
+            var ray_y := end_y+lift-.37
+            var underside := ray_y+_ray(mesh,Vector3(x,ray_y,z),Vector3.UP)
+            check(absf(underside-(end_y+lift-.127))<.020,
+                "Opaque return hits from below before roof sheet at both service/front eaves")
+            var wall := _front(mesh,x,end_y+lift-.112,s)
+            check(wall>aabb.end.z-.13,"End facade overlaps its opaque eave return")
+
 func _fit_checks() -> void:
     var common: StandardMaterial3D
     var reference: Mesh
-    for size in [Vector3(9.16,5.16,7.64), Vector3(9.07,5.17,10.57), Vector3(10.91336,6.1759,8.457541),Vector3(12.96,6.53,10.51),Vector3(12.98,6.53,7.55)]:
+    for size in [Vector3(9.16,5.16,7.64), Vector3(9.07,5.17,10.57), Vector3(10.91336,6.1759,8.457541),Vector3(11.04631,6.506021,10.16691),Vector3(12.96,6.53,10.51),Vector3(12.98,6.53,7.55)]:
         var visible := FIT.make(size)
         var twin := FIT.make(size)
         check(visible and twin and _inside(visible,size),"Fit and roof height safety envelope")
@@ -221,6 +237,7 @@ func _fit_checks() -> void:
             reference=visible.mesh
             common=mat
             _roof_shell(visible.mesh)
+            _service_end_soffits(visible.mesh)
             var images := mat.albedo_texture.get_image() if mat and mat.albedo_texture else null
             check(images and images.get_size()==Vector2i(1024,1024) and images.has_mipmaps(),
                 "Existing one texture / mip chain is kept on all fit bands")

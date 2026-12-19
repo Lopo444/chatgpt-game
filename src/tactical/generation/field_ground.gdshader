@@ -243,7 +243,21 @@ void fragment() {
                     // furrows so the procedural, correctly spaced rows dominate.
                     scan = mix(loam_tone,scan,.39);
                 }
-                ALBEDO = mix(ALBEDO,scan*(.80+.23*field+.073*forest),scan_weight*.93);
+                vec3 scan_color = scan*(.80+.23*field+.073*forest);
+                if (!crop && !arid && climate_surface==0) {
+                    // The ordinary meadow / regional yard atlas mark is .55.
+                    // Preserve the pre-photo base in both procedural and mapped
+                    // regions, including the original soil-to-straw variation;
+                    // the existing grass photo contributes only clump contrast.
+                    // Reference mean of the bundled sparse-grass scan in each
+                    // renderer's color space, with no second texture lookup.
+                    float meadow = smoothstep(.49,.535,zone.a)*(1.-smoothstep(.567,.62,zone.a));
+                    float photo_luma = dot(scan,vec3(.2126,.7152,.0722));
+                    float photo_mean = OUTPUT_IS_SRGB ? .245 : .048;
+                    float clumps = clamp((photo_luma/photo_mean-1.)*.61,-.33,.37);
+                    scan_color = mix(scan_color,ALBEDO*(1.+clumps),meadow);
+                }
+                ALBEDO = mix(ALBEDO,scan_color,scan_weight*.93);
                 ROUGHNESS = mix(ROUGHNESS,crop ? .88 : .94,scan_weight);
                 float bump = (1.-smoothstep(.06,.21,ground_footprint))*(1.-smoothstep(24.,42.,view_distance));
                 if (detail_level>0 && bump>.02) {
