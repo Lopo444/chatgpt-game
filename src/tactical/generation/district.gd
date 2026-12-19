@@ -12,6 +12,8 @@ var forest: Array[PackedVector2Array] = []
 var rejected := 0
 var accepted := []
 var seed_value: int
+var generation_version := 2
+var layout_style := "legacy"
 var water_lines := []
 var building_limit := 0
 var region: Region
@@ -31,9 +33,10 @@ func pixel(p: Vector2) -> Vector2i:
 func sample(p: Vector3) -> Color:
     return raster.get_pixelv(pixel(Vector2(p.x,p.z)))
 
-func init(size: float, key: String, seed_id: int, urban: bool) -> void:
+func init(size: float, key: String, seed_id: int, urban: bool, version := 2) -> void:
     extent = size
     seed_value = seed_id
+    generation_version = version
     var res := clampi(int(size*3),512,4096)
     scale = res/(2.0*extent)
     raster = Image.create(res,res,false,Image.FORMAT_RGBA8)
@@ -47,6 +50,7 @@ func init(size: float, key: String, seed_id: int, urban: bool) -> void:
     if key in ["bavaria","ukraine"] and OS.get_environment("FIELD_PORTABLE")!="1" and FileAccess.file_exists(path):
         var data = JSON.parse_string(FileAccess.get_file_as_string(path))
         if data is Dictionary and data.has("roads") and data.region==key:
+            layout_style = "geographic"
             origin = {"region":key,"epsg":data.epsg,"lonlat":data.lonlat,"bbox":data.bbox}
             for item in data.land:
                 var poly := PackedVector2Array()
@@ -73,7 +77,10 @@ func init(size: float, key: String, seed_id: int, urban: bool) -> void:
                 sites.append([(a+c)*.5,-(b-a).angle(),size_x,size_z,item[0] in ["industrial","warehouse","barn"]])
             return
     if region:
-        network(urban)
+        if generation_version>=3:
+            preload("res://src/tactical/generation/district_layout_v3.gd").build(self,urban)
+        else:
+            network(urban)
     else:
         procedural(urban)
 
@@ -115,6 +122,13 @@ func fields() -> void:
         pitch *= Vector2(2.4,1.43)
     field_angle = rand.randf_range(-.36,.36)
     var skew := .043 if steppe else .19
+    var warp: FastNoiseLite
+    if generation_version>=3:
+        field_angle *= 1.72
+        warp = FastNoiseLite.new()
+        warp.seed = seed_value+43513
+        warp.frequency = 1./maxf(28.,pitch.x*2.3)
+        warp.fractal_octaves = 2
     var limit := Vector2i((Vector2.ONE*extent*1.44/pitch).ceil())+Vector2i.ONE
     var previous: Array[Vector2] = []
     for z in range(-limit.y,limit.y+1):
@@ -122,6 +136,10 @@ func fields() -> void:
         for x in range(-limit.x,limit.x+1):
             var drift := Vector2(rand.randf_range(-skew,skew),rand.randf_range(-skew,skew))
             var p := ((Vector2(x,z)+drift)*pitch).rotated(field_angle)
+            if warp:
+                # Adjacent parcels use the same corner. Bend field edges slowly
+                # across the district without creating gaps or overriding roads.
+                p += Vector2(warp.get_noise_2dv(p+Vector2(270.,0.)),warp.get_noise_2dv(p+Vector2(0.,170.))) * pitch * (.24 if steppe else .41)
             line.append(p)
             if previous.is_empty() or line.size()<2:
                 continue
@@ -257,13 +275,22 @@ func yard(center: Vector2, heading: float, width: float, depth: float) -> void:
     var front := Vector2(sin(heading),cos(heading))
     var side := front.orthogonal()
     var half := Vector2(width*.5+5.5,depth*.5+6.5)
+    var rounding := 0.
+    if generation_version>=3 and origin.is_empty():
+        # Give each generated yard different shoulders; retain straight survey lots.
+        var variant := float(posmod(hash(center),113))/112.
+        half *= Vector2(.88+variant*.22,1.09-variant*.16)
+        rounding = 2.0+variant*2.8
     var bound := Vector2.ONE*half.length()
     var low := pixel(center-bound)
     var high := pixel(center+bound)
     for y in range(low.y,high.y+1):
         for x in range(low.x,high.x+1):
             var v := (Vector2(x,y)+Vector2.ONE*.5)/scale-Vector2.ONE*extent-center
-            if absf(v.dot(front))>half.y or absf(v.dot(side))>half.x:
+            var local := Vector2(absf(v.dot(side)),absf(v.dot(front)))
+            if local.x>half.x or local.y>half.y:
+                continue
+            if rounding>0. and (local-half+Vector2.ONE*rounding).max(Vector2.ZERO).length_squared()>rounding*rounding:
                 continue
             var c := raster.get_pixel(x,y)
             if c.r==0. and c.a<.96 and absf(c.a-.67)>.03:

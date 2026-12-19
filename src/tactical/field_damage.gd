@@ -245,9 +245,9 @@ func restore(f,marks: Dictionary, buildings: bool) -> void:
 static func valid(m) -> bool:
 	if not m is Dictionary or not B.number(m.get("seed")) or not ProceduralBattlefieldGenerator.SIZE_HALF.has(m.get("map_size","small")):
 		return false
-	if m.get("district_version",1) not in [0,1,2,0.,1.,2.]:
+	if m.get("district_version",1) not in [0,1,2,3,0.,1.,2.,3.]:
 		return false
-	if m.get("district_version",1)==2 and m.get("profile") not in ProceduralBattlefieldGenerator.Region.TYPES:
+	if m.get("district_version",1)>=2 and m.get("profile") not in ProceduralBattlefieldGenerator.Region.TYPES:
 		return false
 	for k in ["holes","removed","walls"]:
 		if not m.get(k) is Array or m[k].size()>4096:

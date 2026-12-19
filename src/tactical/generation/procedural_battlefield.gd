@@ -34,7 +34,7 @@ const CropFields = preload("res://src/tactical/generation/crop_fields.gd")
 var crop_date := 0
 var crop_month := 8
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
-const DISTRICT_VERSION := 2
+const DISTRICT_VERSION := 3
 var district_version := DISTRICT_VERSION
 var saved_profile := ""
 var coordinated := true
@@ -97,7 +97,7 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
             terrain_services.region.configure(metadata,size_name,half_extent,map_seed,saved_profile)
         district.region = terrain_services.region
         district.metadata = metadata
-        district.init(half_extent,size_name,map_seed,biome=="urban")
+        district.init(half_extent,size_name,map_seed,biome=="urban",district_version)
         terrain_services.plan = district
         terrain_services.noise.frequency = 0.0021 if half_extent>=500 else 0.004
         terrain_services.noise.fractal_octaves = 2

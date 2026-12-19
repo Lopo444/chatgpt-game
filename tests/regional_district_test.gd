@@ -13,12 +13,16 @@ func check(ok: bool, reason: String) -> void:
         printerr(reason)
         failed = true
 
-func sample(region: String, number: int) -> Array:
+func sample(region: String, number: int, version := Generator.DISTRICT_VERSION) -> Array:
     var f = Scene.instantiate()
     f.map_seed = number
     f.map_size = "huge"
     f.map_biome = region if region in ["snow","desert","forest"] else "temperate"
     check(f.set_campaign_location({"region_id":region,"latitude":0.,"longitude":0.}),"Invalid location")
+    if version != Generator.DISTRICT_VERSION:
+        var fixture := {"version":2,"map_size":"huge","seed":number,"impacts":[],"holes":[],"walls":[],"removed":[],
+            "district_version":version,"profile":region,"legacy_layout":false,"clear_routes":true}
+        f.campaign = {"snapshot":{},"terrain_changes":fixture,"counters":[],"blue_count":0}
     root.add_child(f)
     f.set_physics_process(false)
     var g = f.battlefield_generator
@@ -45,10 +49,14 @@ func sample(region: String, number: int) -> Array:
             var path = f.navigation.route(f.blue_spawn,goal,kind)
             check(not path.is_empty() and path[-1].distance_to(goal)<15.,"No "+kind+" route in "+region)
     var marks = JSON.parse_string(JSON.stringify(f.damage.snapshot(f)))
-    check(f.damage.valid(marks) and marks.profile==region and marks.district_version==2,"Missing generator record")
+    check(f.damage.valid(marks) and marks.profile==region and marks.district_version==version,"Missing generator record")
     var next := Generator.new()
     next.restore_layout({},marks)
-    check(next.district_version==2 and next.saved_profile==region,"Lost generation after withdrawal")
+    check(next.district_version==version and next.saved_profile==region,"Lost generation after withdrawal")
+    if version==3:
+        var wrong_profile: Dictionary = marks.duplicate(true)
+        wrong_profile.profile = "missing"
+        check(not f.damage.valid(wrong_profile),"Unknown v3 terrain profile accepted")
     marks.district_version = 99
     check(not f.damage.valid(marks),"Unknown version accepted")
     var heights: PackedVector3Array = f.terrain_services.surface_vertices
@@ -57,7 +65,8 @@ func sample(region: String, number: int) -> Array:
     for p in heights:
         high = maxf(high,p.y)
         low = minf(low,p.y)
-    var signature := [hash([d.roads,d.accepted]),hash(heights),hash(g.trunks),hash(f.procedural_objectives),high-low]
+    var signature := [hash([d.roads,d.accepted]),hash(heights),hash(g.trunks),hash(f.procedural_objectives),
+        high-low,d.layout_style,d.accepted.size()]
     print(region," ",number," ",signature," hubs ",d.hubs.size()," buildings ",d.accepted.size())
     f.free()
     return signature
@@ -106,6 +115,11 @@ func run() -> void:
     check(bavaria==sample("bavaria",442217),"Bavaria drift")
     check(ukraine==sample("ukraine",442217),"Ukraine drift")
     check(ukraine[0]!=sample("ukraine",442218)[0],"Seed ignored")
+    check(ukraine[5]!=sample("ukraine",442219)[5],"Road topology did not vary")
+    var prior := sample("bavaria",442217,2)
+    # Captured on a94a51f before the new planner. Gameplay edges and object IDs
+    # from existing saves must still agree, including height and objective anchors.
+    check(prior.slice(0,4)==[2819999035,1795469412,2307381954,981215841],"v2 reference moved")
     for region in ["forest","snow","desert"]:
         sample(region,64402)
     old_site()
