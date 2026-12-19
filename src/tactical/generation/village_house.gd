@@ -6,6 +6,7 @@ const ROOF_IDS := ["gable","hip","half_hip"]
 # Immutable recipe mapping: neither facade IDs nor the battlefield RNG move.
 const ROOF_BY_RECIPE := [0,1,2,2,0,1,1,2,0]
 const RuralFacade = preload("res://src/tactical/generation/rural_facade_catalog.gd")
+const InteriorPilot := preload("res://src/tactical/generation/rural_interior_pilot.gd")
 static var designs := {}
 static var trim_meshes: Array[Mesh] = []
 static var roof_meshes: Array[Mesh] = []
@@ -105,7 +106,10 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, ro
     if authored:
         home.set_meta("authored_village_trim",true)
     if modular:
-        home.set_meta("rural_facade_id",RuralFacade.identifier(recipe))
+        var id := RuralFacade.identifier(recipe)
+        home.set_meta("rural_facade_id",id)
+        if InteriorPilot.allowed(id):
+            home.add_child(InteriorPilot.new())
         home.set_meta("rural_roof_id",ROOF_IDS[roof_type])
     if not legacy_finish:
         return home
@@ -196,6 +200,11 @@ func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: i
     if doorway and profile==RuralFacade.DOOR_TRANSOM:
         # The original authored transom matches this exact catalog cutout.
         _authored_opening(yaw,x,true,style)
+        # Both cheeks bridge the authored floating slabs to the plinth.
+        # The original tread noses and outer shell bounds remain untouched.
+        var masonry := Color(.52,.47,.40,.12)
+        box(Vector3(x,-.1585,4.2155),Vector3(1.69,.683,.387),masonry,yaw)
+        box(Vector3(x,-.209,4.504),Vector3(1.69,.582,.208),masonry,yaw)
         return
     var cut := RuralFacade.aperture(profile,doorway)
     var w := cut.size.x
@@ -209,6 +218,8 @@ func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: i
     box(Vector3(x,cut.end.y-.032,3.978),Vector3(w+.12,.118,.29),trim,yaw,0.,true)
     if doorway:
         box(Vector3(x,cut.position.y+.018,4.025),Vector3(w+.19,.118,.45),pale,yaw)
+        # The thin sill keeps its nose; the inset riser reaches the plinth.
+        box(Vector3(x,-.132,4.130),Vector3(w+.15,.736,.218),pale,yaw)
         _recipe_door(yaw,x,cut,profile,timber)
     else:
         box(Vector3(x,cut.position.y+.001,4.033),Vector3(w+.23,.112,.38),pale,yaw)

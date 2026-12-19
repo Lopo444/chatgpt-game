@@ -54,6 +54,20 @@ func verify_window(mesh: Mesh, recipe: int, side: bool) -> void:
             check(face_depth(mesh,x+direction*info.size.x*.157,center,yaw)>clear_center+.048,
                 "Wide casement has two actual muntins and three lights")
 
+func landing_cheek(mesh: Mesh, z: float, side: float) -> Vector3:
+    var arrays := mesh.surface_get_arrays(0)
+    var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+    var eye := Vector3(1.49,1.70,z)
+    var direction := eye.direction_to(Vector3(side,.025,z))
+    var nearest := Vector3.INF
+    for i in range(0,indices.size(),3):
+        var hit = Geometry3D.ray_intersects_triangle(eye,direction,verts[indices[i]],verts[indices[i+1]],verts[indices[i+2]])
+        if hit != null and eye.distance_squared_to(hit)<eye.distance_squared_to(nearest):
+            nearest = hit
+    return nearest
+
+
 func run() -> void:
     var legacy := KIT.new().make(2,false,true)
     var explicit := KIT.new().make(2,false,true,-1)
@@ -104,6 +118,16 @@ func run() -> void:
         var depth := face_depth(mesh,0.,1.19)
         check(depth>3.69 and depth<4.16,"%s centered door is present and bounded at %.3f" % [tag,depth])
         check(face_depth(mesh,cut.end.x+.38,1.19)>3.98,"%s door doesn't consume neighbor masonry" % tag)
+        if door==CATALOG.DOOR_TRANSOM:
+            for z in [4.15,4.43]:
+                var apron_hit := landing_cheek(mesh,z,.845)
+                check(apron_hit.is_finite() and absf(apron_hit.x-.845)<.012 and absf(apron_hit.y-.025)<.02,
+                    "Modular transom treads have a continuous grounded apron: "+tag)
+        else:
+            var cheek := (cut.size.x+.15)*.5
+            var sill_hit := landing_cheek(mesh,4.17,cheek)
+            check(sill_hit.is_finite() and absf(sill_hit.x-cheek)<.012 and absf(sill_hit.y-.025)<.02,
+                "Modular procedural sill meets its visual foundation: "+tag)
         doors[door] = true
         windows[CATALOG.profile(id,false,false)] = true
         windows[CATALOG.profile(id,false,true)] = true

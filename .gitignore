@@ -101,3 +101,7 @@ EfficiencyV2Backup_*/
 
 # Godot derives importer metadata for the geometry-only rural roof kit.
 /assets/models/buildings/bld_rural_roof_kit_v01.glb.import
+
+# Godot extracts copies of the shared dwelling atlas baked in the GLB.
+/assets/models/buildings/bld_rural_dwelling_sizes_v01.glb.import
+/assets/models/buildings/bld_rural_dwelling_sizes_v01_dwelling_pair_atlas.png*

@@ -37,7 +37,9 @@ const District = preload("res://src/tactical/generation/district.gd")
 var district: District
 const Landscape = preload("res://src/tactical/generation/landscape.gd")
 const RuralFacade := preload("res://src/tactical/generation/rural_facade_catalog.gd")
+const DwellingFit := preload("res://src/tactical/generation/rural_dwelling_fit.gd")
 var rural_facades := true
+var rural_dwelling_fits := true
 var saved_weather := {}
 var landscape: Landscape
 var ground_cover
@@ -71,6 +73,7 @@ var asset_root:="res://assets/tactical/"
 func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,metadata_path:String = "res://data/tactical/strategic_region.json", location:Dictionary = {})->Dictionary:
     var started:=Time.get_ticks_msec()
     rural_facades = not "--rural-facades-off" in OS.get_cmdline_user_args()
+    rural_dwelling_fits = rural_facades and not "--rural-dwelling-fits-off" in OS.get_cmdline_user_args()
     root=Node3D.new();root.name="GeneratedBattlefield";parent.add_child(root)
     half_extent=float(SIZE_HALF.get(size_name,100.0));biome=biome_name;seed_value=map_seed;rng.seed=map_seed
     if location.is_empty():
@@ -853,12 +856,18 @@ func _structure(
         elif recipe=="barn":
             home = _timber_barn(index%4)
         else:
-            var village := preload("res://src/tactical/generation/village_house.gd")
-            home = village.new().make(index%4,false,true,facade_recipe)
-            home.material_override = landscape.cottage_material(finish,index%4)
-            village.bind_trim(home)
+            if rural_dwelling_fits and facade_recipe>=0 and finish=="brick" and not landscape.keep_private_shell_layout:
+                home = DwellingFit.make(size)
+                if home:
+                    home.set_meta("rural_source_recipe",RuralFacade.identifier(facade_recipe))
+            if not home:
+                var village := preload("res://src/tactical/generation/village_house.gd")
+                home = village.new().make(index%4,false,true,facade_recipe)
+                home.material_override = landscape.cottage_material(finish,index%4)
+                village.bind_trim(home)
         body.set_meta("visual_architecture",finish)
-        home.scale = size/Vector3(8,6.4,8)
+        if not home.has_meta("rural_dwelling_fit"):
+            home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
     elif structure_scenes.has(chosen):
         var variant_key: String = chosen + str((absi(roundi(position.x)) + index) % 3)
