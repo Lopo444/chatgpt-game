@@ -874,7 +874,7 @@ func notify_structure_destroyed(obstacle_index: int, show_effect := true) -> voi
 		for id in obstacle.garrison.damage(100):
 			_leave(id)
 		terrain_services.cover_features.erase(obstacle.cover)
-		var debris := preload("res://assets/models/buildings/bld_ruin_v02.glb").instantiate()
+		var debris := preload("res://assets/models/buildings/bld_historic_rubble_v01.glb").instantiate()
 		var shell: Node3D = obstacle.node
 		var bounds: BoxShape3D = shell.find_children("*","CollisionShape3D",false,false)[0].shape
 		preload("res://src/tactical/generation/surface_library.gd").structure(debris,"ruin")

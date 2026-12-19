@@ -87,3 +87,7 @@ EfficiencyV2Backup_*/
 # Godot derives the depot atlas from the embedded GLB image.
 /assets/models/buildings/bld_depot_loading_bay_v01.glb.import
 /assets/models/buildings/bld_depot_loading_bay_v01_loading_depot_atlas.png*
+
+# Godot derives the masonry rubble atlas from the embedded GLB image.
+/assets/models/buildings/bld_historic_rubble_v01.glb.import
+/assets/models/buildings/bld_historic_rubble_v01_historic_rubble_atlas.png*
