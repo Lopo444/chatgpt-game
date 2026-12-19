@@ -2,6 +2,8 @@ extends Node3D
 ## Presentation only. A field can be reconstructed from its established site and seed.
 const ROOT := "res://assets/local_detail/land/"
 const RAIN_BED := preload("res://assets/audio/sfx/sfx_rain_bed_v01.ogg")
+const FARM_ALBEDO := preload("res://assets/textures/ground/farm_soil_diff_2k.jpg")
+const GRASS_ALBEDO := preload("res://assets/textures/ground/sparse_grass_diff_2k.jpg")
 const RAIN_STREAK := preload("res://assets/textures/vfx/tex_rain_streak_v01.png")
 const RAIN_BUS := &"Field Rain"
 const OPEN_RAIN_DB := -16.
@@ -152,6 +154,13 @@ func ground(mat: ShaderMaterial) -> void:
     mat.set_shader_parameter("row_axis",rows)
     mat.set_shader_parameter("detail_level",0 if preset=="performance" else (2 if preset=="high" and forward else 1))
     mat.set_shader_parameter("arid",climate=="desert")
+    if climate in ["temperate","forest","coastal","urban"]:
+        mat.set_shader_parameter("near_surfaces",true)
+        mat.set_shader_parameter("farm_albedo",FARM_ALBEDO)
+        mat.set_shader_parameter("grass_albedo",GRASS_ALBEDO)
+        if preset!="performance":
+            mat.set_shader_parameter("farm_normal",load("res://assets/textures/ground/farm_soil_nor_gl_1k.jpg"))
+            mat.set_shader_parameter("grass_normal",load("res://assets/textures/ground/sparse_grass_nor_gl_1k.jpg"))
     if not detailed:
         return
     bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate))

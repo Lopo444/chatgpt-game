@@ -7,6 +7,11 @@ uniform sampler2D shoulder : source_color, repeat_enable, filter_linear_mipmap_a
 uniform sampler2D paving_data : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float span = 0.0;
 uniform bool mapped = false;
+uniform bool near_surfaces = false;
+uniform sampler2D farm_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D farm_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D grass_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D base0 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D base1 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D data0 : repeat_enable, filter_linear_mipmap;
@@ -122,12 +127,45 @@ void fragment() {
         // Roads and streams keep their center color inside the playable field.
         float networks = smoothstep(-network_fade,0.,boundary);
         vec4 zone = texture(atlas,ground/span+.5);
+        bool crop = zone.a>.27 && zone.a<.45;
+        // Keep the map-scale material for distant pixels. The near scan
+        // restores soil clods and roots at roughly its original 2 m scale.
+        float scan_weight = 0.;
+        float soil_grade = 0.;
+        if (near_surfaces && crop && snow<.1) {
+            // Keep soil underneath the crops earthy at a walking angle even
+            // after the fine scan fades; high RTS views keep their map colors.
+            float low_view = 1.-smoothstep(19.,53.,abs(CAMERA_POSITION_WORLD.y-relief.x));
+            soil_grade = low_view*(1.-smoothstep(45.,150.,length(VERTEX)))*networks;
+            float luma = dot(ALBEDO,vec3(.28,.57,.15));
+            ALBEDO = mix(ALBEDO,luma*vec3(1.07,.83,.61),soil_grade*.73);
+        }
+        float road_edge = zone.r*6.-1.4 + (field-.52)*.53;
+        if (near_surfaces && snow<.1 && footprint<.23 && zone.a<.96 && zone.r<.20 && (zone.a<.63 || zone.a>.70)) {
+            scan_weight = (1.-smoothstep(.046,.23,footprint))*(1.-smoothstep(-1.32,-.69,road_edge))*networks;
+            if (scan_weight>.01) {
+                vec2 turn = vec2(dot(ground,row_axis),dot(ground,vec2(-row_axis.y,row_axis.x)));
+                vec2 detail_uv = (crop ? turn : ground)*.50+vec2(forest,field)*.12;
+                vec3 scan = crop ? texture(farm_albedo,detail_uv).rgb : texture(grass_albedo,detail_uv).rgb;
+                // Color comes from the scan, with enough macro variation to
+                // keep repeating patches from lining up across a whole field.
+                ALBEDO = mix(ALBEDO,scan*(.82+.26*field),scan_weight*.93);
+                ROUGHNESS = mix(ROUGHNESS,crop ? .88 : .94,scan_weight);
+                if (detail_level>0) {
+                    vec2 xy = (crop ? texture(farm_normal,detail_uv).rg : texture(grass_normal,detail_uv).rg)*2.-1.;
+                    xy *= crop ? .57 : .51;
+                    vec3 combined = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
+                    NORMAL_MAP = mix(NORMAL_MAP,combined,scan_weight*.86);
+                }
+            }
+        }
         float cross_row = dot(ground,row_axis);
         float rows = cos(cross_row*4.33323)*(1.-smoothstep(.12,.8,footprint));
         float tramline = smoothstep(.94,.99,cos(cross_row*.270827))*(1.-smoothstep(.5,3.,footprint));
         if(snow<.1 && !arid && zone.a>.27 && zone.a<.45){
             vec3 harvest = zone.a < .325 ? wheat_tint : (zone.a < .385 ? corn_tint : sunflower_tint);
-            ALBEDO *= mix(vec3(1.),harvest*(.96+.10*rows-.13*tramline),land_blend);
+            float row_color = mix(.96,.98,scan_weight)+mix(.10,.033,scan_weight)*rows-mix(.13,.095,scan_weight)*tramline;
+            ALBEDO *= mix(vec3(1.),mix(harvest,vec3(1.),max(scan_weight*.74,soil_grade*.56))*row_color,land_blend);
         }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
             ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72),land_blend);
         }

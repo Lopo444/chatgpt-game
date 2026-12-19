@@ -27,3 +27,33 @@ all four borders and captures images in Godot's user-data folder. For a
 visual comparison against a prior checkout, use the same test with
 `--capture-label=before`, which skips assertions about the new mesh.
 The test reports short frame timing samples, not gameplay performance.
+
+## Close-range material scans
+
+The farmland surface now layers in Poly Haven's [Farm Soil](https://polyhaven.com/a/farm_soil)
+and [Sparse Grass](https://polyhaven.com/a/sparse_grass), both by Amal Kumar
+under CC0 1.0. Farm Soil was already staged in Project Augustus; this
+pass uses its 2K diffuse map and keeps its verified 1K normal map. The
+two Sparse Grass maps are new. The four bundled source files are
+unmodified JPEGs with verified publisher size and checksum.
+
+The new scans fill roughly two game meters per repeat, so the foreground
+shows soil clods, roots and stray grass instead of enlarged color patches.
+The material blends to the existing landscape palette at long range,
+keeps the soil color calmer from walking height, and stays out of paved
+roads and water. Performance mode keeps the detail color but skips the
+extra normal maps. The scans are available even when optional private
+art is absent. No crop models, terrain geometry, or collision changed.
+
+Use the same fixed camera angles with the scan off and on:
+
+```text
+godot --path . --script tests/ground_texture_test.gd -- --weather=clear --hour=12 --crop-month=8 --ground-label=before
+godot --path . --script tests/ground_texture_test.gd -- --weather=clear --hour=12 --crop-month=8 --ground-label=after
+```
+
+The fixture hides foreground plants to make the ground comparison clear.
+It captures two eye-level views and one overhead view in Godot's user
+folder. Run with `--quality=performance` or `FIELD_PORTABLE=1` to verify
+those display paths. Frame timings are short, paused checks, not campaign
+FPS or a long-session benchmark.
