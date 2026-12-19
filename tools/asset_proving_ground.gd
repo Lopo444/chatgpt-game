@@ -237,7 +237,7 @@ func resolved_operator() -> PackedScene:
     print("Production detailed lookup did not resolve local variant; default asset present: ",variant!=null)
     return null
 
-func stage_figure(level: Node3D) -> Dictionary:
+func stage_figure(level: Node3D, allow_fallback := true) -> Dictionary:
     if operator_scene:
         var anchor := Node3D.new()
         anchor.name = "UnarmedDetailedScaleSoldier"
@@ -274,6 +274,8 @@ func stage_figure(level: Node3D) -> Dictionary:
                     return {"node":anchor,"detailed":true,"vertices":count,
                         "surfaces":body.mesh.get_surface_count(),"bounds":final_bounds,"pose":"idle@0.25s"}
         anchor.free()
+    if not allow_fallback:
+        return {}
     var fallback := scale_soldier()
     level.add_child(fallback)
     return {"node":fallback,"detailed":false}

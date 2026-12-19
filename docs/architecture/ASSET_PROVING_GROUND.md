@@ -117,3 +117,5 @@ public portable installation. This is visual QA, not a frame-rate benchmark.
 - Interior prototype: the walk-in, nearest reachable slot and right-click
   diagnostics are not a live building feature and do not alter normal saves,
   possession, garrison or unit orders.
+
+See [Kitchen proving ground](KITCHEN_PROVING_GROUND.md) for the optional California campaign eye and cutaway preset.

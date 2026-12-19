@@ -1,12 +1,16 @@
 param(
     [Parameter(Mandatory=$true)][string]$GodotExe,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
-    [ValidateSet('workshop','shed','cottage')][string[]]$Assets=@('workshop','shed','cottage'),
+    [ValidateSet('workshop','shed','cottage','kitchen')][string[]]$Assets=@('workshop','shed','cottage'),
     [ValidateSet('clear','overcast')][string[]]$Weather=@('clear','overcast'),
     [switch]$Capture,
-    [switch]$EnvironmentOnly
+    [switch]$EnvironmentOnly,
+    [switch]$DetailedKitchenScale
 )
 $ErrorActionPreference='Stop'
+if($DetailedKitchenScale -and ($EnvironmentOnly -or @($Assets).Count -ne 1 -or $Assets[0] -ne 'kitchen')){
+    throw 'Use -DetailedKitchenScale only with -Assets kitchen (not -EnvironmentOnly).'
+}
 $repo=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $exe=(Resolve-Path -LiteralPath $GodotExe).Path
 if(!(Test-Path -LiteralPath $exe -PathType Leaf) -or [IO.Path]::GetExtension($exe) -ne '.exe'){throw 'Specify an installed Godot executable.'}
@@ -47,8 +51,10 @@ if($Capture){
 }
 $previousAppData=$env:APPDATA
 $previousPortable=$env:FIELD_PORTABLE
+$previousRight=$env:MERIDIAN_REVIEW_RIGHT_DISPLAY_LEFT
 try {
     $env:FIELD_PORTABLE='1'
+    if($Capture){$env:MERIDIAN_REVIEW_RIGHT_DISPLAY_LEFT=[string]$side.Bounds.Left}
     foreach($state in $Weather){ foreach($asset in $Assets){
         $case=Join-Path $run ($asset+'_'+$state)
         $null=New-Item -ItemType Directory -Path $case
@@ -59,9 +65,14 @@ try {
             if([MeridianAssetReviewFocus]::GetForegroundWindow() -ne $prior){throw 'Foreground changed; remaining captures were not started.'}
             $cli+=@('--windowed','--position',$position,'--resolution','96x72','--max-fps','15')
         } else {$cli+='--headless'}
-        $cli+=@('--script','res://tools/asset_proving_ground.gd','--','--asset-proving-ground-v1',('--asset='+$asset),('--weather='+$state))
+        if($asset -eq 'kitchen'){
+            $cli+=@('--script','res://tools/kitchen_proving_ground.gd','--','--kitchen-proving-ground-v1',('--weather='+$state))
+            if($DetailedKitchenScale){$cli+='--detailed-kitchen-scale'}
+        } else {
+            $cli+=@('--script','res://tools/asset_proving_ground.gd','--','--asset-proving-ground-v1',('--asset='+$asset),('--weather='+$state))
+            if($EnvironmentOnly){$cli+='--no-scale-figure'}
+        }
         if($Capture){$cli+='--capture'}
-        if($EnvironmentOnly){$cli+='--no-scale-figure'}
         $p=Start-Process -FilePath $exe -ArgumentList $cli -WorkingDirectory $project -WindowStyle Hidden -PassThru
         try{$p.PriorityClass='BelowNormal'}catch{}
         $deadline=(Get-Date).AddSeconds(60)
@@ -77,7 +88,15 @@ try {
         if($p.ExitCode -ne 0){throw ("Godot review failed: "+$asset+" / "+$state+" ("+$p.ExitCode+").")}
         if($Capture){
             $images=@(Get-ChildItem -LiteralPath $case -Filter 'meridian_proving_ground_v1_*.png' -Recurse -File)
-            if($images.Count -ne 2){throw 'Expected one eye and one tactical image.'}
+            if($asset -eq 'kitchen'){
+                $suffix=if($DetailedKitchenScale){'detailed_user_only'}else{'environment_only'}
+                foreach($view in @('eye','cutaway')){
+                    if(@($images | Where-Object Name -eq "meridian_proving_ground_v1_kitchen_${state}_${view}_${suffix}.png").Count -ne 1){
+                        throw "Missing expected kitchen $view screenshot for $state ($suffix)."
+                    }
+                }
+            }
+            if($images.Count -ne 2){throw 'Expected exactly one eye and one tactical/cutaway image.'}
         }
     }}
     if($Capture -and [MeridianAssetReviewFocus]::GetForegroundWindow() -ne $prior){throw 'Foreground changed before verification.'}
@@ -85,4 +104,5 @@ try {
 } finally {
     $env:APPDATA=$previousAppData
     $env:FIELD_PORTABLE=$previousPortable
+    $env:MERIDIAN_REVIEW_RIGHT_DISPLAY_LEFT=$previousRight
 }
