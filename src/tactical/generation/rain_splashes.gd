@@ -11,7 +11,10 @@ const WORLD_MASK := 1
 var terrain: TacticalTerrainServices
 var rng := RandomNumberGenerator.new()
 var sprites: Array[MeshInstance3D] = []
-var frames: Array[StandardMaterial3D] = []
+var hard_frames: Array[StandardMaterial3D] = []
+var soft_frames: Array[StandardMaterial3D] = []
+var hard_mesh: QuadMesh
+var soft_mesh: QuadMesh
 var remaining := PackedFloat32Array()
 var interval_left := 0.
 var near_ground := false
@@ -30,14 +33,20 @@ func _ready() -> void:
         paint.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
         paint.uv1_scale = Vector3(126.,126.,512.)/512.
         paint.uv1_offset = Vector3((frame%4)*128.+1.,floori(frame/4.)*128.+1.,0.)/512.
-        frames.append(paint)
-    var mesh := QuadMesh.new()
-    mesh.size = Vector2(.43,.33)
-    mesh.center_offset = Vector3(0,.075,0)
+        hard_frames.append(paint)
+        var soft := paint.duplicate() as StandardMaterial3D
+        soft.albedo_color.a = .16
+        soft_frames.append(soft)
+    hard_mesh = QuadMesh.new()
+    hard_mesh.size = Vector2(.43,.33)
+    hard_mesh.center_offset = Vector3(0,.075,0)
+    soft_mesh = QuadMesh.new()
+    soft_mesh.size = Vector2(.23,.15)
+    soft_mesh.center_offset = Vector3(0,.034,0)
     remaining.resize(CAPACITY)
     for i in CAPACITY:
         var sprite := MeshInstance3D.new()
-        sprite.mesh = mesh
+        sprite.mesh = soft_mesh
         sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
         sprite.hide()
         sprites.append(sprite)
@@ -70,6 +79,7 @@ func _physics_process(delta: float) -> void:
             sprites[i].hide()
             continue
         var frame := clampi(int((1.-remaining[i]/DURATION)*FRAMES),0,FRAMES-1)
+        var frames := hard_frames if sprites[i].mesh == hard_mesh else soft_frames
         if sprites[i].material_override != frames[frame]:
             sprites[i].material_override = frames[frame]
     interval_left -= delta
@@ -94,7 +104,10 @@ func try_contact(point: Vector3) -> void:
     # contacts under solid roofs and avoids sprites on infantry and vehicles.
     var query := PhysicsRayQueryParameters3D.create(point+Vector3.UP*18.,point-Vector3.UP*8.,WORLD_MASK)
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
-    if hit.is_empty() or hit.position.y > point.y+.15 or hit.normal.y < .65 or terrain.route_weight(hit.position,false) == 0.:
+    if hit.is_empty() or hit.position.y > point.y+.15 or hit.normal.y < .65:
+        return
+    var surface := terrain.rain_surface(hit.position)
+    if surface == TacticalTerrainServices.RainSurface.WATER:
         return
     for i in CAPACITY:
         if remaining[i] > 0.:
@@ -102,6 +115,8 @@ func try_contact(point: Vector3) -> void:
         remaining[i] = DURATION
         var sprite := sprites[i]
         sprite.global_position = hit.position + Vector3.UP*.025
-        sprite.material_override = frames[0]
+        var hard := surface == TacticalTerrainServices.RainSurface.HARD
+        sprite.mesh = hard_mesh if hard else soft_mesh
+        sprite.material_override = hard_frames[0] if hard else soft_frames[0]
         sprite.show()
         return

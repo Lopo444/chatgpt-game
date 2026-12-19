@@ -66,6 +66,20 @@ func elevation_at(position: Vector3) -> float:
     var edge_falloff := 1.0 - clampf(maxf(absf(position.x), absf(position.z)) / maxf(half_extent, 1.0), 0.0, 1.0)
     return noise.get_noise_2d(position.x, position.z) * elevation_scale * (0.35 + edge_falloff * 0.65)
 
+enum RainSurface { WATER, SOFT, HARD }
+
+func rain_surface(p: Vector3) -> RainSurface:
+    if _inside_any(p,bridge_features):
+        return RainSurface.HARD
+    if plan:
+        var mark: Color = plan.sample(p)
+        if mark.r > .23:
+            return RainSurface.HARD if mark.g > .5 else RainSurface.SOFT
+        return RainSurface.WATER if mark.a > .96 else RainSurface.SOFT
+    if _inside_any(p,water_segments):
+        return RainSurface.WATER
+    return RainSurface.HARD if _inside_any(p,road_segments) else RainSurface.SOFT
+
 func route_weight(p: Vector3, vehicle: bool) -> float:
     if plan:
         var hit: Color = plan.sample(p)

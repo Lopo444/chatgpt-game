@@ -46,6 +46,8 @@ func run() -> void:
 		check(sky.precipitation.amount == 1450,"Rain particle budget unchanged")
 		if rain:
 			check(rain.playing and rain.stream.loop,"Rain starts and is set to loop")
+			check(rain.stream.get_length() >= 17.9,"Outdoor wash uses the longer loop")
+	verify_surface_classification()
 	measure_setup(field)
 	await sample("rts")
 	check(not splashes or visible_splashes(splashes) == 0,"No ground splashes at overhead height")
@@ -104,10 +106,39 @@ func visible_splashes(splashes) -> int:
 			count += 1
 	return count
 
+func verify_surface_classification() -> void:
+	var ground := TacticalTerrainServices.new()
+	var field := Vector3.ZERO
+	var road := Vector3(10,0,0)
+	var water := Vector3(-10,0,0)
+	ground.register_road(road,Vector2(4,4),0.)
+	ground.register_water(water,Vector2(4,4),0.)
+	check(ground.rain_surface(field) == TacticalTerrainServices.RainSurface.SOFT,"Open ground is soft")
+	check(ground.rain_surface(road) == TacticalTerrainServices.RainSurface.HARD,"Pavement is hard")
+	check(ground.rain_surface(water) == TacticalTerrainServices.RainSurface.WATER,"Open water is excluded")
+	ground.register_bridge(water,Vector2(4,4),0.)
+	check(ground.rain_surface(water) == TacticalTerrainServices.RainSurface.HARD,"Deck takes precedence over water")
+	var district = preload("res://src/tactical/generation/district.gd").new()
+	district.extent = 2.
+	district.scale = 1.
+	district.raster = Image.create(4,4,false,Image.FORMAT_RGBA8)
+	district.raster.set_pixel(2,2,Color(.7,.26,0,.55))
+	district.raster.set_pixel(3,2,Color(.7,.9,0,.55))
+	ground.plan = district
+	check(ground.rain_surface(field) == TacticalTerrainServices.RainSurface.SOFT,"Unpaved regional tracks stay soft")
+	check(ground.rain_surface(Vector3.RIGHT) == TacticalTerrainServices.RainSurface.HARD,"Paved regional roads keep larger splashes")
+	ground.free()
+
 func verify_splashes(field, splashes) -> void:
 	Engine.max_fps = 60
 	await create_timer(.55).timeout
 	check(splashes.sprites.size() == 16 and visible_splashes(splashes) > 0,"Ground contacts animate within a fixed pool")
+	var soft_count := 0
+	for sprite in splashes.sprites:
+		if sprite.visible and sprite.mesh == splashes.soft_mesh:
+			soft_count += 1
+			check(sprite.material_override.albedo_color.a < .2,"Soft ground splashes use low opacity")
+	check(soft_count > 0 and splashes.soft_mesh.size.y < splashes.hard_mesh.size.y * .5,"Grass splashes render smaller than paved ones")
 	var eye: Vector3 = field.camera.global_position
 	var roof := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
