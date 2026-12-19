@@ -211,11 +211,8 @@ func _on_objective_victory(winner: int) -> void:
 func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
 	battlefield_generator.clear_routes = clear_routes
-	if not campaign.is_empty() and not campaign.snapshot.is_empty():
-		battlefield_generator.coordinated = campaign.snapshot.get("district_version",0)==1
-		battlefield_generator.clear_routes = campaign.snapshot.get("clear_routes",false)
-		battlefield_generator.legacy_layout = campaign.snapshot.get("legacy_layout",true)
 	var site: Dictionary = campaign.get("snapshot",{}).get("terrain_changes",campaign.get("terrain_changes",{}))
+	battlefield_generator.restore_layout(campaign.get("snapshot",{}),site)
 	battlefield_generator.saved_weather = site.get("weather",{})
 	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
 	obstacles = result.get("obstacles", [])
@@ -1011,7 +1008,7 @@ func snapshot_field() -> Dictionary:
 	snap.cohort = tactics.cohort
 	snap.route_slice = tactics.route_slice
 	snap.next_ai = maxf(0,next_order-time_elapsed)
-	snap.district_version = 1 if battlefield_generator.coordinated else 0
+	snap.district_version = battlefield_generator.district_version
 	snap.clear_routes = battlefield_generator.clear_routes
 	snap.legacy_layout = battlefield_generator.legacy_layout
 	snap.structures = []

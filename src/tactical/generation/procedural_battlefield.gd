@@ -30,7 +30,23 @@ const Landscape = preload("res://src/tactical/generation/landscape.gd")
 var saved_weather := {}
 var landscape: Landscape
 var ground_cover
+const Region = preload("res://src/tactical/generation/regional_relief.gd")
+const DISTRICT_VERSION := 2
+var district_version := DISTRICT_VERSION
+var saved_profile := ""
 var coordinated := true
+
+func restore_layout(snapshot: Dictionary, marks: Dictionary) -> void:
+    if snapshot.is_empty() and marks.is_empty():
+        return
+    # Historical site records after withdrawal had no layout field (6E/F).
+    var source := marks if snapshot.is_empty() else snapshot
+    district_version = int(source.get("district_version",1 if snapshot.is_empty() else 0))
+    coordinated = district_version>0
+    legacy_layout = source.get("legacy_layout",not coordinated)
+    clear_routes = source.get("clear_routes",snapshot.is_empty())
+    saved_profile = marks.get("profile","")
+
 var legacy_layout := false
 var clear_routes := true
 const Surfaces = preload("res://src/tactical/generation/surface_library.gd")
@@ -51,7 +67,10 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         metadata = MetadataScript.new()
         metadata.longitude = location.longitude
         metadata.latitude = location.latitude
-        metadata.region_id = location.get("territory_id", location.region_id)
+        metadata.region_id = location.get("territory_id", location.get("region_id","sandbox"))
+        if district_version>=2:
+            metadata.strategic_tags.assign(location.get("strategic_tags",[]))
+            biome_name = location.get("climate",biome_name)
         metadata.display_name = metadata.region_id
         metadata.climate = biome_name
     if metadata.climate!="":biome=metadata.climate
@@ -69,6 +88,9 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     district = null
     if coordinated and not legacy_layout:
         district = District.new()
+        if district_version>=2:
+            terrain_services.region = Region.new()
+            terrain_services.region.configure(metadata,size_name,half_extent,map_seed,saved_profile)
         district.init(half_extent,size_name,map_seed,biome=="urban")
         terrain_services.plan = district
         terrain_services.noise.frequency = 0.0021 if half_extent>=500 else 0.004
@@ -157,6 +179,8 @@ func _create_heightfield() -> void:
 
     if district and half_extent>=500:
         resolution = mini(384,int(half_extent/4))
+    if terrain_services.region:
+        resolution = clampi(ceili(half_extent*.55),resolution,448)
     var vertices := PackedVector3Array()
     var normals := PackedVector3Array()
     var uvs := PackedVector2Array()
@@ -209,6 +233,10 @@ func _create_heightfield() -> void:
                 )
             )
 
+            if terrain_services.region:
+                normals.append(Vector3.UP)
+                uvs.append(Vector2(normalized_x,normalized_z))
+                continue
             var dx := terrain_services.elevation_at(sample_position+Vector3.RIGHT)-terrain_services.elevation_at(sample_position-Vector3.RIGHT)
             var dz := terrain_services.elevation_at(sample_position+Vector3.BACK)-terrain_services.elevation_at(sample_position-Vector3.BACK)
             normals.append(Vector3(-dx,2.,-dz).normalized())
@@ -252,6 +280,23 @@ func _create_heightfield() -> void:
 
     terrain_services.surface_resolution = resolution
     terrain_services.surface_vertices = vertices
+    if terrain_services.region:
+        # Difference the baked mesh once. All later samples, including feet,
+        # shots and the crater grid, interpolate these same triangles.
+        var stride := resolution+1
+        for i in vertices.size():
+            var left := i-1 if i%stride else i
+            var right := i+1 if i%stride<resolution else i
+            var up := maxi(i-stride,i%stride)
+            var down := mini(i+stride,resolution*stride+i%stride)
+            normals[i] = (vertices[down]-vertices[up]).cross(vertices[right]-vertices[left]).normalized()
+        for i in objective_positions.size():
+            objective_positions[i].y = terrain_services.surface_height(objective_positions[i])
+        for i in obstacles.size():
+            var lot: Dictionary = obstacles[i]
+            lot.position.y = terrain_services.surface_height(lot.position)
+            lot.node.position = lot.position
+            terrain_services.cover_features[i].position = lot.position
     if district and landscape.detailed:
         for lot in obstacles:
             if lot.has("garrison"):

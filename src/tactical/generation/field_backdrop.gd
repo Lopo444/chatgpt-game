@@ -15,7 +15,10 @@ static func build(root: Node3D, extent: float, resolution: int, terrain: Tactica
             var edge := terrain.elevation_at(p*extent)
             var v := p*(extent+distance)
             var hill := 0.52 + 0.26*sin(v.x*0.043+v.z*0.028) + 0.22*cos(v.z*0.063-v.x*0.032)
-            v.y = edge + smoothstep(12,240,distance)*hill*53.0 - minf(distance*0.12,4.0)
+            if terrain.region:
+                v.y = lerpf(edge,terrain.region.natural(Vector2(v.x,v.z)),smoothstep(0.,110.,distance))
+            else:
+                v.y = edge + smoothstep(12,240,distance)*hill*53.0 - minf(distance*0.12,4.0)
             builder.set_uv(Vector2(v.x,v.z)/30.0)
             builder.add_vertex(v)
             if ring:

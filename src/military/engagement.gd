@@ -263,7 +263,11 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 	for p in corrections:
 		if p!=[] and not vector_ok(p):
 			return false
+	if snap.get("district_version",0) not in [0,1,2,0.,1.,2.]:
+		return false
 	if snap.has("terrain_changes") and not preload("res://src/tactical/field_damage.gd").valid(snap.terrain_changes):
+		return false
+	if snap.get("terrain_changes",{}).get("district_version",snap.get("district_version",0))!=snap.get("district_version",0):
 		return false
 	if snap.has("operation") and not preload("res://src/tactical/operation.gd").valid(snap.operation):
 		return false
