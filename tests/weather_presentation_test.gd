@@ -1,0 +1,115 @@
+extends SceneTree
+## Rendered check. Run with --weather=rain, --weather=clear, or --weather-pilot-off.
+var failed := false
+var capture := AudioEffectCapture.new()
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failed = true
+		push_error(label)
+
+func run() -> void:
+	if DisplayServer.get_name() == "headless":
+		push_error("Weather pilot check requires the rendered audio and graphics path.")
+		quit(1)
+		return
+	root.size = Vector2i(1280,720)
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	capture.buffer_length = .2
+	AudioServer.add_bus_effect(0,capture)
+	var args := OS.get_cmdline_user_args()
+	var baseline := "--weather-pilot-off" in args
+	var rainy := "--weather=rain" in args
+	var field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
+	field.map_size = "small"
+	root.add_child(field)
+	field.set_physics_process(false)
+	field.set_process(false)
+	var sky = field.battlefield_generator.landscape
+	var rain: AudioStreamPlayer = sky.rain_ambience
+	check((rain != null) == (rainy and not baseline),"One ambience layer only for enabled rain")
+	if rainy:
+		var paint: StandardMaterial3D = sky.precipitation.draw_pass_1.material
+		check((paint.albedo_texture != null) == not baseline,"Rain uses staged mask only when enabled")
+		check(sky.precipitation.amount == 1450,"Rain particle budget unchanged")
+		if rain:
+			check(rain.playing and rain.stream.loop,"Rain starts and is set to loop")
+	measure_setup(field)
+	await sample("rts")
+	var rain_level := await sample_mix()
+	check((rain_level > .0001) == (rain != null),"Rain reaches the master mix only when enabled")
+	var cue: AudioStreamPlayer = field.control_cue
+	check((cue != null) == not baseline,"Mode cue follows baseline switch")
+	field.selected.clear()
+	field.orders.command(KEY_V)
+	check(not field.orders.actor and (not cue or not cue.playing),"Invalid possession stays silent")
+	field.hud.select_all(field.units[0])
+	field.orders.command(KEY_V)
+	check(field.orders.actor != null and field.orders.first_person,"Entered first person")
+	check(not cue or cue.playing,"Entry cue plays")
+	field.hud.refresh(1.0)
+	if cue:
+		check(await sample_mix() > rain_level,"Entry cue is audible above the rain bed")
+	if rain:
+		check(rain.playing and sky.rain_ambience == rain,"First person keeps the same rain player")
+	await sample("first_person")
+	if rain:
+		Engine.max_fps = 60
+		rain.seek(rain.stream.get_length() - .25)
+		await create_timer(.65).timeout
+		check(rain.playing and rain.get_playback_position() < 1.0,"Rain wraps without stopping")
+	if cue:
+		cue.stop()
+	field.direct.focused = true
+	var back := InputEventKey.new()
+	back.keycode = KEY_V
+	back.pressed = true
+	check(field.direct.handle(back) and not field.orders.actor,"V returned through the direct input path")
+	check(not cue or cue.playing,"Return cue plays")
+	field.set_presentation_audio_active(false)
+	check((not rain or not rain.playing) and (not cue or not cue.playing),"Leaving tactical view stops both sounds")
+	field.set_presentation_audio_active(true)
+	check(not rain or rain.playing,"Returning to tactical view restarts the rain")
+	field.free()
+	check(not is_instance_valid(rain) and not is_instance_valid(cue),"Battlefield owns both players")
+	AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
+	quit(int(failed))
+
+func sample_mix() -> float:
+	var peak := 0.
+	for i in 8:
+		await create_timer(.075).timeout
+		peak = maxf(peak,mixed_peak())
+	return peak
+
+func mixed_peak() -> float:
+	var peak := 0.
+	for frame in capture.get_buffer(capture.get_frames_available()):
+		peak = maxf(peak, maxf(absf(frame.x),absf(frame.y)))
+	return peak
+
+func measure_setup(field) -> void:
+	field.camera_position = field.blue_spawn + Vector3(0,72,42)
+	field._update_camera()
+	field.hud.refresh(1.0)
+
+func sample(mode: String) -> void:
+	var prefix := "baseline" if "--weather-pilot-off" in OS.get_cmdline_user_args() else ("rain" if "--weather=rain" in OS.get_cmdline_user_args() else "clear")
+	var times := PackedFloat64Array()
+	await RenderingServer.frame_post_draw
+	var prev := Time.get_ticks_usec()
+	for i in 96:
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		if i >= 24:
+			times.append((now-prev)/1000.0)
+		prev = now
+	times.sort()
+	print("%s %s frame ms median %.2f p95 %.2f" % [prefix,mode,times[floori(times.size()*.5)],times[ceili(.95*times.size())-1]])
+	if "--weather-pilot-capture" in OS.get_cmdline_user_args():
+		var screenshot := root.get_texture().get_image()
+		var path := "user://%s_%s.png" % [prefix,mode]
+		check(screenshot.save_png(path) == OK,"Saved comparison frame")

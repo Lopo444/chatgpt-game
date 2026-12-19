@@ -72,6 +72,7 @@ func focus_battle(show_field: bool) -> void:
 			unit.presentation.player.process_mode = Node.PROCESS_MODE_INHERIT if show_field else Node.PROCESS_MODE_DISABLED
 		if show_field and unit.kind=="vehicle" and unit.presentation:
 			unit.presentation.rotation.y = unit.kit.facing
+	field.set_presentation_audio_active(show_field)
 	field.set_process(show_field)
 	field.field_control = show_field
 	field.selecting = false

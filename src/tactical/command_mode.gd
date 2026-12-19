@@ -17,7 +17,7 @@ var spacing := 1.0
 func _init(owner) -> void:
 	field = owner
 
-func leave() -> void:
+func leave(play_cue := false) -> void:
 	if not actor:
 		return
 	field.direct.clear_input()
@@ -47,10 +47,12 @@ func leave() -> void:
 	follow = false
 	field.camera.global_transform = old_camera
 	field.feedback = "RTS control"
+	if play_cue:
+		field.play_control_cue()
 
 func toggle() -> void:
 	if actor:
-		leave()
+		leave(true)
 		return
 	if field.selected.is_empty() or field.ended:
 		return
@@ -84,6 +86,7 @@ func toggle() -> void:
 	pitch = 0.0
 	field.feedback = "Mouse look / LMB fire / V RTS / Esc pause"
 	camera_step(0)
+	field.play_control_cue()
 
 func camera_step(dt: float) -> void:
 	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*1.8

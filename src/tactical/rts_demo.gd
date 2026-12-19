@@ -1,5 +1,6 @@
 extends Node3D
 ## Canonical single-scene RTS operations demo.
+const CONTROL_CUE := preload("res://assets/audio/sfx/sfx_control_switch_v01.wav")
 const Carriers = preload("res://src/tactical/carriers.gd")
 const UnitScript = preload("res://src/tactical/tactical_unit.gd")
 const NavigationScript = preload("res://src/tactical/tactical_navigation.gd")
@@ -16,6 +17,7 @@ static var requested_sector := ""
 var campaign := {}
 var boarding := false
 var feedback := ""
+var control_cue: AudioStreamPlayer
 var field_control := false
 var damage := preload("res://src/tactical/field_damage.gd").new()
 var triage := preload("res://src/tactical/triage.gd").new()
@@ -119,6 +121,7 @@ func _ready() -> void:
 	add_child(effects)
 	rng.seed = map_seed
 	_build_world()
+	set_presentation_audio_active(campaign.is_empty())
 	neighborhood.index_obstacles(obstacles,terrain_services.bridge_features)
 	navigation = NavigationScript.new()
 	navigation.setup(obstacles, battlefield_half, catalog.units, terrain_services)
@@ -133,6 +136,12 @@ func _ready() -> void:
 		feedback = "Plan deployment, then press Space to begin."
 	_build_camera()
 	_build_ui()
+	if DisplayServer.get_name() != "headless" and not "--weather-pilot-off" in OS.get_cmdline_user_args():
+		control_cue = AudioStreamPlayer.new()
+		control_cue.name = "ControlSwitchCue"
+		control_cue.stream = CONTROL_CUE
+		control_cue.volume_db = -19.
+		add_child(control_cue)
 	hud.visible = direct.preferences.get_value("gameplay","hud",true)
 	if campaign.is_empty():
 		var pause_menu = preload("res://src/ui/session_menu.gd").new()
@@ -155,6 +164,15 @@ func _ready() -> void:
 	_create_operations_systems()
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
+
+func set_presentation_audio_active(active: bool) -> void:
+	battlefield_generator.landscape.set_ambience_active(active)
+	if not active and control_cue:
+		control_cue.stop()
+
+func play_control_cue() -> void:
+	if control_cue:
+		control_cue.play()
 
 func spawn_campaign_counter(i: int, entry := Vector3.INF) -> void:
 	if campaign.is_empty() or i!=units.size() or i>=campaign.counters.size():

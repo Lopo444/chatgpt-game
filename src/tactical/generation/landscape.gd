@@ -1,6 +1,8 @@
 extends Node3D
 ## Presentation only. A field can be reconstructed from its established site and seed.
 const ROOT := "res://assets/local_detail/land/"
+const RAIN_BED := preload("res://assets/audio/sfx/sfx_rain_bed_v01.ogg")
+const RAIN_STREAK := preload("res://assets/textures/vfx/tex_rain_streak_v01.png")
 static var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/landscape.json"))
 var detailed := false
 var sky_state := "clear"
@@ -9,6 +11,8 @@ var snow := 0.
 var sun_hour := 0.
 var breeze := 0.
 var precipitation: GPUParticles3D
+var rain_ambience: AudioStreamPlayer
+var pilot_enabled := true
 var climate := ""
 var seed_offset: Vector2
 var wind := Vector2.RIGHT
@@ -55,6 +59,7 @@ func weather_parameters(mat: ShaderMaterial) -> void:
 
 func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     configure_quality(sun,env)
+    pilot_enabled = not "--weather-pilot-off" in OS.get_cmdline_user_args()
     climate = g.biome
     if g.district:
         rows = Vector2.from_angle(g.district.field_angle)
@@ -114,6 +119,8 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
         env.sky.sky_material = panorama
     if (wet>0 or sky_state=="snow") and DisplayServer.get_name()!="headless":
         make_weather()
+        if wet > 0. and pilot_enabled:
+            make_rain_ambience()
     set_process(precipitation!=null)
 
 func bind(mat: ShaderMaterial, names: Array) -> void:
@@ -217,6 +224,23 @@ func transmittance(a: Vector3,b: Vector3) -> float:
     var avg := (density(a)+2.*density(a.lerp(b,.5))+density(b))*.25
     return exp(-avg*a.distance_to(b))
 
+func make_rain_ambience() -> void:
+    rain_ambience = AudioStreamPlayer.new()
+    rain_ambience.name = "RainAmbience"
+    var loop := RAIN_BED.duplicate() as AudioStreamOggVorbis
+    loop.loop = true
+    rain_ambience.stream = loop
+    rain_ambience.volume_db = -16.
+    add_child(rain_ambience)
+
+func set_ambience_active(active: bool) -> void:
+    if not rain_ambience:
+        return
+    if active and not rain_ambience.playing:
+        rain_ambience.play()
+    elif not active:
+        rain_ambience.stop()
+
 func make_weather() -> void:
     precipitation = GPUParticles3D.new()
     precipitation.amount = 1450 if wet else 980
@@ -240,7 +264,12 @@ func make_weather() -> void:
     paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
     paint.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
     paint.albedo_color = Color(.81,.89,.97,.22) if wet else Color(1,1,1,.83)
-    if not wet:
+    if wet and pilot_enabled:
+        # Reuse the original emitter and particle budget; soften only its draw pass.
+        streak.size = Vector2(.14,.36)
+        paint.albedo_texture = RAIN_STREAK
+        paint.albedo_color.a = .44
+    elif not wet:
         var flake := GradientTexture2D.new()
         flake.width = 16
         flake.height = 16

@@ -10,6 +10,8 @@ Phase 2I adds squad orders, finite weapons, direct soldier control and inventory
 
 Run `res://scenes/main.tscn` with Godot 4.4.1. Choose USA, United Kingdom or France. New games and loads open paused. Play resumes the selected speed. Each second at 1x, 2x, 4x or 8x advances that many strategic minutes. Tactical physics remains independent of that multiplier.
 
+The tactical [weather presentation pilot](docs/architecture/WEATHER_PRESENTATION.md) adds a rain ambience loop, a textured rain draw pass and a direct-control transition cue.
+
 ## Earth and field controls
 
 The layer selector keeps the same latitude, longitude, zoom and selection. Hybrid combines NASA Blue Marble and Natural Earth. Political emphasizes sovereignty. Terrain suppresses border lines. Provinces and Control show boundaries above 18 pixels per degree. Roads shows route-grid roads and rivers above 64 pixels per degree. Economy counts plants by reporting region and Supply displays formation stock bars. World resets the camera. Country toggles the national report.

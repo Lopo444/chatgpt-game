@@ -128,7 +128,7 @@ func handle(event: InputEvent) -> bool:
 					field.paused = not field.paused
 				sync()
 			elif key==KEY_V:
-				field.orders.leave()
+				field.orders.leave(true)
 			elif captured:
 				field.orders.command(key)
 		return true
