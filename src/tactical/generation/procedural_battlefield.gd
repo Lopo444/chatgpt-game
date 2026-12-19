@@ -39,9 +39,11 @@ var district: District
 const Landscape = preload("res://src/tactical/generation/landscape.gd")
 const RuralFacade := preload("res://src/tactical/generation/rural_facade_catalog.gd")
 const DwellingFit := preload("res://src/tactical/generation/rural_dwelling_fit.gd")
+const PairedSash := preload("res://src/tactical/generation/paired_sash_croft.gd")
 const TownServiceWorks := preload("res://src/tactical/generation/town_service_works.gd")
 var rural_facades := true
 var rural_dwelling_fits := true
+var paired_sash_crofts := false
 var town_works_visuals := true
 var implement_sheds := true
 var saved_weather := {}
@@ -80,6 +82,7 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     rural_dwelling_fits = rural_facades and not "--rural-dwelling-fits-off" in OS.get_cmdline_user_args()
     town_works_visuals = not "--town-works-off" in OS.get_cmdline_user_args()
     implement_sheds = not "--implement-sheds-off" in OS.get_cmdline_user_args()
+    paired_sash_crofts = "--paired-sash-crofts" in OS.get_cmdline_user_args()
     root=Node3D.new();root.name="GeneratedBattlefield";parent.add_child(root)
     half_extent=float(SIZE_HALF.get(size_name,100.0));biome=biome_name;seed_value=map_seed;rng.seed=map_seed
     if location.is_empty():
@@ -871,6 +874,9 @@ func _structure(
                 home = DwellingFit.make(size)
                 if home:
                     home.set_meta("rural_source_recipe",RuralFacade.identifier(facade_recipe))
+                    if (paired_sash_crofts and district and district_version==DISTRICT_VERSION
+                            and not legacy_layout and not landscape.optional_art):
+                        PairedSash.apply(home,terrain_services,position,body.basis,size,seed_value)
             if not home:
                 var village := preload("res://src/tactical/generation/village_house.gd")
                 home = village.new().make(index%4,false,true,facade_recipe)
