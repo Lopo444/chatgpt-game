@@ -34,7 +34,7 @@ See [large-battle frame pacing](docs/architecture/LARGE_BATTLE_FRAME_PACING.md) 
 
 Procedural boulders use the authored [weathered fieldstone](docs/architecture/WEATHERED_FIELDSTONE.md), with the same placement, collision, and cover rules.
 
-Large generated villages use an authored [plaster farmhouse](docs/architecture/PLASTER_FARMHOUSE.md) on farm lots. Other building kits and all gameplay rules keep their existing generation paths.
+Large generated villages use an authored [plaster farmhouse](docs/architecture/PLASTER_FARMHOUSE.md) on farm lots and a [timber barn](docs/architecture/TIMBER_BARN.md) on barn lots. Other building kits and gameplay keep their existing generation paths.
 
 ## Earth and field controls
 

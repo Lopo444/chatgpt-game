@@ -1,0 +1,28 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/buildings/bld_barn_timber_v01.glb" id="1"]
+[ext_resource type="Shader" path="res://src/tactical/generation/timber_barn.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/barn_wood_color.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/barn_wood_data.png" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/barn_iron_color.jpg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/barn_iron_data.png" id="6"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/brick_color.jpg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/brick_data.png" id="8"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_timber"]
+shader = ExtResource("2")
+shader_parameter/wood_color = ExtResource("3")
+shader_parameter/wood_data = ExtResource("4")
+shader_parameter/iron_color = ExtResource("5")
+shader_parameter/iron_data = ExtResource("6")
+shader_parameter/brick_color = ExtResource("7")
+shader_parameter/brick_data = ExtResource("8")
+
+[node name="WeatheredTimberBarn" type="Node3D"]
+
+[node name="Source" parent="." instance=ExtResource("1")]
+
+[node name="TimberBarn" parent="Source" index="0"]
+material_override = SubResource("ShaderMaterial_timber")
+
+[editable path="Source"]
