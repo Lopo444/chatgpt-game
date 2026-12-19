@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/terrain/ter_fieldstone_weathered_v01.glb" id="1_fieldstone"]
+
+[node name="WeatheredFieldstone" type="Node3D"]
+
+[node name="Source" parent="." instance=ExtResource("1_fieldstone")]

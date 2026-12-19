@@ -32,6 +32,8 @@ The default window size is 1920 × 1080. A matching 1080p display uses a borderl
 
 See [large-battle frame pacing](docs/architecture/LARGE_BATTLE_FRAME_PACING.md) for the 150- and 300-unit live 1080p profile and movement/presentation checks.
 
+Procedural boulders use the authored [weathered fieldstone](docs/architecture/WEATHERED_FIELDSTONE.md), with the same placement, collision, and cover rules.
+
 ## Earth and field controls
 
 The layer selector keeps the same latitude, longitude, zoom and selection. Hybrid combines NASA Blue Marble and Natural Earth. Political emphasizes sovereignty. Terrain suppresses border lines. Provinces and Control show boundaries above 18 pixels per degree. Roads shows route-grid roads and rivers above 64 pixels per degree. Economy counts plants by reporting region and Supply displays formation stock bars. World resets the camera. Country toggles the national report.

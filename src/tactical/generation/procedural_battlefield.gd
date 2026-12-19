@@ -4,6 +4,7 @@ class_name ProceduralBattlefieldGenerator
 const MetadataScript = preload("res://src/tactical/generation/battlefield_metadata.gd")
 const TerrainServicesScript = preload("res://src/tactical/generation/terrain_services.gd")
 const ReportScript = preload("res://src/tactical/generation/generation_report.gd")
+const Fieldstone = preload("res://assets/models/terrain/ter_fieldstone_weathered_v01.tscn")
 const SIZE_HALF := {"small":70.0,"medium":100.0,"large":160.0,"huge":240.0,"local":500.0,"sector":1000.0,"region":2000.0,"theater":4000.0,"bavaria":1000.0,"ukraine":1000.0}
 var rng:=RandomNumberGenerator.new()
 var root:Node3D
@@ -1349,21 +1350,10 @@ func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float, near_rang
     root.add_child(stand)
 
 func _create_rocks()->void:
-    var stone := SphereMesh.new()
-    stone.radial_segments = 9
-    stone.rings = 4
-    var surface := StandardMaterial3D.new()
-    surface.albedo_color = Color(0.32,0.31,0.29)
-    surface.roughness = 1.0
-    var rock_mesh := ArrayMesh.new()
-    var buffers := stone.get_mesh_arrays()
-    var points: PackedVector3Array = buffers[Mesh.ARRAY_VERTEX]
-    for j in points.size():
-        var v := points[j]
-        points[j] = v*(1.01+0.16*sin(v.x*17+v.z*15+v.y*6))
-    buffers[Mesh.ARRAY_VERTEX] = points
-    rock_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,buffers)
-    rock_mesh.surface_set_material(0,surface)
+    # One shared authored mesh; placement, collision, and cover are unchanged.
+    var rock_asset := Fieldstone.instantiate()
+    var rock_mesh: Mesh = rock_asset.get_node("Source/Fieldstone").mesh
+    rock_asset.free()
     var count=mini(240,int(half_extent*metadata.forest_cover));for i in range(count):
         var pos=_random_position(10)
         if district and not district.clear(Vector2(pos.x,pos.z),3.0):
@@ -1378,10 +1368,7 @@ func _create_rocks()->void:
         root.add_child(body)
         var visual:=MeshInstance3D.new()
         visual.mesh=rock_mesh
-        Surfaces.structure(visual,"rock")
-        if visual.material_override is ShaderMaterial:
-            var key := "mossy_rock" if biome=="forest" else "rock_08"
-            landscape.bind(visual.material_override,[key,key])
+        # The exported surface already has portable color and relief maps.
         visual.position.y = terrain_services.surface_height(pos)-pos.y
         visual.scale=size*Vector3(1.18,1.05,1.03)
         visual.rotation.y=pos.x+pos.z

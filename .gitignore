@@ -59,3 +59,8 @@ EfficiencyV2Backup_*/
 # Owner-supplied local exports and derivatives
 /assets/local_detail/
 /tools/__pycache__/
+
+# Godot extracts copies of the fieldstone textures already embedded in its GLB.
+/assets/models/terrain/ter_fieldstone_weathered_v01.glb.import
+/assets/models/terrain/ter_fieldstone_weathered_v01_fieldstone_albedo.jpg*
+/assets/models/terrain/ter_fieldstone_weathered_v01_fieldstone_normal.png*
