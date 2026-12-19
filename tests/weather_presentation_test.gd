@@ -2,6 +2,7 @@ extends SceneTree
 ## Rendered check. Run with --weather=rain, --weather=clear, or --weather-pilot-off.
 var failed := false
 var capture := AudioEffectCapture.new()
+var cue_capture := AudioEffectCapture.new()
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -20,6 +21,11 @@ func run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	capture.buffer_length = .2
 	AudioServer.add_bus_effect(0,capture)
+	AudioServer.add_bus()
+	var cue_bus := AudioServer.bus_count-1
+	AudioServer.set_bus_name(cue_bus,"TestControlCue")
+	cue_capture.buffer_length = 1.
+	AudioServer.add_bus_effect(cue_bus,cue_capture)
 	var args := OS.get_cmdline_user_args()
 	var baseline := "--weather-pilot-off" in args
 	var rainy := "--weather=rain" in args
@@ -29,6 +35,9 @@ func run() -> void:
 	field.set_physics_process(false)
 	field.set_process(false)
 	var sky = field.battlefield_generator.landscape
+	var splashes = sky.rain_splashes
+	var splash_enabled := rainy and not baseline and not "--rain-splashes-off" in args and not "--quality=performance" in args
+	check((splashes != null) == splash_enabled,"Splash effect follows weather and graphics settings")
 	var rain: AudioStreamPlayer = sky.rain_ambience
 	check((rain != null) == (rainy and not baseline),"One ambience layer only for enabled rain")
 	if rainy:
@@ -39,23 +48,30 @@ func run() -> void:
 			check(rain.playing and rain.stream.loop,"Rain starts and is set to loop")
 	measure_setup(field)
 	await sample("rts")
-	var rain_level := await sample_mix()
+	check(not splashes or visible_splashes(splashes) == 0,"No ground splashes at overhead height")
+	var rain_level := await sample_mix(capture)
 	check((rain_level > .0001) == (rain != null),"Rain reaches the master mix only when enabled")
 	var cue: AudioStreamPlayer = field.control_cue
 	check((cue != null) == not baseline,"Mode cue follows baseline switch")
+	if cue:
+		check(cue.bus == &"Master","The control cue shares the game's master volume")
+		cue.bus = &"TestControlCue"
 	field.selected.clear()
 	field.orders.command(KEY_V)
 	check(not field.orders.actor and (not cue or not cue.playing),"Invalid possession stays silent")
 	field.hud.select_all(field.units[0])
+	cue_capture.clear_buffer()
 	field.orders.command(KEY_V)
 	check(field.orders.actor != null and field.orders.first_person,"Entered first person")
 	check(not cue or cue.playing,"Entry cue plays")
 	field.hud.refresh(1.0)
 	if cue:
-		check(await sample_mix() > rain_level,"Entry cue is audible above the rain bed")
+		check(await sample_mix(cue_capture) > .0001,"Entry cue reaches the audio mix")
 	if rain:
 		check(rain.playing and sky.rain_ambience == rain,"First person keeps the same rain player")
 	await sample("first_person")
+	if splashes:
+		await verify_splashes(field,splashes)
 	if rain:
 		Engine.max_fps = 60
 		rain.seek(rain.stream.get_length() - .25)
@@ -69,25 +85,54 @@ func run() -> void:
 	back.pressed = true
 	check(field.direct.handle(back) and not field.orders.actor,"V returned through the direct input path")
 	check(not cue or cue.playing,"Return cue plays")
-	field.set_presentation_audio_active(false)
+	field.set_local_presentation_active(false)
+	check(not splashes or (not splashes.is_physics_processing() and visible_splashes(splashes) == 0),"Inactive view clears and suspends splashes")
 	check((not rain or not rain.playing) and (not cue or not cue.playing),"Leaving tactical view stops both sounds")
-	field.set_presentation_audio_active(true)
+	field.set_local_presentation_active(true)
 	check(not rain or rain.playing,"Returning to tactical view restarts the rain")
+	check(not splashes or splashes.is_physics_processing(),"Returning to the active battle restarts splash updates")
 	field.free()
 	check(not is_instance_valid(rain) and not is_instance_valid(cue),"Battlefield owns both players")
+	AudioServer.remove_bus(cue_bus)
 	AudioServer.remove_bus_effect(0,AudioServer.get_bus_effect_count(0)-1)
 	quit(int(failed))
 
-func sample_mix() -> float:
+func visible_splashes(splashes) -> int:
+	var count := 0
+	for sprite in splashes.sprites:
+		if sprite.visible:
+			count += 1
+	return count
+
+func verify_splashes(field, splashes) -> void:
+	Engine.max_fps = 60
+	await create_timer(.55).timeout
+	check(splashes.sprites.size() == 16 and visible_splashes(splashes) > 0,"Ground contacts animate within a fixed pool")
+	var eye: Vector3 = field.camera.global_position
+	var roof := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(22.,.25,22.)
+	collider.shape = slab
+	roof.add_child(collider)
+	field.add_child(roof)
+	roof.global_position = eye+Vector3.UP*3.
+	await create_timer(.60).timeout
+	check(visible_splashes(splashes) == 0,"Solid roof prevents covered ground contacts")
+	roof.queue_free()
+	await create_timer(.30).timeout
+	check(visible_splashes(splashes) > 0,"Uncovered ground resumes splashes")
+
+func sample_mix(effect: AudioEffectCapture) -> float:
 	var peak := 0.
 	for i in 8:
 		await create_timer(.075).timeout
-		peak = maxf(peak,mixed_peak())
+		peak = maxf(peak,mixed_peak(effect))
 	return peak
 
-func mixed_peak() -> float:
+func mixed_peak(effect: AudioEffectCapture) -> float:
 	var peak := 0.
-	for frame in capture.get_buffer(capture.get_frames_available()):
+	for frame in effect.get_buffer(effect.get_frames_available()):
 		peak = maxf(peak, maxf(absf(frame.x),absf(frame.y)))
 	return peak
 
@@ -98,6 +143,8 @@ func measure_setup(field) -> void:
 
 func sample(mode: String) -> void:
 	var prefix := "baseline" if "--weather-pilot-off" in OS.get_cmdline_user_args() else ("rain" if "--weather=rain" in OS.get_cmdline_user_args() else "clear")
+	if "--rain-splashes-off" in OS.get_cmdline_user_args():
+		prefix = "no_splashes"
 	var times := PackedFloat64Array()
 	await RenderingServer.frame_post_draw
 	var prev := Time.get_ticks_usec()

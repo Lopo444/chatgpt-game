@@ -12,6 +12,7 @@ var sun_hour := 0.
 var breeze := 0.
 var precipitation: GPUParticles3D
 var rain_ambience: AudioStreamPlayer
+var rain_splashes: Node3D
 var pilot_enabled := true
 var climate := ""
 var seed_offset: Vector2
@@ -121,6 +122,10 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
         make_weather()
         if wet > 0. and pilot_enabled:
             make_rain_ambience()
+            if preset != "performance" and not "--rain-splashes-off" in OS.get_cmdline_user_args():
+                rain_splashes = preload("res://src/tactical/generation/rain_splashes.gd").new()
+                rain_splashes.terrain = g.terrain_services
+                add_child(rain_splashes)
     set_process(precipitation!=null)
 
 func bind(mat: ShaderMaterial, names: Array) -> void:
@@ -233,7 +238,9 @@ func make_rain_ambience() -> void:
     rain_ambience.volume_db = -16.
     add_child(rain_ambience)
 
-func set_ambience_active(active: bool) -> void:
+func set_weather_active(active: bool) -> void:
+    if rain_splashes:
+        rain_splashes.set_active(active)
     if not rain_ambience:
         return
     if active and not rain_ambience.playing:

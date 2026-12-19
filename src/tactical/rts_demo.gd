@@ -121,7 +121,7 @@ func _ready() -> void:
 	add_child(effects)
 	rng.seed = map_seed
 	_build_world()
-	set_presentation_audio_active(campaign.is_empty())
+	set_local_presentation_active(campaign.is_empty())
 	neighborhood.index_obstacles(obstacles,terrain_services.bridge_features)
 	navigation = NavigationScript.new()
 	navigation.setup(obstacles, battlefield_half, catalog.units, terrain_services)
@@ -165,8 +165,8 @@ func _ready() -> void:
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
 
-func set_presentation_audio_active(active: bool) -> void:
-	battlefield_generator.landscape.set_ambience_active(active)
+func set_local_presentation_active(active: bool) -> void:
+	battlefield_generator.landscape.set_weather_active(active)
 	if not active and control_cue:
 		control_cue.stop()
 
