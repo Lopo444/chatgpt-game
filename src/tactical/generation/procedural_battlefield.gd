@@ -844,8 +844,10 @@ func _structure(
         elif recipe=="barn":
             home = _timber_barn(index%4)
         else:
-            home = preload("res://src/tactical/generation/village_house.gd").new().make(index%4,false)
+            var village := preload("res://src/tactical/generation/village_house.gd")
+            home = village.new().make(index%4,false,true)
             home.material_override = landscape.cottage_material(finish,index%4)
+            village.bind_trim(home)
         body.set_meta("visual_architecture",finish)
         home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)

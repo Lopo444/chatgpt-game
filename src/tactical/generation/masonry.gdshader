@@ -11,6 +11,8 @@ uniform float wall_scale = 1.;
 uniform bool regional = false;
 uniform bool modern_cottage = false;
 uniform bool cottage_uv = false;
+uniform bool trim_atlas_enabled = false;
+uniform sampler2D trim_atlas : source_color, repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D chimney_brick : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool cottage_normals = true;
 uniform bool slate_roof = false;
@@ -33,6 +35,8 @@ void vertex() {
 void fragment() {
     float edge = breach>0. ? edge_distance(p) : 5.;
     if(edge<0.) discard;
+    bool authored_trim = trim_atlas_enabled && abs(COLOR.a - .15) < .006;
+    float shutter_seam = COLOR.g < .39 ? mix(.80,1.,smoothstep(.004,.018,abs(UV.x-.6245)/.225)) : 1.;
     if (modern_cottage) {
         bool roof = COLOR.a>.30 && COLOR.a<.70;
         bool glass = COLOR.a>.17 && COLOR.a<.28;
@@ -82,6 +86,11 @@ void fragment() {
             float age = sin(local.x*3.5-local.z*4.6+local.y*1.8+wash);
             color *= .98+.034*wash+.045*age;
         }
+        if (authored_trim) {
+            float splash = 1.0 - smoothstep(.21,.88,local.y);
+            color = texture(trim_atlas,UV).rgb * shutter_seam * mix(.85,1.12,COLOR.r) * (1.0 - .12*splash);
+            material_data.b = .86;
+        }
         ROUGHNESS = clamp(material_data.b,.55,.98);
         SPECULAR = .24;
         float snow_cover = roof ? snow*smoothstep(.54,.91,n.y)*(.78+.20*material_data.a) : 0.;
@@ -124,6 +133,11 @@ void fragment() {
     }
     float damp = mix(.59,1.,smoothstep(.0,1.14,local.y));
     ALBEDO = mix(COLOR.rgb,tex,mask*.83)*damp*mix(.18,1.,smoothstep(0.,.77,edge))*(1.-damage*(.27+.55*smoothstep(.1,.9,tex.r)));
+    if (authored_trim) {
+        float splash = 1.0 - smoothstep(.21,.88,local.y);
+        ALBEDO = texture(trim_atlas,UV).rgb * shutter_seam * mix(.85,1.12,COLOR.r) * (1.-.12*splash) *
+            (1.-.19*wet) * (1.-.47*damage) * mix(.18,1.,smoothstep(0.,.77,edge));
+    }
     vec2 xy = (d.rg*2.-1.)*.7*mask;
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = mix(.8,d.b,mask);

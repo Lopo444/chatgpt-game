@@ -1,22 +1,32 @@
 extends RefCounted
 ## Shared 8 m reference shell. Encode wall, tile and trim groups in vertex alpha.
+const TrimAsset = preload("res://assets/models/buildings/bld_village_trim_v01.glb")
 static var designs := {}
+static var trim_meshes: Array[Mesh] = []
+static var trim_atlas: Texture2D
 var st := SurfaceTool.new()
 var block := BoxMesh.new()
 var buffers: Array
 
-func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0) -> void:
+func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0, paint_uv := false) -> void:
     var basis := Basis(Vector3.UP,turn)
     var frame := basis*Basis(Vector3.RIGHT,tilt)
     for i in buffers[Mesh.ARRAY_INDEX]:
+        if paint_uv:
+            var point: Vector3 = buffers[Mesh.ARRAY_VERTEX][i]
+            st.set_uv(Vector2(.512 + (point.x + .5) * .225, .06 + (point.y + .5) * .88))
+        else:
+            st.set_uv(Vector2.ZERO)
         st.set_color(color)
         st.set_normal(frame*buffers[Mesh.ARRAY_NORMAL][i])
         st.add_vertex(basis*center+frame*(buffers[Mesh.ARRAY_VERTEX][i]*size))
 
-func make(style: int, legacy_finish := true) -> MeshInstance3D:
+func make(style: int, legacy_finish := true, use_trim := false) -> MeshInstance3D:
+    var authored := use_trim and _load_trim()
+    var key := "entry_"+str(style) if authored else str(style)
     var home := MeshInstance3D.new()
     home.name = "Masonry"
-    if not designs.has(style):
+    if not designs.has(key):
         buffers = block.get_mesh_arrays()
         st.begin(Mesh.PRIMITIVE_TRIANGLES)
         var wall: Color = [Color(.77,.65,.44),Color(.69,.73,.69),Color(.53,.37,.24),Color(.65,.55,.38)][style]
@@ -26,11 +36,13 @@ func make(style: int, legacy_finish := true) -> MeshInstance3D:
         var trim := Color(.115,.079,.052,.12)
         var glass := Color(.16,.24,.26,.21)
         box(Vector3(0,-.1,0),Vector3(8.05,.94,8.05),base)
-        box(Vector3(0,1.96,0),Vector3(8,3.4,8),wall)
+        if not authored:
+            box(Vector3(0,1.96,0),Vector3(8,3.4,8),wall)
+        var gable_foot := 3.66 if authored else 3.62
         for side in [-1,1]:
             box(Vector3(0,4.72,side*2.12),Vector3(8.68,.2,4.97),roof,0,side*.51)
             box(Vector3(0,3.51,side*4.23),Vector3(8.68,.18,.17),trim)
-            for v in [Vector3(4*side,3.62,-4),Vector3(4*side,5.91,0),Vector3(4*side,3.62,4)]:
+            for v in [Vector3(4*side,gable_foot,-4),Vector3(4*side,5.91,0),Vector3(4*side,gable_foot,4)]:
                 st.set_color(wall)
                 st.set_normal(Vector3.RIGHT*side)
                 st.add_vertex(v)
@@ -39,21 +51,31 @@ func make(style: int, legacy_finish := true) -> MeshInstance3D:
         box(Vector3(1.75,6.61,-1.2),Vector3(.72,.14,.78),trim)
         for face in 4:
             var yaw := face*PI*.5
+            if authored:
+                _opened_wall(yaw,face%2==0,wall)
             for x in [-2.43,0.,2.43]:
                 if x==0 and face%2==0:
-                    entrance(yaw,trim,lintel,roof)
+                    if authored:
+                        _authored_opening(yaw,x,true,style)
+                    else:
+                        entrance(yaw,trim,lintel,roof)
                     continue
                 if style%2==0:
                     for side in [-1,1]:
-                        box(Vector3(x+side*.99,1.93,4.1),Vector3(.36,1.72,.095),Color(.21,.33,.29,.12),yaw)
+                        box(Vector3(x+side*.99,1.93,4.1),Vector3(.36,1.72,.095),Color(.21,.33,.29,.15 if authored else .12),yaw,0.,authored)
+                if authored:
+                    _authored_opening(yaw,x,false,style)
+                    continue
                 box(Vector3(x,1.92,4.04),Vector3(1.55,1.68,.13),lintel,yaw)
                 box(Vector3(x,1.92,4.12),Vector3(1.33,1.46,.06),glass,yaw)
                 box(Vector3(x,1.92,4.18),Vector3(.055,1.46,.04),trim,yaw)
                 box(Vector3(x,2.21,4.18),Vector3(1.35,.06,.04),trim,yaw)
                 box(Vector3(x,1.07,4.16),Vector3(1.68,.12,.34),base,yaw)
         st.index()
-        designs[style] = st.commit()
-    home.mesh = designs[style]
+        designs[key] = st.commit()
+    home.mesh = designs[key]
+    if authored:
+        home.set_meta("authored_village_trim",true)
     if not legacy_finish:
         return home
     var mat := StandardMaterial3D.new()
@@ -63,7 +85,77 @@ func make(style: int, legacy_finish := true) -> MeshInstance3D:
     preload("res://src/tactical/generation/surface_library.gd").structure(home,"field_house" if style==2 else "cottage")
     if home.material_override is ShaderMaterial:
         home.material_override.set_shader_parameter("mode",4)
+    bind_trim(home)
     return home
+
+static func bind_trim(home: MeshInstance3D) -> void:
+    if home.has_meta("authored_village_trim") and trim_atlas and home.material_override is ShaderMaterial:
+        var paint := home.material_override as ShaderMaterial
+        paint.set_shader_parameter("trim_atlas", trim_atlas)
+        paint.set_shader_parameter("trim_atlas_enabled", true)
+
+static func _load_trim() -> bool:
+    if trim_meshes.size()==2:
+        return true
+    var asset := TrimAsset.instantiate()
+    var door := asset.find_child("VillageDoorway", true, false) as MeshInstance3D
+    var window := asset.find_child("VillageWindow", true, false) as MeshInstance3D
+    if door and window and door.mesh and window.mesh:
+        for surface in door.mesh.get_surface_count():
+            var material := door.mesh.surface_get_material(surface) as StandardMaterial3D
+            if material and material.albedo_texture:
+                trim_atlas = material.albedo_texture
+                break
+        if trim_atlas:
+            trim_meshes.assign([door.mesh,window.mesh])
+    asset.free()
+    return trim_meshes.size()==2
+
+func _authored_opening(yaw: float, x: float, doorway: bool, style: int) -> void:
+    var part: Mesh = trim_meshes[0 if doorway else 1]
+    var frame := Basis(Vector3.UP, yaw)
+    var anchor := Vector3(x, 1.33 if doorway else 1.92, 4.0)
+    var variation: float = [.92, 1.0, 1.08, .975][style]
+    for surface in part.get_surface_count():
+        var material := part.surface_get_material(surface) as StandardMaterial3D
+        var arrays := part.surface_get_arrays(surface)
+        var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+        var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+        var glazing := material and not material.albedo_texture
+        var channel := Color(.16,.24,.26,.21) if glazing else Color(variation*.84,.50,.38,.15)
+        for i in arrays[Mesh.ARRAY_INDEX]:
+            st.set_uv(uv[i])
+            st.set_color(channel)
+            st.set_normal(frame * normals[i])
+            st.add_vertex(frame * (anchor + positions[i]))
+
+func _wall_patch(left: float, right: float, floor_y: float, cap: float, yaw: float, wall: Color) -> void:
+    if right-left <= .001 or cap-floor_y <= .001:
+        return
+    # Outer face only: end caps would overlap perpendicular corner faces.
+    var facing := Basis(Vector3.UP,yaw)
+    var corners := [Vector3(left,floor_y,4.),Vector3(right,floor_y,4.),
+        Vector3(right,cap,4.),Vector3(left,cap,4.)]
+    for i in [0,2,1,0,3,2]:
+        st.set_uv(Vector2.ZERO)
+        st.set_color(wall)
+        st.set_normal(facing * Vector3.BACK)
+        st.add_vertex(facing * corners[i])
+
+func _opened_wall(yaw: float, entries: bool, wall: Color) -> void:
+    var cursor := -4.0
+    for x in [-2.43,0.,2.43]:
+        var is_entry: bool = entries and x==0.
+        var half := .61 if is_entry else .676
+        var bottom := .265 if is_entry else 1.188
+        var top := 2.43 if is_entry else 2.67
+        _wall_patch(cursor,x-half,.26,3.66,yaw,wall)
+        _wall_patch(x-half,x+half,.26,bottom,yaw,wall)
+        _wall_patch(x-half,x+half,top,3.66,yaw,wall)
+        cursor = x+half
+    _wall_patch(cursor,4.0,.26,3.66,yaw,wall)
+
 
 # All shells fit the same eight-metre reference footprint. Alpha selects
 # trim, glass, roof or wall in the existing fracture-aware material.
@@ -147,7 +239,7 @@ func entrance(yaw: float, trim: Color, lintel: Color, roof: Color) -> void:
 
 func regional(kind: String, style: int, palette) -> MeshInstance3D:
     var cottage := kind in ["farm","brick"]
-    var shell := make(style,false) if cottage else block_shell(kind,style)
+    var shell := make(style,false,true) if cottage else block_shell(kind,style)
     var paint := ShaderMaterial.new()
     paint.shader = preload("res://src/tactical/generation/masonry.gdshader")
     palette.bind(paint,palette.catalog.shells[kind])
@@ -155,4 +247,5 @@ func regional(kind: String, style: int, palette) -> MeshInstance3D:
     if kind in ["brick","apartments"]:
         paint.set_shader_parameter("wall_scale",1.92)
     shell.material_override = paint
+    bind_trim(shell)
     return shell

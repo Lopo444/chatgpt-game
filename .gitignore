@@ -75,3 +75,7 @@ EfficiencyV2Backup_*/
 /assets/models/terrain/ter_spruce_mature_v01.glb.import
 /assets/models/terrain/ter_spruce_mature_v01_spruce_bark.png*
 /assets/models/terrain/ter_spruce_mature_v01_spruce_spray_atlas.png*
+
+# Godot generates this texture from the embedded village trim atlas.
+/assets/models/buildings/bld_village_trim_v01.glb.import
+/assets/models/buildings/bld_village_trim_v01_village_trim_atlas.png*
