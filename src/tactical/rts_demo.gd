@@ -215,6 +215,8 @@ func _build_world() -> void:
 		battlefield_generator.coordinated = campaign.snapshot.get("district_version",0)==1
 		battlefield_generator.clear_routes = campaign.snapshot.get("clear_routes",false)
 		battlefield_generator.legacy_layout = campaign.snapshot.get("legacy_layout",true)
+	var site: Dictionary = campaign.get("snapshot",{}).get("terrain_changes",campaign.get("terrain_changes",{}))
+	battlefield_generator.saved_weather = site.get("weather",{})
 	var result: Dictionary = battlefield_generator.generate(self, map_size, map_biome, map_seed, strategic_region_metadata, _campaign_location)
 	obstacles = result.get("obstacles", [])
 	battlefield_half = float(result.get("half_extent", 100.0))

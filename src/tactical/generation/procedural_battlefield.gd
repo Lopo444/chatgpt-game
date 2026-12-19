@@ -27,6 +27,7 @@ var seed_value:=1
 const District = preload("res://src/tactical/generation/district.gd")
 var district: District
 const Landscape = preload("res://src/tactical/generation/landscape.gd")
+var saved_weather := {}
 var landscape: Landscape
 var ground_cover
 var coordinated := true

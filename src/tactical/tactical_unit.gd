@@ -303,7 +303,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                     best = cost
             if profile:
                 scans_us += Time.get_ticks_usec()-scan_start
-        if tracked and tracked.deployed() and global_position.distance_to(tracked.position)<=weapon_range:
+        if tracked and tracked.deployed() and global_position.distance_to(tracked.position)<=weapon_range and battle.intel.optical(battle,self,tracked):
             nearest = tracked
     if possessed and kit.fire:
         if not trigger:
@@ -327,7 +327,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 return
     if target != null and target.deployed():
         var dist := global_position.distance_to(target.global_position)
-        if dist <= weapon_range and _clear_line(target, obstacles) and not battle.intel.obscure(position,target.position):
+        if dist <= weapon_range and battle.intel.optical(battle,self,target) and _clear_line(target, obstacles) and not battle.intel.obscure(position,target.position):
             _fire(target, battle)
             if not possessed or kind!="vehicle":
                 velocity = Vector3.ZERO

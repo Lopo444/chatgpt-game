@@ -201,7 +201,8 @@ func snapshot(f) -> Dictionary:
 			var corner: Vector2 = o.get("quadrant",Vector2.ONE)
 			faces[str(i)] = [corner.x,corner.y]
 			walls.append([i,o.garrison.integrity])
-	return {"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"version":2,"faces":faces,"fallen":fallen.keys(),"holes":craters.values().map(func(r):return r.p.duplicate()),"impacts":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
+	var sky = f.battlefield_generator.landscape
+	return {"weather":{"state":sky.sky_state,"hour":sky.sun_hour},"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"version":2,"faces":faces,"fallen":fallen.keys(),"holes":craters.values().map(func(r):return r.p.duplicate()),"impacts":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
 
 func restore(f,marks: Dictionary, buildings: bool) -> void:
 	if marks.get("seed")!=f.map_seed:
@@ -242,6 +243,10 @@ static func valid(m) -> bool:
 			return false
 	if m.holes.size()>256 or not m.get("hulls",[]) is Array or m.get("hulls",[]).size()>96:
 		return false
+	if m.has("weather"):
+		var sky = m.weather
+		if not sky is Dictionary or sky.get("state") not in ["clear","overcast","rain","snow","fog"] or not B.number(sky.get("hour")) or sky.hour<7 or sky.hour>18:
+			return false
 	if m.get("version",1) not in [1,2,1.,2.] or (m.get("version",1)==2)!=m.has("impacts"):
 		return false
 	if m.has("impacts"):

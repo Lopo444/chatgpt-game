@@ -27,6 +27,9 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
             sky_state = arg.get_slice("=",1)
         if arg.begins_with("--hour=") and arg.get_slice("=",1).is_valid_float():
             sun_hour = clampf(float(arg.get_slice("=",1)),7.,18.)
+    if g.saved_weather:
+        sky_state = g.saved_weather.state
+        sun_hour = g.saved_weather.hour
     wet = 1. if sky_state=="rain" else 0.
     snow = 1. if climate=="snow" or sky_state=="snow" else 0.
     breeze = roll.randf_range(.38,.93)+wet*.65
@@ -47,7 +50,7 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     env.ambient_light_energy = .96 if cloud else .82
     env.tonemap_exposure = .81 if snow==0. else .74
     env.fog_light_color = Color("b5c4cf") if cloud else Color("c7d7e0").lerp(Color("ffd7ad"),1.-day)
-    env.fog_density = {"fog":.0085,"rain":.0037,"snow":.0033,"overcast":.00185}.get(sky_state,.00088)
+    configure_fog(g,env)
     env.fog_sky_affect = .67 if cloud else .24
     env.background_energy_multiplier = .66 if cloud else .88
     if detailed and not cloud:
@@ -85,6 +88,85 @@ func ground(mat: ShaderMaterial) -> void:
     mat.set_shader_parameter("pavement",load(ROOT+"asphalt_06.jpg"))
     mat.set_shader_parameter("shoulder",load(ROOT+"brick_gravel.jpg"))
     mat.set_shader_parameter("paving_data",load(ROOT+"asphalt_06_mask.png"))
+
+# Banks are generated on all renderers, including headless hosts. Only the
+# rendering backend varies. Keep extinction independent of the player camera.
+var banks: Array[Vector4] = []
+var extinction := 0.
+var mist := 0.
+var atmosphere: Environment
+
+func configure_fog(g, env: Environment) -> void:
+    atmosphere = env
+    var morning := 1.-smoothstep(7.2,10.,sun_hour)
+    extinction = {"fog":.024,"rain":.007,"overcast":.002,"snow":.009}.get(sky_state,.00088)
+    mist = (.0025 if climate=="forest" else .0)+morning*.006
+    mist += {"fog":.021,"snow":.005,"rain":.003}.get(sky_state,0.)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = g.seed_value+2821
+    var volume := RenderingServer.get_current_rendering_method()=="forward_plus" and mist>.001
+    env.fog_enabled = true
+    env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+    env.fog_density = extinction*(.46 if volume else 1.)
+    env.fog_height = .8
+    env.fog_height_density = mist*(.3 if volume else .64)
+    env.volumetric_fog_enabled = volume
+    if volume:
+        env.volumetric_fog_density = extinction*.54
+        env.volumetric_fog_length = 156.
+        env.volumetric_fog_anisotropy = .45
+        env.volumetric_fog_albedo = env.fog_light_color
+        env.volumetric_fog_ambient_inject = .68
+        env.volumetric_fog_temporal_reprojection_enabled = true
+    if mist<.001:
+        return
+    var texture: NoiseTexture3D
+    if volume:
+        var noise := FastNoiseLite.new()
+        noise.seed = g.seed_value
+        noise.frequency = .095
+        noise.fractal_octaves = 3
+        texture = NoiseTexture3D.new()
+        texture.width = 32
+        texture.height = 32
+        texture.depth = 32
+        texture.noise = noise
+    for i in 9:
+        var span: float = minf(g.half_extent,135.) if i<3 else g.half_extent
+        var bottom := Vector3(0,INF,0)
+        for trial in 6:
+            var p := Vector3(rng.randf_range(-span,span),0,rng.randf_range(-span,span))
+            p.y = g.terrain_services.elevation_at(p)
+            if p.y<bottom.y:
+                bottom = p
+        var radius := rng.randf_range(23.,58.)
+        banks.append(Vector4(bottom.x,bottom.y+1.,bottom.z,radius))
+        if volume:
+            var bank := FogVolume.new()
+            bank.shape = RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
+            bank.position = bottom+Vector3.UP
+            bank.size = Vector3(radius*2.,9.,radius*2.)
+            var medium := FogMaterial.new()
+            medium.density = mist*3.
+            medium.albedo = env.fog_light_color
+            medium.density_texture = texture
+            medium.edge_fade = .46
+            bank.material = medium
+            add_child(bank)
+
+func density(p: Vector3) -> float:
+    var value := extinction+mist*.55*clampf(1.-p.y*.14,0.,1.4)
+    for bank in banks:
+        var dist := Vector2(p.x-bank.x,p.z-bank.z).length_squared()/(bank.w*bank.w)
+        dist += (p.y-bank.y)*(p.y-bank.y)/20.25
+        value += mist*1.45*maxf(0.,1.-dist)
+    return value
+
+func transmittance(a: Vector3,b: Vector3) -> float:
+    if mist<.001:
+        return exp(-extinction*a.distance_to(b))
+    var avg := (density(a)+2.*density(a.lerp(b,.5))+density(b))*.25
+    return exp(-avg*a.distance_to(b))
 
 func make_weather() -> void:
     precipitation = GPUParticles3D.new()

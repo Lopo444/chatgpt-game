@@ -21,12 +21,21 @@ func obscure(a: Vector3,b: Vector3) -> bool:
 func range_for(u) -> float:
 	return 65. if u.kind=="vehicle" or u.kit.variant=="observer" else 42.
 
+func optical(f,u,enemy) -> bool:
+	var distance: float = u.position.distance_to(enemy.position)
+	if distance<4.:
+		return true
+	var a: Vector3 = u.position+Vector3.UP*(2. if u.kind=="vehicle" else u.kit.eye_height())
+	var b: Vector3 = enemy.position+Vector3.UP*(2. if enemy.kind=="vehicle" else enemy.kit.eye_height())
+	var light: float = f.battlefield_generator.landscape.transmittance(a,b)
+	return distance<=range_for(u)*minf(1.,sqrt(light)*1.045)
+
 func detect(f, u, enemy, obstacles: Array) -> bool:
 	if u.team==enemy.team or not u.deployed() or not enemy.deployed():
 		return false
 	var d: float = u.position.distance_squared_to(enemy.position)
 	var reach := range_for(u)
-	if d>reach*reach or not u._clear_line(enemy,obstacles):
+	if d>reach*reach or not optical(f,u,enemy) or not u._clear_line(enemy,obstacles):
 		return false
 	if d>9 and obscure(u.position,enemy.position):
 		return false
