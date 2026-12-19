@@ -83,3 +83,7 @@ EfficiencyV2Backup_*/
 # Godot derives the bridge atlas from the embedded GLB image.
 /assets/models/terrain/ter_rural_bridge_v01.glb.import
 /assets/models/terrain/ter_rural_bridge_v01_rural_bridge_atlas.png*
+
+# Godot derives the depot atlas from the embedded GLB image.
+/assets/models/buildings/bld_depot_loading_bay_v01.glb.import
+/assets/models/buildings/bld_depot_loading_bay_v01_loading_depot_atlas.png*

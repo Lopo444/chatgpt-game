@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="PackedScene" path="res://assets/models/buildings/bld_depot_v02.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/buildings/bld_depot_loading_bay_v01.glb" id="1"]
 
 [node name="field_depot" type="Node3D"]
 
