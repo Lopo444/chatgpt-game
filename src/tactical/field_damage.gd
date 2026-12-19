@@ -5,6 +5,7 @@ var craters := {}
 var rubble := {}
 var smoke_tick := 0.
 var hulls := {}
+var fallen := {}
 
 # Abandonment retires the unit. Its hull becomes inert terrain with no inventory.
 func abandon(f,u) -> void:
@@ -57,21 +58,27 @@ func wreck(f,row: Dictionary) -> void:
 	f.terrain_services.register_cover(p,4.,.52)
 
 
+func material_at(f,p: Vector3, surface: String) -> String:
+	if surface not in ["soil","pavement"]:
+		return surface
+	var t = f.terrain_services
+	if t.route_weight(p,false)==1.:
+		return "asphalt"
+	if f.battlefield_generator.biome=="desert":
+		return "sand"
+	if f.battlefield_generator.landscape.wet>0:
+		return "mud"
+	if t._slope_at(p)>.14:
+		return "rock"
+	return "soil"
+
 func crater(f, point: Vector3, event := {}) -> void:
 	if craters.size()>=256 or not point.is_finite() or maxf(absf(point.x),absf(point.z))>f.battlefield_half:
 		return
 	var t = f.terrain_services
 	if t.route_weight(point,false)<=0:
 		return
-	var ground := "soil"
-	if t.route_weight(point,false)==1.:
-		ground = "asphalt"
-	elif f.battlefield_generator.biome=="desert":
-		ground = "sand"
-	elif f.battlefield_generator.landscape.wet>0:
-		ground = "mud"
-	elif t._slope_at(point)>.14:
-		ground = "rock"
+	var ground := material_at(f,point,"soil")
 	if event.get("surface","") in ["concrete","rock","sand","mud"]:
 		ground = event.surface
 	var id := craters.size()
@@ -84,14 +91,73 @@ func crater(f, point: Vector3, event := {}) -> void:
 	var row := {"id":id,"p":B.pack(point),"angle":angle,"phase":rng.randf()*TAU,"scale":scale_factor,"material":ground}
 	craters[id] = row
 	t.relief.apply([row])
+	for o in f.neighborhood.local_obstacles(point).duplicate():
+		if o.get("kind")=="forest_cluster" and o.position.distance_squared_to(point)<10.:
+			fell(f,f.obstacles.find(o))
 	refresh_ground(f,row)
 
 func refresh_ground(f,row) -> void:
 	var p := B.vec(row.p)
 	f.navigation.refresh_impact(p,5.8)
+	var plants = f.battlefield_generator.ground_cover
+	if plants and plants.plants:
+		plants.disturb(Vector2(p.x,p.z),float(f.terrain_services.relief.PROFILES[row.material][0])*row.scale)
 	for u in f.neighborhood.candidates(p,7.,[]):
 		if u.deployed() and not u.seated and u.position.distance_squared_to(p)<36.:
 			u.position.y = f.terrain_height_at(u.position)+.08
+
+func fell(f,index: int) -> void:
+	if index<0 or index>=f.obstacles.size() or fallen.size()>=384:
+		return
+	var o: Dictionary = f.obstacles[index]
+	if o.get("kind")!="forest_cluster" or o.destroyed:
+		return
+	fallen[str(index)] = true
+	var point: Vector3 = o.position
+	var key := Vector2(point.x,point.z)
+	for pair in f.battlefield_generator.tree_slots.get(key,[]):
+		pair[0].set_instance_transform(pair[1],Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.00001),point-Vector3.UP*8.))
+	var cell := Vector2i(floori(point.x/10.),floori(point.z/10.))
+	f.battlefield_generator.trunks.get(cell,[]).erase(point)
+	o.destroyed = true
+	f.navigation.remove_blocker(o,f.obstacles)
+	var log_mesh := CylinderMesh.new()
+	log_mesh.top_radius = .11
+	log_mesh.bottom_radius = .29
+	log_mesh.height = 3.6
+	log_mesh.radial_segments = 7
+	var log_view := MeshInstance3D.new()
+	log_view.mesh = log_mesh
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color("5a4030")
+	log_view.material_override = paint
+	log_view.rotation.z = PI*.5
+	log_view.position.y = .22
+	barrier(f,point,1.55,"wood",log_view)
+
+func barrier(f, p: Vector3, radius: float, kind: String, visual = null) -> void:
+	p.y = f.terrain_height_at(p)
+	var body := StaticBody3D.new()
+	body.position = p
+	var collision := CollisionShape3D.new()
+	if kind=="wood":
+		var box := BoxShape3D.new()
+		box.size = Vector3(3.6,.48,.52)
+		collision.shape = box
+	else:
+		var shape := CylinderShape3D.new()
+		shape.height = .69
+		shape.radius = radius
+		collision.shape = shape
+	collision.position.y = .24
+	body.add_child(collision)
+	if visual:
+		body.add_child(visual)
+	f.add_child(body)
+	var o := {"position":p,"radius":radius,"kind":kind,"node":body,"destroyed":false,"low":true}
+	f.obstacles.append(o)
+	f.neighborhood.index_one(o)
+	f.navigation.refresh_blocker(o,f.obstacles)
 
 func remove_cover(f,index: int) -> void:
 	if index<0 or index>=f.obstacles.size():
@@ -128,15 +194,24 @@ func present(f) -> void:
 
 func snapshot(f) -> Dictionary:
 	var walls := []
+	var faces := {}
 	for i in f.obstacles.size():
 		var o: Dictionary = f.obstacles[i]
 		if o.has("garrison") and o.garrison.integrity<100:
+			var corner: Vector2 = o.get("quadrant",Vector2.ONE)
+			faces[str(i)] = [corner.x,corner.y]
 			walls.append([i,o.garrison.integrity])
-	return {"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"version":2,"holes":craters.values().map(func(r):return r.p.duplicate()),"impacts":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
+	return {"seed":f.map_seed,"map_size":f.map_size,"hulls":hulls.values().duplicate(true),"version":2,"faces":faces,"fallen":fallen.keys(),"holes":craters.values().map(func(r):return r.p.duplicate()),"impacts":craters.values().duplicate(true),"removed":rubble.keys(),"walls":walls}
 
 func restore(f,marks: Dictionary, buildings: bool) -> void:
 	if marks.get("seed")!=f.map_seed:
 		return
+	for id in marks.get("fallen",[]):
+		fell(f,int(id))
+	for id in marks.get("faces",{}):
+		if int(id)<f.obstacles.size() and f.obstacles[int(id)].has("garrison"):
+			var q: Array = marks.faces[id]
+			f.obstacles[int(id)].quadrant = Vector2(q[0],q[1])
 	for hull in marks.get("hulls",[]):
 		wreck(f,hull)
 	if marks.has("impacts"):
@@ -182,6 +257,17 @@ static func valid(m) -> bool:
 				return false
 			if maxf(absf(r.p[0]),absf(r.p[2]))>ProceduralBattlefieldGenerator.SIZE_HALF[m.get("map_size","small")]:
 				return false
+	if not m.get("faces",{}) is Dictionary or m.get("faces",{}).size()>4096 or not m.get("fallen",[]) is Array or m.get("fallen",[]).size()>384:
+		return false
+	for id in m.get("fallen",[]):
+		if not id is String or not id.is_valid_int() or int(id)<0:
+			return false
+	for id in m.get("faces",{}):
+		var q = m.faces[id]
+		if not id is String or not id.is_valid_int() or int(id)<0 or not q is Array or q.size()!=2:
+			return false
+		if not B.number(q[0]) or not B.number(q[1]) or absf(q[0])!=1. or absf(q[1])!=1.:
+			return false
 	for hull in m.get("hulls",[]):
 		if not hull is Dictionary or hull.get("item") not in ["main_battle_tank","dragoon","btr82at"]:
 			return false

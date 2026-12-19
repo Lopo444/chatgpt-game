@@ -376,6 +376,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         close = true
         if item.get("destroyed", false):
             continue
+        if item.has("pieces") and not preload("res://src/tactical/structure_damage.gd").occupies(item,position+direction*1.6,.65):
+            continue
         var offset: Vector3 = global_position - item["position"]
         offset.y = 0.0
         var limit: float = float(item["radius"]) + (1.7 if kind == "vehicle" else 0.8)
@@ -580,6 +582,12 @@ func _visible_to(enemy: TacticalUnit, obstacles: Array) -> bool:
         if item.get("destroyed", false):
             continue
         if item.has("garrison") and ((seated and item.garrison.occupants.has(tactical_id-1)) or (enemy.seated and item.garrison.occupants.has(enemy.tactical_id-1))):
+            continue
+        if item.has("pieces"):
+            if is_finite(preload("res://src/tactical/structure_damage.gd").segment(item,start+Vector3.UP*kit.eye_height(),end+Vector3.UP*enemy.kit.eye_height())):
+                return false
+            continue
+        if item.get("low",false) and minf(kit.eye_height(),enemy.kit.eye_height())>.72:
             continue
         var center: Vector3 = item["position"]
         var ratio := clampf((center - start).dot(segment) / maxf(segment.length_squared(), 0.01), 0.0, 1.0)

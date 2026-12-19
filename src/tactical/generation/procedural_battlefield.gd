@@ -9,6 +9,13 @@ var rng:=RandomNumberGenerator.new()
 var root:Node3D
 var obstacles:Array=[]
 var trunks := {}
+var tree_slots := {}
+
+func index_tree(batch: MultiMesh,i: int,p: Vector3) -> void:
+    var key := Vector2(p.x,p.z)
+    if tree_slots.has(key):
+        tree_slots[key].append([batch,i])
+
 var strategic_points:Array[Dictionary]=[]
 var objective_positions:Array[Vector3]=[]
 var terrain_services:TacticalTerrainServices
@@ -987,6 +994,7 @@ func _create_forest_multimesh() -> void:
     # MultiMeshes so every canopy aligns with its trunk.
     #
     trunks.clear()
+    tree_slots.clear()
     var tree_transforms: Array[Transform3D] = []
     var footprints: Array[Rect2] = []
     for obj in obstacles:
@@ -1048,6 +1056,7 @@ func _create_forest_multimesh() -> void:
         # remains inexpensive because it uses MultiMesh.
         #
         if clear and i % (49 if district and half_extent>=500 else 7) == 0:
+            tree_slots[Vector2(position.x,position.z)] = []
             obstacles.append({
                 "position": position,
                 "radius": 0.75 * scale_value,
@@ -1074,6 +1083,8 @@ func _create_forest_multimesh() -> void:
             batch.instance_count = count
             for i in count:
                 batch.set_instance_transform(i,tree_transforms[i])
+                if not district:
+                    index_tree(batch,i,tree_transforms[i].origin)
             stand.multimesh = batch
             if district:
                 var crown := CylinderMesh.new()
@@ -1198,6 +1209,8 @@ func _create_forest_multimesh() -> void:
     for i in range(count):
         var tree_transform: Transform3D = tree_transforms[i]
 
+        index_tree(trunk_multimesh,i,tree_transform.origin)
+        index_tree(canopy_multimesh,i,tree_transform.origin)
         var trunk_transform := tree_transform
         trunk_transform.origin.y += (
             2.4
@@ -1234,6 +1247,7 @@ func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float, near_rang
     batch.instance_count = items.size()
     for i in items.size():
         var t: Transform3D = items[i]
+        index_tree(batch,i,t.origin)
         batch.set_instance_transform(i,t.translated_local(Vector3.UP*height))
     stand.multimesh = batch
     stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if silhouette else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

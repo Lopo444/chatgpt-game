@@ -376,7 +376,7 @@ func _clean_tracers(dt: float) -> void:
 		if item.time<=0:
 			if item.surface!="":
 				if item.cannon:
-					effects.shell_hit(item.end,item.surface,-item.delta.normalized(),item.fatal)
+					effects.shell_hit(item.end,damage.material_at(self,item.end,item.surface),-item.delta.normalized(),item.fatal)
 				else:
 					effects.bullet_hit(item.end,item.surface,-item.delta.normalized())
 			item.node.hide()
@@ -796,13 +796,23 @@ func release_slot(id: int) -> void:
 			_leave(id)
 			return
 
-func damage_structure(index: int, amount: int, show_effect := true) -> Array:
+func damage_structure(index: int, amount: int, show_effect := true, hit := Vector3.INF) -> Array:
 	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
 		return []
-	var slots = obstacles[index].garrison
+	var item: Dictionary = obstacles[index]
+	if not item.has("quadrant") and hit.is_finite():
+		var local: Vector3 = item.node.to_local(hit)
+		item.quadrant = Vector2(-1 if local.x<0 else 1,-1 if local.z<0 else 1)
+	var slots = item.garrison
 	var released: Array = slots.damage(amount)
 	if amount>0 and slots.integrity>0:
 		preload("res://src/tactical/structure_damage.gd").apply(obstacles[index],effects if show_effect and not paused else null)
+		if item.has("pieces"):
+			navigation.refresh_blocker(item,obstacles)
+			if slots.blocked>=0 and not item.has("pile"):
+				item.pile = true
+				var pile = item.node.get_node("Spall")
+				damage.barrier(self,pile.global_position,1.12,"rubble")
 	if slots.integrity==0:
 		for id in released:
 			if units[id].seated:
@@ -831,7 +841,11 @@ func notify_structure_destroyed(obstacle_index: int, show_effect := true) -> voi
 		debris.name = "Ruins"
 		debris.scale = Vector3(bounds.size.x/8,1,bounds.size.z/8)
 		shell.get_parent().add_child(debris,true)
-		debris.global_position = shell.global_position
+		debris.global_transform = Transform3D(shell.global_basis.scaled(debris.scale),shell.global_position)
+		if not obstacle.has("pile"):
+			damage.barrier(self,shell.global_position,1.4,"rubble",preload("res://src/tactical/structure_damage.gd").scatter())
+		else:
+			shell.get_node("Spall").reparent(shell.get_parent(),true)
 		shell.hide()
 		obstacle.node.set_deferred("collision_layer",0)
 		obstacle.node.set_deferred("collision_mask",0)

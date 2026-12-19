@@ -66,12 +66,31 @@ func configure(g) -> void:
 func cell(p: Vector2) -> Vector2i:
     return Vector2i((p/SIZE).floor())
 
+var scars := {}
+
+func disturb(p: Vector2,r: float) -> void:
+    var lo := cell(p-Vector2.ONE*r)
+    var hi := cell(p+Vector2.ONE*r)
+    for x in range(lo.x,hi.x+1):
+        for y in range(lo.y,hi.y+1):
+            var key := Vector2i(x,y)
+            if not scars.has(key):
+                scars[key] = []
+            scars[key].append([p,r*r])
+            if grid.has(key):
+                grid[key].queue_free()
+                grid.erase(key)
+                current = Vector2i(99999,99999)
+
 func free_ground(p: Vector2, pad: float) -> bool:
     if maxf(absf(p.x),absf(p.y))+pad>=district.extent:
         return false
     var m: Color = district.sample(Vector3(p.x,0,p.y))
     if m.r>.11 or m.a>.96 or (m.a>.63 and m.a<.70):
         return false
+    for scar in scars.get(cell(p),[]):
+        if p.distance_squared_to(scar[0])<scar[1]:
+            return false
     for lot in lots.get(cell(p),[]):
         if p.distance_squared_to(lot[0])<lot[1]:
             return false

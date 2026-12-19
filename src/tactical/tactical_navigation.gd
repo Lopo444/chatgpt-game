@@ -237,6 +237,11 @@ func refresh_blocker(item: Dictionary, obstacles: Array) -> void:
                 for other in obstacles:
                     if other.get("destroyed",false):
                         continue
+                    if other.has("pieces"):
+                        if preload("res://src/tactical/structure_damage.gd").occupies(other,center,clearance):
+                            solid = true
+                            break
+                        continue
                     var gap: Vector3 = center-other.position
                     var extent: float = other.radius+clearance
                     if gap.x*gap.x+gap.z*gap.z<extent*extent:

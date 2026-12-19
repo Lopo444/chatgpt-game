@@ -11,7 +11,9 @@ var random := RandomNumberGenerator.new()
 var mark: Texture2D
 var plane := PlaneMesh.new()
 var sphere := SphereMesh.new()
-var chip := BoxMesh.new()
+const Fracture = preload("res://src/tactical/structure_damage.gd")
+var chip := Fracture.fragment()
+var flake := Fracture.fragment(true)
 var plume := QuadMesh.new()
 var puff: Texture2D
 static var flame: Texture2D
@@ -229,8 +231,9 @@ func shell_hit(at: Vector3, surface: String, back: Vector3, fatal: bool) -> void
     if not nearby(at,230):
         return
     var metal := surface in ["armor","metal"]
-    var soil := surface=="soil"
+    var soil := surface in ["soil","mud","sand"]
     var dust := Color(.62,.49,.32,.65) if soil else Color(.55,.54,.51,.58)
+    dust = {"mud":Color(.34,.26,.18,.63),"sand":Color(.83,.69,.46,.57),"asphalt":Color(.24,.24,.25,.66),"brick":Color(.65,.36,.22,.59),"wood":Color(.48,.34,.19,.53)}.get(surface,dust)
     if surface=="vegetation":
         dust = Color(.36,.35,.19,.58)
     if metal:
@@ -244,7 +247,7 @@ func shell_hit(at: Vector3, surface: String, back: Vector3, fatal: bool) -> void
         var eject := radial+back*(.15 if soil else .84)
         var spark := metal or i==0
         var color := Color(1.,.68,.21) if spark else dust.darkened(.33)
-        emit_piece(chip,at,color,.056 if spark else .09,eject*random.randf_range(3.5,7.),.31 if spark else .64)
+        emit_piece(flake if surface in ["asphalt","pavement","concrete"] else chip,at,color,.056 if spark else .19,eject*random.randf_range(3.5,7.),.31 if spark else .64)
         if spark:
             emit_piece(plume,at,Color(1.,.68,.25,.94),.14,eject*6.,.24)
         if soil or i%2==0:
@@ -276,7 +279,7 @@ func advance(dt: float) -> void:
             continue
         var node: MeshInstance3D = item.node
         var progress: float = 1.0-item.left/item.life
-        if node.mesh==chip or node.mesh==brass:
+        if node.mesh in [chip,flake] or node.mesh==brass:
             item.velocity.y -= dt*9.8
             node.rotate_x(dt*(23. if node.mesh==brass else 4.))
         if node.mesh==plume:

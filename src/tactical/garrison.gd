@@ -4,6 +4,7 @@ var capacity := 0
 var entrances: Array[Vector3] = []
 var openings: Array[Vector3] = []
 var occupants := {}
+var blocked := -1
 var integrity := 100
 
 func _init(body: Node3D, size: Vector3, slots: int) -> void:
@@ -23,7 +24,7 @@ func _init(body: Node3D, size: Vector3, slots: int) -> void:
 			openings.append(direction*size*0.51+Vector3.UP*1.3)
 
 func reserve(id: int, side: int, entrance: int) -> bool:
-	if integrity<=0 or entrance<0 or entrance>=entrances.size() or occupants.has(id):
+	if entrance==blocked or integrity<=0 or entrance<0 or entrance>=entrances.size() or occupants.has(id):
 		return false
 	if occupants.size()>=capacity or (not occupants.is_empty() and not occupants.values().has(side)):
 		return false

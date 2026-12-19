@@ -80,7 +80,11 @@ func launch(field, shooter, point: Vector3, target, accuracy: float, obstacles: 
 	var start := origin
 	if shooter.presentation and (field.campaign.is_empty() or field.field_control):
 		start = shooter.presentation.shot_origin(end)
-	field.show_tracer(start,end,shooter.team,weapon,shooter.shots_fired,event.surface,event.unit>0 and not field.units[int(event.unit)-1].alive,shooter)
+	var finish: String = event.surface
+	if event.wall>=0 and finish=="concrete":
+		var family = field.obstacles[event.wall].node.get_meta("architecture","")
+		finish = {"farm":"brick","brick":"brick","apartments":"brick","barn":"wood"}.get(family,finish)
+	field.show_tracer(start,end,shooter.team,weapon,shooter.shots_fired,finish,event.unit>0 and not field.units[int(event.unit)-1].alive,shooter)
 	elapsed_us += Time.get_ticks_usec()-begin
 
 # Reflected shots reuse this query without firing a weapon or spending another round.
@@ -118,6 +122,13 @@ func trace(field, origin: Vector3, velocity: Vector3, length: float, shot: Dicti
 	var layers := []
 	for item in (field.neighborhood.between(origin,end) if field.field_step>0 else obstacles):
 		if item.get("destroyed",false) or (shot.seat>=0 and item.has("garrison") and item.garrison.occupants.has(shot.seat)):
+			continue
+		if item.has("pieces"):
+			var distance := preload("res://src/tactical/structure_damage.gd").segment(item,origin,origin+ray*limit)
+			if distance<limit:
+				layers.append([distance,item,1.])
+			continue
+		if item.get("low",false) and Geometry3D.get_closest_point_to_segment(item.position,origin,end).y>item.position.y+.68:
 			continue
 		var center: Vector3 = item.position+Vector3.UP
 		var along := (center-origin).dot(ray)
@@ -247,7 +258,7 @@ func detonate(field,e: Dictionary,point: Vector3) -> void:
 			break
 	field.damage.add_smoke(field,point,spec.radius if smoke else 4.,spec.smoke_seconds if smoke else 3.)
 	if field.campaign.is_empty() or field.field_control:
-		field.effects.shell_hit(point,"soil",Vector3.UP,false)
+		field.effects.shell_hit(point,field.damage.material_at(field,point,"soil"),Vector3.UP,false)
 	if smoke:
 		return
 	field.damage.crater(field,point,e)
@@ -255,7 +266,7 @@ func detonate(field,e: Dictionary,point: Vector3) -> void:
 		if o.destroyed or o.position.distance_to(point)>o.radius+4:
 			continue
 		if o.has("garrison"):
-			field.damage_structure(field.obstacles.find(o),int(e.breach))
+			field.damage_structure(field.obstacles.find(o),int(e.breach),true,point)
 		else:
 			field.damage.remove_cover(field,field.obstacles.find(o))
 	for u in field.neighborhood.candidates(point,spec.radius,[]):
@@ -294,10 +305,19 @@ func impact(field, e: Dictionary) -> void:
 		deflect(field,e,vec(e.normal))
 	if e.get("rock",-1)>=0:
 		field.damage.remove_cover(field,int(e.rock))
+	if e.type=="solid" and e.surface=="concrete" and e.wall<0 and point.y<=field.terrain_height_at(point)+.6:
+		var spall := e.duplicate()
+		if e.get("rock",-1)>=0:
+			spall.surface = "rock"
+		field.damage.crater(field,point,spall)
 	if e.type=="solid" and e.surface in ["soil","pavement"]:
 		field.damage.crater(field,point,e)
+	if e.type=="solid" and e.surface=="vegetation":
+		for tree in field.neighborhood.local_obstacles(point).duplicate():
+			if tree.get("kind")=="forest_cluster" and tree.position.distance_squared_to(point)<6.:
+				field.damage.fell(field,field.obstacles.find(tree))
 	if e.wall>=0 and e.wall<field.obstacles.size():
-		field.damage_structure(int(e.wall),int(e.breach))
+		field.damage_structure(int(e.wall),int(e.breach),true,point)
 	var victim = field.units[int(e.unit)-1] if e.unit>0 else null
 	if victim and victim.deployed():
 		var center: Vector3 = victim.position+Vector3.UP*(1.4 if victim.kind=="vehicle" else victim.kit.eye_height()*.72)
