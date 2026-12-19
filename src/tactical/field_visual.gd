@@ -130,16 +130,22 @@ func advance(velocity: Vector3, dt: float) -> void:
         motion.detail_step(get_parent(),distance,dt)
         sample_time += dt
         if player.active and sample_time>=interval:
+            motion.face(self,get_parent(),velocity,sample_time)
             motion.close_pose = distance<=1600
+            motion.foot_weight = 1.-smoothstep(14.,23.,sqrt(distance))
+            if not motion.close_pose and motion.feet.influence>0.:
+                motion.feet.release()
             motion.step(get_parent(),velocity.length(),sample_time)
-            if interval>0:
-                player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-                player.advance(sample_time)
-            else:
-                player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+            # One mixer pass and one procedural solve per sampled simulation
+            # step. Extra render frames must not overwrite planted boots.
+            player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+            motion.sample(sample_time)
             sample_time = 0.0
         elif not player.active:
             sample_time = 0.0
+            if motion.feet.influence>0.:
+                motion.feet.release()
+        return
     var moving := velocity.length_squared() > 0.01
     if gear:
         if finish:
@@ -203,7 +209,7 @@ func shot_origin(destination: Vector3) -> Vector3:
         var state = get_parent().kit.vehicle
         turret.rotation.y = angle_difference(rotation.y,state.yaw)
         gun.global_basis = Basis(Vector3.UP,state.yaw)*Basis(Vector3.RIGHT,state.pitch)
-    elif delta.x * delta.x + delta.z * delta.z > 0.0001:
+    elif not motion and delta.x * delta.x + delta.z * delta.z > 0.0001:
         pivot.global_rotation = Vector3(0,atan2(-delta.x,-delta.z),0)
         if gun:
             var offset := destination - gun.global_position
