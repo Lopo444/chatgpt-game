@@ -2,6 +2,18 @@
 
 The main scene uses StrategicMapView in Earth mode on new games and loads. Drag to pan, scroll to zoom at the pointer, click to inspect. Selecting a configured country calls the existing select_country command, which changes the controlled economy. Other features only change presentation. The player-facing selector now changes overlays on this projection. Older map-mode methods remain for compatibility. The separate globe scene is a visual experiment.
 
+## Strategic command interface
+
+Before a campaign, search the playable list by name or country code, or click land on the political map. The preview reads the scenario definitions. Begin campaign passes the chosen country to GameManager.start_new_game. Continue and Load game use the existing save slots. The scenario supports the United States, United Kingdom and France. Other countries are geographic previews.
+
+During play, Country opens the controlled nation's report. Its region buttons move the camera to an interior point verified against the atlas and subdivision index. Click land, a city or an output label to inspect a region. Expand or collapse report sections with their headers. Economy and Forces always manage the controlled country. Selecting another playable country on the live map still switches control.
+
+Use Tab or the layer bar to switch overlays without moving the camera. World resets the view. Gold rings mark campaign capitals. Names are culled around markers at world scale. Zoom in for more city names, administrative boundaries and road cells. The 30 city points come from major_cities.json. There are no surveyed urban footprints, comprehensive capital designations, regional population totals or government profiles in these sources.
+
+Economy counts plants. Resources aggregates recorded iron ore, coal, oil and food output in goods per simulation hour across six reporting regions. Rates start at zero until the simulation ticks. The pins represent regions and convey neither deposit sizes nor facility locations. The report reads live plant output, allocated workers, occupation and formation positions. Regions without economic records retain geographic inspection.
+
+Run tests/command_ui_test.gd with Godot 4.4.1 for the picker, campaign, marker and save round trip. A graphical run also writes five command_*.png views and reduced previews to tools/reports.
+
 ## Phase 2H imagery
 
 NASA Earth Observatory Blue Marble Next Generation, February 2004 with topography. Credit NASA. Local source world.topo.200402.3x21600x10800_geo.tif, geographic extent -180..180 and -90..90. NASA imagery use guidelines apply. Retain attribution, avoid endorsement and verify source-specific rights before distribution. No NASA marks are included. The supplied Natural Earth physical directory was inspected. No new DEM or duplicate physical dataset was imported.
