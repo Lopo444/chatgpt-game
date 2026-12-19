@@ -474,7 +474,7 @@ func reinforce(key: String, id: String) -> bool:
 	var g: Dictionary = game_state.formations.get(id,{})
 	if record.is_empty() or g.is_empty() or g.origin.is_empty() or game_state.engaged(id) or g.personnel<=0:
 		return false
-	if not battle_hosts.has(key) or battle_hosts[key].field.operation.retreat[0]:
+	if GameState.Command.reserved(game_state,id) or not battle_hosts.has(key) or battle_hosts[key].field.ended or battle_hosts[key].field.operation.retreat[0]:
 		return false
 	if Engagement.roster(g).is_empty() or g.owner!=game_state.formations[record.participants[0]].owner:
 		return false

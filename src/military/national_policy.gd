@@ -83,7 +83,7 @@ func review(game) -> void:
 			var g: Dictionary = s.formations[id]
 			if g.get("hq","")=="":
 				HQ.attach(s,country,[id],parent)
-			if s.engaged(id) or g.target or g.personnel<=0:
+			if s.engaged(id) or g.target or g.personnel<=0 or HQ.reserved(s,id) or HQ.authority(s,id)!="":
 				continue
 			g.priority = true
 			if g.origin.is_empty():

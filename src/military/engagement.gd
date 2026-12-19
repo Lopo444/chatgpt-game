@@ -82,6 +82,9 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 			g.readiness = maxi(0,g.readiness-2000)
 	if record.has("terrain_changes"):
 		summary.terrain_changes = record.terrain_changes
+	for hq in state.commands.values():
+		if hq.get("objective",{}).get("battle","")==key:
+			hq.erase("objective")
 	state.battles.erase(key)
 	state.active_battle_refs.erase(key)
 	state.battle_history.append(summary)

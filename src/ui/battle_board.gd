@@ -140,7 +140,7 @@ func add_battle(key: String) -> void:
 			hide())
 	button(actions,"Reinforce",func():
 		var ok := game.reinforce(key,view.operations.selected)
-		notice.text = "Support dispatched." if ok else "Choose a separate idle, deployed group of the same country with a valid route.")
+		notice.text = "Support dispatched." if ok else "Choose an idle deployed group with a valid route. Release reserves in Forces first.")
 	button(actions,"Withdraw",func():
 		if confirm!=key:
 			confirm=key

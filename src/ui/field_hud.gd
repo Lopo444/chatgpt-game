@@ -328,7 +328,7 @@ func refresh(dt: float) -> void:
 		var pool := []
 		for id in s.formations:
 			var g: Dictionary = s.formations[id]
-			if g.owner==s.selected_country_id and not g.origin.is_empty() and g.target.is_empty() and not s.engaged(id) and g.personnel>0:
+			if g.owner==s.selected_country_id and not g.origin.is_empty() and g.target.is_empty() and not s.engaged(id) and not GameState.Command.reserved(s,id) and g.personnel>0:
 				pool.append(id)
 		if pool!=last_pool:
 			last_pool = pool

@@ -39,6 +39,8 @@ func setup(manager: GameManager, operations: Control) -> void:
 	game = manager
 	layer = operations
 	custom_minimum_size = Vector2(846,540)
+	# Discard transient wrapped-label heights when switching or refreshing tabs.
+	minimum_size_changed.connect(reset_size)
 	var skin := StyleBoxFlat.new()
 	skin.bg_color = Color("0c1d2dfc")
 	skin.border_color = Color("426176")

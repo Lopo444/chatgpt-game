@@ -18,6 +18,11 @@ func run() -> void:
 	game.start_new_game("usa")
 	await process_frame
 	await process_frame
+	var hq := GameState.Command.create(game.game_state,"usa",7)
+	var reserve := "formation_usa_line"
+	check(GameState.Command.attach(game.game_state,"usa",[ID,reserve],hq),"attach actual forces")
+	check(GameState.Command.set_reserve(game.game_state,[reserve],true),"set operational reserve")
+	check(game.order_formation(reserve,Vector2(-121.1,38.6)),"deploy reserve")
 	check(game.order_formation(ID,Vector2(-121.49,38.58)),"deploy")
 	check(game.order_formation(ID,Vector2(-121.1,38.6)),"order")
 	game.set_paused(false)
@@ -30,6 +35,11 @@ func run() -> void:
 	print("create us ",Time.get_ticks_usec()-start)
 	var host = game.battle_host
 	var field = host.field
+	check(GameState.Command.assign(game,hq,"Support",Vector2.INF,host.key),"support assignment")
+	check(GameState.Command.dispatch(game,hq)==0 and not game.reinforce(host.key,reserve),"reserve lock")
+	check(GameState.Command.set_reserve(game.game_state,[reserve],false),"release")
+	check(GameState.Command.dispatch(game,hq)==1 and GameState.Command.dispatch(game,hq)==0,"dispatch once")
+	check(game.game_state.battles[host.key].waves.keys()==[reserve],"real reinforcement identity")
 	check(field.units.size()==21 and host.visible,"roster")
 	check(not game.order_formation(ID,Vector2(-121.1,38.6)),"lock")
 	for i in 5:
@@ -71,6 +81,8 @@ func run() -> void:
 	check(game.load_game(1),"load")
 	print("save us ",saved-start," load us ",Time.get_ticks_usec()-saved)
 	field = game.battle_host.field
+	check(game.game_state.formations[ID].hq==hq and game.game_state.commands[hq].objective.battle==game.battle_host.key,"command and operation restored")
+	check(game.game_state.battles[game.battle_host.key].waves.has(reserve),"wave restored")
 	check(is_equal_approx(field.time_elapsed,elapsed) and field.units[0].hp==hp,"restored")
 	var invalid := game.game_state.to_dictionary()
 	var stored = invalid.battles.values()[0].snapshot
@@ -94,6 +106,9 @@ func run() -> void:
 	check(game.battle_host==null and game.game_state.engagement.is_empty(),"background settlement")
 	game.finish_engagement()
 	var g: Dictionary = game.game_state.formations[ID]
+	var remaining := GameState.Command.strength(game.game_state,[hq])
+	check(g.hq==hq and not game.game_state.commands[hq].has("objective"),"retain chain and close operation")
+	check(remaining.people==game.game_state.formations[reserve].personnel and remaining.equipment.get("main_battle_tank",0)==0,"HQ losses reconciled")
 	check(g.personnel==0 and g.equipment.rifle_squad==0 and g.equipment.main_battle_tank==0,"losses")
 	check(game.game_state.get_territory_controller("region_usa_california")=="gbr","control")
 	check(game.save_game(2) and game.load_game(2),"post battle save")
