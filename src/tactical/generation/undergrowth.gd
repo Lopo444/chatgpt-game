@@ -11,6 +11,7 @@ var plants: Array[Mesh] = []
 var lots := {}
 var grid := {}
 var current := Vector2i(99999,99999)
+var pending_tiles: Array[Vector2i] = []
 var field_noise := FastNoiseLite.new()
 var stand_count := 0
 var native_foliage := false
@@ -227,10 +228,10 @@ func grow(key: Vector2i) -> void:
         count = count*4/3
     for i in count:
         var p := (Vector2(key)+Vector2(rng.randf(),rng.randf()))*SIZE
-        if not free_ground(p,.2):
+        var mark: Color = district.sample(Vector3(p.x,0,p.y))
+        if not free_ground_marked(p,.2,mark):
             continue
-        var use: float = district.sample(Vector3(p.x,0,p.y)).a
-        var variety := CropFields.crop_at(use) if climate not in ["desert","snow"] else -1
+        var variety := CropFields.crop_at(mark.a) if climate not in ["desert","snow"] else -1
         var crop := variety >= 0
         if crop and crop_stages[variety] != CropFields.Stage.CUT:
             continue
@@ -322,23 +323,37 @@ func _process(dt: float) -> void:
     var p := cam.global_position
     if p.y-terrain.surface_height(p)>34.:
         return
-    var key := cell(Vector2(p.x,p.z))
-    if current==key:
-        lod_refresh -= dt
-        if lod_refresh<=0.:
-            update_crop_detail(Vector2(p.x,p.z))
-        return
-    current = key
-    for old in grid.keys():
-        if absi(old.x-key.x)>1 or absi(old.y-key.y)>1:
-            grid[old].queue_free()
-            grid.erase(old)
-    for x in range(-1,2):
-        for z in range(-1,2):
-            var which := key+Vector2i(x,z)
-            if not grid.has(which):
-                grow(which)
-    update_crop_detail(Vector2(p.x,p.z))
+    advance_tiles(Vector2(p.x,p.z),dt)
+
+func advance_tiles(camera: Vector2, dt: float) -> void:
+    var key := cell(camera)
+    var changed := current!=key
+    if changed:
+        current = key
+        pending_tiles.clear()
+        for old in grid.keys():
+            if absi(old.x-key.x)>1 or absi(old.y-key.y)>1:
+                grid[old].hide()
+                grid[old].queue_free()
+                grid.erase(old)
+        for x in range(-1,2):
+            for y in range(-1,2):
+                var tile := key+Vector2i(x,y)
+                if not grid.has(tile):
+                    pending_tiles.append(tile)
+        # Fill the player's tile first, then spread the surrounding work over
+        # frames. Never build all nine tiles in the camera-switch frame.
+        pending_tiles.sort_custom(func(a: Vector2i,b: Vector2i) -> bool:
+            if a==key or b==key:
+                return a==key and b!=key
+            return camera.distance_squared_to((Vector2(a)+Vector2.ONE*.5)*SIZE) < camera.distance_squared_to((Vector2(b)+Vector2.ONE*.5)*SIZE))
+    var grew := not pending_tiles.is_empty()
+    if grew:
+        grow(pending_tiles.pop_front())
+    lod_refresh -= dt
+    if changed or grew or lod_refresh<=0.:
+        update_crop_detail(camera)
+
 
 func update_crop_detail(camera: Vector2) -> void:
     lod_refresh = .10

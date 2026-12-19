@@ -10,6 +10,11 @@ var first_person := false
 const WeaponView = preload("res://src/tactical/weapon_view.gd")
 const ArmView = preload("res://src/tactical/arm_view.gd")
 var view
+var staged_view: Node3D
+var opening_view_prepared := false
+var staged_id := -1
+var staged_slot := -1
+var staged_configuration := ""
 var normal_fov := 57.
 var eye_height := 1.65
 var pitch := 0.0
@@ -19,6 +24,43 @@ var spacing := 1.0
 
 func _init(owner) -> void:
 	field = owner
+
+# Prepare just one likely opening view during foreground field entry, not in
+# the input handler. Other units and portable assets still build on demand.
+func stage_opening_view() -> void:
+	if DisplayServer.get_name()=="headless" or actor or opening_view_prepared or (not field.campaign.is_empty() and not field.field_control):
+		return
+	for unit in field.units:
+		if unit.team!=0 or unit.kind!="infantry" or not unit.deployed() or unit.shelter>=0:
+			continue
+		opening_view_prepared = true
+		staged_view = build_view(unit)
+		staged_id = unit.tactical_id
+		staged_slot = unit.kit.slot
+		staged_configuration = unit.kit.package.configuration
+		break
+
+func clear_staged_view() -> void:
+	if is_instance_valid(staged_view):
+		staged_view.queue_free()
+		staged_view = null
+
+func build_view(unit) -> Node3D:
+	var next: Node3D = ArmView.new() if unit.presentation and unit.presentation.motion and ArmView.available() else WeaponView.new()
+	next.hide()
+	field.camera.add_child(next)
+	next.build(unit)
+	return next
+
+func take_view() -> Node3D:
+	if is_instance_valid(staged_view) and actor.tactical_id==staged_id and actor.kit.slot==staged_slot and actor.kit.package.configuration==staged_configuration:
+		var next := staged_view
+		staged_view = null
+		if next is WeaponView:
+			next.previous = actor.shots_fired
+		return next
+	clear_staged_view()
+	return build_view(actor)
 
 func leave(play_cue := false) -> void:
 	if not actor:
@@ -121,9 +163,7 @@ func camera_step(dt: float) -> void:
 	field.camera.look_at(eye+forward*7)
 	if first_person:
 		if not is_instance_valid(view):
-			view = ArmView.new() if actor.presentation and actor.presentation.motion and ArmView.available() else WeaponView.new()
-			field.camera.add_child(view)
-			view.build(actor)
+			view = take_view()
 		view.visible = field.direct.tool==""
 		view.update_pose(actor,0.0 if field.paused else dt)
 		if view is ArmView:

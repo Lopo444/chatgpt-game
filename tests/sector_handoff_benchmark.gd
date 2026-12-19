@@ -1,0 +1,162 @@
+extends SceneTree
+## Live sector scale probe. Does not open or write any campaign save.
+const Infantry := {"kind":"infantry","item":"rifle_squad","amount":4}
+const Vehicle := {"kind":"vehicle","item":"main_battle_tank","amount":1}
+var field
+var count := 150
+var failed := false
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func require(ok: bool, message: String) -> bool:
+	if not ok:
+		printerr(message)
+		failed = true
+	return ok
+
+func key(code: Key, pressed := true) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = pressed
+	return event
+
+func run() -> void:
+	var graphics := DisplayServer.get_name() != "headless"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--units="):
+			count = int(arg.get_slice("=",1))
+	if not require(count in [72,150,300],"Use --units=72, 150 or 300"):
+		quit(1)
+		return
+	if graphics:
+		root.borderless = true
+		root.size = Vector2i(1920,1080)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0
+	var team := []
+	for i in count/2:
+		team.append((Vehicle if i<int(float(count)/12.) else Infantry).duplicate())
+	field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
+	field.map_size = "sector"
+	field.campaign = {"snapshot":{},"participants":["a","b"],"waves":{},
+		"map_size":"sector","blue_count":team.size(),"counters":team+team.duplicate(true)}
+	field.field_control = true
+	field.profile = true
+	root.add_child(field)
+	field.set_physics_process(false)
+	field.set_local_presentation_active(true)
+	# Match the baseline sector probe: atmospheric lighting stays, but the
+	# local rain audio and splash layer do not vary the handoff sample.
+	field.battlefield_generator.landscape.set_weather_active(false)
+	if not require(field.units.size()==count,"Generated sector did not deploy the requested roster"):
+		field.free()
+		quit(1)
+		return
+	var friends: Array = field.units.filter(func(u): return u.kind=="infantry" and u.team==0)
+	var lead = friends[0]
+	var group: Array = friends.slice(0,4)
+	field.hud.select_group(group)
+	field.camera_position = lead.position+Vector3(0,55,35)
+	field.camera_pitch = -.98
+	field._update_camera()
+	field.direct.focused = true
+	if graphics:
+		root.warp_mouse(Vector2(960,540))
+		for i in 24:
+			await RenderingServer.frame_post_draw
+		require(is_instance_valid(field.orders.staged_view) and not field.orders.staged_view.visible,
+			"Opening first-person view is staged but hidden")
+		require(root.get_texture().get_image().get_size()==Vector2i(1920,1080),"Measured viewport is not 1080p")
+		field.set_physics_process(true)
+		await sample("rts")
+		await RenderingServer.frame_post_draw
+	var before: Transform3D = field.camera.global_transform
+	var staged: Node3D = field.orders.staged_view
+	var switch_start := Time.get_ticks_usec()
+	field.orders.command(KEY_V)
+	require(field.orders.actor==lead and field.orders.first_person,"V did not enter infantry first person")
+	require(not field.paused and field.selected==[lead],"Handoff changed pause or did not select the actor")
+	var switch_cpu := Time.get_ticks_usec()-switch_start
+	if graphics:
+		require(field.orders.view==staged and field.orders.staged_view==null,
+			"Opening handoff uses the staged assembly once")
+		await RenderingServer.frame_post_draw
+		print("SWITCH units=%d direction=into_first_person command_ms=%.3f next_frame_ms=%.3f" % [count,switch_cpu*.001,(Time.get_ticks_usec()-switch_start)*.001])
+	# Send player movement to the active input adapter; leave the roster live.
+	var old_pos: Vector3 = lead.position
+	require(field.direct.handle(key(KEY_W)),"Direct movement input was not captured; the rendered probe needs window focus")
+	if graphics:
+		await sample("first_person")
+	else:
+		for i in 60:
+			await physics_frame
+			field._step_field(1./60.)
+	field.direct.handle(key(KEY_W,false))
+	require(lead.position.distance_to(old_pos)>.05,"Direct movement during a live sector did not advance the actor")
+	if graphics:
+		await RenderingServer.frame_post_draw
+	switch_start = Time.get_ticks_usec()
+	field.orders.command(KEY_V)
+	require(field.orders.actor==null and not field.direct.captured,"V did not release direct control")
+	require(field.selected==group and field.camera.global_transform.is_equal_approx(before),"Handoff did not restore group and camera")
+	switch_cpu = Time.get_ticks_usec()-switch_start
+	if graphics:
+		await RenderingServer.frame_post_draw
+		print("SWITCH units=%d direction=back_to_rts command_ms=%.3f next_frame_ms=%.3f" % [count,switch_cpu*.001,(Time.get_ticks_usec()-switch_start)*.001])
+		await sample("rts_return")
+		check_streaming()
+	require(field.field_step>0,"No game simulation was measured")
+	field.free()
+	for i in 3:
+		await process_frame
+	print("Sector handoff %s: %d units" % ["failed" if failed else "passed",count])
+	quit(int(failed))
+
+func sample(mode: String) -> void:
+	for i in 40:
+		await RenderingServer.frame_post_draw
+	var times := PackedFloat64Array()
+	var ticks_before: int = field.field_step
+	var physics_before: int = field.tick_us
+	var start := Time.get_ticks_usec()
+	var last := start
+	while last-start<3000000:
+		await RenderingServer.frame_post_draw
+		var now := Time.get_ticks_usec()
+		times.append((now-last)*.001)
+		last = now
+	times.sort()
+	var steps: int = field.field_step-ticks_before
+	require(steps>0,"No live physics steps in "+mode)
+	print("LIVE units=%d view=%s frames=%d median_ms=%.3f p95_ms=%.3f p99_ms=%.3f worst_ms=%.3f physics_ms_per_step=%.3f ticks=%d" % [
+		count,mode,times.size(),percentile(times,.50),percentile(times,.95),percentile(times,.99),
+		times[-1],float(field.tick_us-physics_before)*.001/maxi(1,steps),steps])
+
+func percentile(samples: PackedFloat64Array, fraction: float) -> float:
+	return samples[clampi(ceili(samples.size()*fraction)-1,0,samples.size()-1)]
+
+func check_streaming() -> void:
+	var cover = field.battlefield_generator.ground_cover
+	var spot := Vector2(51.,-44.)
+	var destination: Vector2i = cover.cell(spot)
+	cover.advance_tiles(spot,.016)
+	require(cover.grid.size()==1 and cover.grid.has(destination) and cover.pending_tiles.size()==8,
+		"After a camera jump, build only the closest detail tile")
+	for i in 8:
+		cover.advance_tiles(spot,.016)
+	require(cover.grid.size()==9 and cover.pending_tiles.is_empty(),"All nine detail tiles arrive")
+	var tile: Node3D = cover.grid[destination]
+	var geometry := []
+	for batch in tile.get_children():
+		if batch.multimesh.instance_count>0:
+			geometry.append([batch.multimesh.instance_count,batch.multimesh.get_instance_transform(0)])
+	cover.advance_tiles(spot+Vector2(120.,0.),.016)
+	require(not tile.visible and not cover.grid.has(destination),"Abandon old tiles on a camera jump")
+	cover.advance_tiles(spot,.016)
+	var rebuilt: Node3D = cover.grid[destination]
+	var again := []
+	for batch in rebuilt.get_children():
+		if batch.multimesh.instance_count>0:
+			again.append([batch.multimesh.instance_count,batch.multimesh.get_instance_transform(0)])
+	require(geometry==again,"Streaming camera jumps do not change seeded decoration")

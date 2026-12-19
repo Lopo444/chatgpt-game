@@ -167,8 +167,14 @@ func _ready() -> void:
 
 func set_local_presentation_active(active: bool) -> void:
 	battlefield_generator.landscape.set_weather_active(active)
-	if not active and control_cue:
-		control_cue.stop()
+	if active:
+		# Standalone spawn runs later in _ready; foreground entry needs the
+		# same staging path without allocating views for parked fields.
+		orders.stage_opening_view.call_deferred()
+	else:
+		orders.clear_staged_view()
+		if control_cue:
+			control_cue.stop()
 
 func play_control_cue() -> void:
 	if control_cue:
