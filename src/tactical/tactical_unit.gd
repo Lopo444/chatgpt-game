@@ -68,7 +68,7 @@ var assigned_lane: int = 0
 var move_goal: Vector3
 var attack_move: bool = false
 var alive: bool = true
-static var rings := {}
+static var selection_meshes := {}
 static var selection_paint: StandardMaterial3D
 var indicator: MeshInstance3D
 const FieldVisual = preload("res://src/tactical/field_visual.gd")
@@ -138,23 +138,37 @@ func setup(side: int, unit_kind: String, seed_value: int, identifier: int, defin
         body_mesh.material_override = material
         add_child(body_mesh)
     indicator = MeshInstance3D.new()
-    if not rings.has(kind):
-        var ring := CylinderMesh.new()
-        ring.top_radius = 1.35 if kind=="infantry" else 2.7
-        ring.bottom_radius = ring.top_radius
-        ring.height = 0.06
-        rings[kind] = ring
+    if not selection_meshes.has(kind):
+        selection_meshes[kind] = selection_brackets(kind=="infantry")
     indicator.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    indicator.mesh = rings[kind]
+    indicator.mesh = selection_meshes[kind]
     indicator.position.y = 0.08
     if not selection_paint:
         selection_paint = StandardMaterial3D.new()
-        selection_paint.albedo_color = Color(1.0, 0.85, 0.12, 0.6)
+        selection_paint.albedo_color = Color(.91,.95,.75,.95)
         selection_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        selection_paint.cull_mode = BaseMaterial3D.CULL_DISABLED
         selection_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
     indicator.material_override = selection_paint
     indicator.visible = false
     add_child(indicator)
+
+static func selection_brackets(infantry: bool) -> ArrayMesh:
+    var radius := 1.13 if infantry else 2.48
+    var arm := .56 if infantry else 1.03
+    var width := .14 if infantry else .20
+    var surface := SurfaceTool.new()
+    surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+    for x in [-1.,1.]:
+        for z in [-1.,1.]:
+            var corner := Vector3(x*radius,0.,z*radius)
+            bracket_bar(surface,corner,Vector3(-x*arm,0.,0.),Vector3(0.,0.,-z*width))
+            bracket_bar(surface,corner,Vector3(0.,0.,-z*arm),Vector3(-x*width,0.,0.))
+    return surface.commit()
+
+static func bracket_bar(surface: SurfaceTool, corner: Vector3, along: Vector3, across: Vector3) -> void:
+    for point in [corner,corner+along,corner+across,corner+along,corner+along+across,corner+across]:
+        surface.add_vertex(point)
 
 func apply_weapon() -> void:
     if presentation and presentation.motion:

@@ -20,6 +20,8 @@ New procedural fields use [district layout v5](docs/architecture/PROCEDURAL_DIST
 
 The [campaign handoff playtest](docs/architecture/CAMPAIGN_HANDOFF_PLAYTEST.md) verifies a fresh battle from entry to withdrawal, including squad order continuity, clear control hints, and pause that belongs to the active view.
 
+The [RTS command dock](docs/architecture/RTS_COMMAND_DOCK.md) groups unit status, quick squad selection and orders at the screen edges, with collapsible reinforcement controls.
+
 The [larger-sector handoff probe](docs/architecture/SECTOR_HANDOFF_SCALE.md) covers live 72-, 150- and 300-unit opening deployments and measures the RTS-to-first-person transition.
 
 The [tactical climate pass](docs/architecture/TACTICAL_CLIMATE_PRESENTATION.md) differentiates snow, sand and skies by biome and weather, with a lightweight Performance path.
