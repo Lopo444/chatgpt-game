@@ -15,6 +15,11 @@ var field_noise := FastNoiseLite.new()
 var stand_count := 0
 var native_foliage := false
 var crop_meshes: Array[Mesh] = []
+var crop_far_meshes: Array[Mesh] = []
+var crop_row_cache := {}
+var lod_refresh := 0.
+const CROP_CACHE_LIMIT := 24
+const NEAR_CROP_RANGE := 8.75
 var crop_stages := PackedInt32Array()
 
 func configure(g) -> void:
@@ -32,7 +37,9 @@ func configure(g) -> void:
     for crop in 3:
         var phase := CropFields.stage(crop,g.crop_month)
         crop_stages.append(phase)
-        crop_meshes.append(CropFields.build(palette,crop,phase) if climate not in ["desert","snow"] else null)
+        var growable := climate not in ["desert","snow"]
+        crop_meshes.append(CropFields.build(palette,crop,phase) if growable else null)
+        crop_far_meshes.append(CropFields.build(palette,crop,phase,false) if growable else null)
     index_lots()
     if not native_foliage:
         borders(g.obstacles)
@@ -102,15 +109,18 @@ func disturb(p: Vector2,r: float) -> void:
             if not scars.has(key):
                 scars[key] = []
             scars[key].append([p,r*r])
+            crop_row_cache.erase(key)
             if grid.has(key):
                 grid[key].queue_free()
                 grid.erase(key)
                 current = Vector2i(99999,99999)
 
 func free_ground(p: Vector2, pad: float) -> bool:
+    return free_ground_marked(p,pad,district.sample(Vector3(p.x,0,p.y)))
+
+func free_ground_marked(p: Vector2, pad: float, m: Color) -> bool:
     if maxf(absf(p.x),absf(p.y))+pad>=district.extent:
         return false
-    var m: Color = district.sample(Vector3(p.x,0,p.y))
     if m.r>.11 or m.a>.96 or (m.a>.63 and m.a<.70):
         return false
     for scar in scars.get(cell(p),[]):
@@ -126,7 +136,7 @@ func instance_at(p: Vector2, scale_value: float, yaw: float) -> Transform3D:
     point.y = terrain.surface_height(point)-.012
     return Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_value),point)
 
-func batch(parent: Node3D, group: Array, id: int, distance: float, crop_mesh: Mesh = null) -> void:
+func batch(parent: Node3D, group: Array, id: int, distance: float, crop_mesh: Mesh = null, variety := -1) -> void:
     if group.is_empty():
         return
     var data := MultiMesh.new()
@@ -137,6 +147,8 @@ func batch(parent: Node3D, group: Array, id: int, distance: float, crop_mesh: Me
         data.set_instance_transform(i,group[i])
     var node := MultiMeshInstance3D.new()
     node.multimesh = data
+    if variety>=0:
+        node.set_meta("crop_kind",variety)
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     if id==2 and palette.preset=="high" and palette.forward:
         node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
@@ -248,8 +260,22 @@ func grow(key: Vector2i) -> void:
     grow_crop_rows(tile,key)
 
 func grow_crop_rows(tile: Node3D, key: Vector2i) -> void:
-    if not crop_meshes.any(func(mesh): return mesh != null):
+    if not crop_far_meshes.any(func(mesh): return mesh != null):
         return
+    var rows: Array = []
+    if crop_row_cache.has(key):
+        rows = crop_row_cache[key]
+        crop_row_cache.erase(key)
+    else:
+        rows = plan_crop_rows(key)
+    crop_row_cache[key] = rows
+    if crop_row_cache.size()>CROP_CACHE_LIMIT:
+        crop_row_cache.erase(crop_row_cache.keys()[0])
+    for variety in 3:
+        batch(tile,rows[variety],-1,25. if palette.preset=="performance" else 36.,crop_far_meshes[variety],variety)
+
+func plan_crop_rows(key: Vector2i) -> Array:
+    var output := [[],[],[]]
     var across: Vector2 = palette.rows
     var along := across.orthogonal()
     var start := Vector2(key)*SIZE
@@ -258,7 +284,7 @@ func grow_crop_rows(tile: Node3D, key: Vector2i) -> void:
     var radius := SIZE*.708
     var perf: bool = palette.preset == "performance"
     for variety in 3:
-        var mesh := crop_meshes[variety]
+        var mesh := crop_far_meshes[variety]
         if not mesh:
             continue
         var spacing: float = CropFields.ROW_SPACING[variety]
@@ -267,23 +293,24 @@ func grow_crop_rows(tile: Node3D, key: Vector2i) -> void:
         var row_end := ceili((center.dot(across)+radius)/spacing)
         var along_start := floori((center.dot(along)-radius)/gap)
         var along_end := ceili((center.dot(along)+radius)/gap)
-        var plants_in_rows := []
+        var plants_in_rows: Array = output[variety]
         for row in range(row_start,row_end+1):
             for index in range(along_start,along_end+1):
                 var offset := float(posmod(hash([seed_id,row,index]),997))/997.
                 var point := across*(row*spacing+(offset-.5)*.13)+along*((index+(offset-.5)*.32)*gap)
                 if point.x<start.x or point.x>=end.x or point.y<start.y or point.y>=end.y:
                     continue
-                if CropFields.crop_at(district.sample(Vector3(point.x,0.,point.y)).a)!=variety or not free_ground(point,.27):
+                var sample: Color = district.sample(Vector3(point.x,0.,point.y))
+                if CropFields.crop_at(sample.a)!=variety or not free_ground_marked(point,.27,sample):
                     continue
                 plants_in_rows.append(instance_at(point,.84+.34*offset,offset*TAU))
                 if plants_in_rows.size()>=330:
                     break
             if plants_in_rows.size()>=330:
                 break
-        batch(tile,plants_in_rows,-1,25. if perf else 36.,mesh)
+    return output
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
     var viewport := get_viewport()
     var cam := viewport.get_camera_3d()
     if not cam or not is_visible_in_tree() or (viewport is SubViewport and viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED):
@@ -293,6 +320,9 @@ func _process(_dt: float) -> void:
         return
     var key := cell(Vector2(p.x,p.z))
     if current==key:
+        lod_refresh -= dt
+        if lod_refresh<=0.:
+            update_crop_detail(Vector2(p.x,p.z))
         return
     current = key
     for old in grid.keys():
@@ -304,3 +334,22 @@ func _process(_dt: float) -> void:
             var which := key+Vector2i(x,z)
             if not grid.has(which):
                 grow(which)
+    update_crop_detail(Vector2(p.x,p.z))
+
+func update_crop_detail(camera: Vector2) -> void:
+    lod_refresh = .10
+    if palette.preset=="performance" or not crop_far_meshes.any(func(mesh): return mesh != null):
+        return
+    for key in grid:
+        var center := (Vector2(key)+Vector2.ONE*.5)*SIZE
+        var distance := camera.distance_squared_to(center)
+        for node in grid[key].get_children():
+            if not node.has_meta("crop_kind"):
+                continue
+            var variety := int(node.get_meta("crop_kind"))
+            var data: MultiMesh = node.multimesh
+            var was_near := data.mesh == crop_meshes[variety]
+            var limit := NEAR_CROP_RANGE + (1.5 if was_near else 0.)
+            var near := distance < limit*limit
+            if near!=was_near:
+                data.mesh = crop_meshes[variety] if near else crop_far_meshes[variety]

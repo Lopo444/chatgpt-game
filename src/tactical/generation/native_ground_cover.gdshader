@@ -5,6 +5,7 @@ uniform vec2 wind_dir = vec2(1.,0.);
 uniform float breeze = .0;
 uniform float snow = .0;
 uniform float wet = .0;
+uniform bool fine_leaves = false;
 varying float variation;
 
 void vertex() {
@@ -18,6 +19,14 @@ void vertex() {
 
 void fragment() {
     vec3 leaves = COLOR.rgb*variation*.80;
+    if (fine_leaves && UV2.y >= 0.) {
+        float side = abs(UV2.x);
+        float midrib = 1.-smoothstep(.019,.10,side);
+        float branch = abs(fract(UV2.y*10.5-side*.82)-.5);
+        float vein = (1.-smoothstep(.035,.09+fwidth(UV2.y)*9.,branch))*(1.-side*.48);
+        float wear = smoothstep(.82,.99,side)*(.48+.52*sin(UV2.y*38.));
+        leaves = leaves*(.91+.13*midrib+.14*vein)+vec3(.052,.035,.008)*wear;
+    }
     if (!OUTPUT_IS_SRGB) {
         leaves = pow(leaves,vec3(2.2));
     }

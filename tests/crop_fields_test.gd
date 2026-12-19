@@ -38,7 +38,10 @@ func run() -> void:
 		var phase := Crops.stage(crop,month)
 		var standing := phase in [Crops.Stage.YOUNG,Crops.Stage.MATURE]
 		var mesh: Mesh = cover.crop_meshes[crop]
-		check((mesh != null) == standing,"Only growing crops produce standing meshes")
+		var far: Mesh = cover.crop_far_meshes[crop]
+		check((mesh != null) == standing and (far != null) == standing,"Only growing crops produce standing meshes")
+		if standing:
+			check(far.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() < mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size(),"Distance mesh uses fewer vertices")
 		if not standing and (crop!=0 or not cover.native_foliage):
 			continue
 		var point := find_plot(cover,crop)
@@ -65,18 +68,28 @@ func run() -> void:
 		var count := 0
 		for tile in cover.grid.values():
 			for batch in tile.get_children():
-				if batch.multimesh.mesh != mesh:
+				if int(batch.get_meta("crop_kind",-1)) != crop:
 					continue
 				count += batch.multimesh.instance_count
 				for j in batch.multimesh.instance_count:
 					var at: Vector3 = batch.multimesh.get_instance_transform(j).origin
 					var mark: Color = cover.district.sample(at)
 					check(Crops.crop_at(mark.a)==crop and mark.r<=.11 and cover.free_ground(Vector2(at.x,at.z),.27),"Plants stay in their own field and off objects")
-		check(count>0 and cover.grid.size()<=9,LABELS[crop]+" renders in bounded visible tiles")
+		check(count>0 and cover.grid.size()<=9 and cover.crop_row_cache.size()<=24,LABELS[crop]+" renders in bounded visible tiles")
 		print("month ",month," ",LABELS[crop]," height ",mesh.get_aabb().size.y," instances ",count)
 		if "--capture-crops" in OS.get_cmdline_user_args():
 			await RenderingServer.frame_post_draw
 			check(root.get_texture().get_image().save_png("user://crop_%s_%02d.png" % [LABELS[crop],month])==OK,"Saved crop screenshot")
+	if month==8:
+		var camera: Vector3 = field.camera.global_position
+		var point := Vector2(camera.x,camera.z)
+		var key: Vector2i = cover.cell(point)
+		check(cover.crop_row_cache.has(key),"Crops cache the camera tile")
+		cover.disturb(point,1.2)
+		check(not cover.crop_row_cache.has(key),"Ground changes invalidate cached crop positions")
+		for i in 4:
+			await process_frame
+		check(cover.crop_row_cache.has(key),"Crop position cache is rebuilt on return")
 	field.free()
 	for i in 3:
 		await process_frame
