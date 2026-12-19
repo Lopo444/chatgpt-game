@@ -7,6 +7,7 @@ const ReportScript = preload("res://src/tactical/generation/generation_report.gd
 const Fieldstone = preload("res://assets/models/terrain/ter_fieldstone_weathered_v01.tscn")
 const Farmhouse = preload("res://assets/models/buildings/bld_farmhouse_plaster_v01.tscn")
 const MatureSpruce = preload("res://assets/models/terrain/ter_spruce_mature_v01.glb")
+const FoldedSpruce := preload("res://src/tactical/generation/folded_spruce_near.gd")
 const ImplementShed := preload("res://src/tactical/generation/implement_shed.gd")
 const TimberBarn = preload("res://assets/models/buildings/bld_barn_timber_v01.tscn")
 const RuralBridge = preload("res://assets/models/terrain/ter_rural_bridge_v01.glb")
@@ -1461,6 +1462,12 @@ func _create_spruce_visuals(transforms: Array[Transform3D]) -> bool:
                 material.albedo_color = Color(1.04, 1.12, 1.20)
             near_mesh.surface_set_material(surface, material)
     asset.free()
+
+    if FoldedSpruce.allowed(FoldedSpruce.FLAG in OS.get_cmdline_user_args(),biome,
+            landscape.preset,landscape.snow,not landscape.optional_art):
+        var folded := FoldedSpruce.resolve(near_mesh)
+        if folded:
+            near_mesh=folded
 
     var far_asset := preload("res://assets/models/terrain/ter_crown_opaque_v01.glb").instantiate()
     var far_crown_instance := far_asset.find_child("Crown", true, false) as MeshInstance3D
