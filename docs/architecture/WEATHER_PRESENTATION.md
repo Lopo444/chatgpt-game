@@ -2,6 +2,9 @@
 
 The existing tactical weather chooses where and when it rains. On rainy
 fields, a single quiet ambience bed plays in both RTS and first person.
+Under solid overhead cover, the same loop fades quieter and loses its
+high frequencies in about a third of a second. The outdoor sound returns
+when the camera steps back out. Only the rain uses this filter.
 The rain emitter uses a tapered texture on its existing particles; it
 does not add falling particles or a new weather state. Rain already
 hides at high camera elevations. Near the ground, short animated splashes

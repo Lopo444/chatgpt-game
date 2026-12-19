@@ -3,6 +3,13 @@ extends Node3D
 const ROOT := "res://assets/local_detail/land/"
 const RAIN_BED := preload("res://assets/audio/sfx/sfx_rain_bed_v01.ogg")
 const RAIN_STREAK := preload("res://assets/textures/vfx/tex_rain_streak_v01.png")
+const RAIN_BUS := &"Field Rain"
+const OPEN_RAIN_DB := -16.
+const COVERED_RAIN_DB := -27.
+const OPEN_CUTOFF := 12000.
+const COVERED_CUTOFF := 650.
+const COVER_SAMPLE_SECONDS := .10
+const WORLD_MASK := 1
 static var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/landscape.json"))
 var detailed := false
 var sky_state := "clear"
@@ -12,6 +19,10 @@ var sun_hour := 0.
 var breeze := 0.
 var precipitation: GPUParticles3D
 var rain_ambience: AudioStreamPlayer
+var rain_filter: AudioEffectLowPassFilter
+var rain_covered := false
+var cover_timer := 0.
+var cover_blend := 0.
 var rain_splashes: Node3D
 var pilot_enabled := true
 var climate := ""
@@ -60,6 +71,7 @@ func weather_parameters(mat: ShaderMaterial) -> void:
 
 func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     configure_quality(sun,env)
+    set_physics_process(false)
     pilot_enabled = not "--weather-pilot-off" in OS.get_cmdline_user_args()
     climate = g.biome
     if g.district:
@@ -235,7 +247,12 @@ func make_rain_ambience() -> void:
     var loop := RAIN_BED.duplicate() as AudioStreamOggVorbis
     loop.loop = true
     rain_ambience.stream = loop
-    rain_ambience.volume_db = -16.
+    rain_ambience.volume_db = OPEN_RAIN_DB
+    var bus := AudioServer.get_bus_index(RAIN_BUS)
+    if bus >= 0 and AudioServer.get_bus_effect_count(bus) > 0:
+        rain_filter = AudioServer.get_bus_effect(bus,0) as AudioEffectLowPassFilter
+        if rain_filter:
+            rain_ambience.bus = RAIN_BUS
     add_child(rain_ambience)
 
 func set_weather_active(active: bool) -> void:
@@ -243,10 +260,39 @@ func set_weather_active(active: bool) -> void:
         rain_splashes.set_active(active)
     if not rain_ambience:
         return
+    set_physics_process(active)
     if active and not rain_ambience.playing:
+        rain_covered = false
+        cover_blend = 0.
+        cover_timer = 0.
+        apply_rain_mix()
         rain_ambience.play()
     elif not active:
         rain_ambience.stop()
+
+func _physics_process(dt: float) -> void:
+    cover_timer -= dt
+    if cover_timer <= 0.:
+        cover_timer = COVER_SAMPLE_SECONDS
+        var camera := get_viewport().get_camera_3d()
+        rain_covered = camera != null and has_overhead_cover(camera.global_position)
+    var target := 1. if rain_covered else 0.
+    var next := move_toward(cover_blend,target,dt*3.4)
+    if next != cover_blend:
+        cover_blend = next
+        apply_rain_mix()
+
+func has_overhead_cover(eye: Vector3) -> bool:
+    # Static world only; units and vehicles use separate layers.
+    var query := PhysicsRayQueryParameters3D.create(eye+Vector3.UP*.05,eye+Vector3.UP*16.,WORLD_MASK)
+    query.hit_from_inside = true
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    return not hit.is_empty() and (hit.normal.y < -.25 or hit.normal == Vector3.ZERO)
+
+func apply_rain_mix() -> void:
+    rain_ambience.volume_db = lerpf(OPEN_RAIN_DB,COVERED_RAIN_DB,cover_blend)
+    if rain_filter:
+        rain_filter.cutoff_hz = OPEN_CUTOFF * pow(COVERED_CUTOFF/OPEN_CUTOFF,cover_blend)
 
 func make_weather() -> void:
     precipitation = GPUParticles3D.new()

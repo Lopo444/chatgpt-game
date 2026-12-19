@@ -73,7 +73,9 @@ func run() -> void:
 		check(rain.playing and sky.rain_ambience == rain,"First person keeps the same rain player")
 	await sample("first_person")
 	if splashes:
-		await verify_splashes(field,splashes)
+		await verify_splashes(splashes)
+	if rain:
+		await verify_rain_cover(field,sky,rain,splashes)
 	if rain:
 		Engine.max_fps = 60
 		rain.seek(rain.stream.get_length() - .25)
@@ -129,7 +131,7 @@ func verify_surface_classification() -> void:
 	check(ground.rain_surface(Vector3.RIGHT) == TacticalTerrainServices.RainSurface.HARD,"Paved regional roads keep larger splashes")
 	ground.free()
 
-func verify_splashes(field, splashes) -> void:
+func verify_splashes(splashes) -> void:
 	Engine.max_fps = 60
 	await create_timer(.55).timeout
 	check(splashes.sprites.size() == 16 and visible_splashes(splashes) > 0,"Ground contacts animate within a fixed pool")
@@ -139,6 +141,14 @@ func verify_splashes(field, splashes) -> void:
 			soft_count += 1
 			check(sprite.material_override.albedo_color.a < .2,"Soft ground splashes use low opacity")
 	check(soft_count > 0 and splashes.soft_mesh.size.y < splashes.hard_mesh.size.y * .5,"Grass splashes render smaller than paved ones")
+
+func verify_rain_cover(field, sky, rain: AudioStreamPlayer, splashes) -> void:
+	Engine.max_fps = 60
+	check(rain.bus == &"Field Rain" and sky.rain_filter != null,"Rain has a dedicated filter bus")
+	check(not sky.rain_covered and rain.volume_db == -16.,"Open sky uses unattenuated rain")
+	capture.clear_buffer()
+	var exposed := await sample_mix(capture)
+	var start := rain.get_playback_position()
 	var eye: Vector3 = field.camera.global_position
 	var roof := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
@@ -149,10 +159,19 @@ func verify_splashes(field, splashes) -> void:
 	field.add_child(roof)
 	roof.global_position = eye+Vector3.UP*3.
 	await create_timer(.60).timeout
-	check(visible_splashes(splashes) == 0,"Solid roof prevents covered ground contacts")
+	check(not splashes or visible_splashes(splashes) == 0,"Solid roof prevents covered ground contacts")
+	check(sky.rain_covered and rain.volume_db <= -26. and sky.rain_filter and sky.rain_filter.cutoff_hz < 700.,"Covered rain fades and loses its high frequencies")
+	check(rain.playing and rain.get_playback_position() > start,"Entering cover keeps the same playback")
+	capture.clear_buffer()
+	var sheltered := await sample_mix(capture)
+	check(sheltered > .0001 and sheltered < exposed*.55,"The game mix retains quieter audible rain under cover")
+	field.camera.global_position = eye+Vector3.RIGHT*14.
+	await create_timer(.55).timeout
+	check(not sky.rain_covered and is_equal_approx(rain.volume_db,-16.),"Walking clear of the roof restores outdoor rain")
 	roof.queue_free()
-	await create_timer(.30).timeout
-	check(visible_splashes(splashes) > 0,"Uncovered ground resumes splashes")
+	field.camera.global_position = eye
+	await create_timer(.35).timeout
+	check(not splashes or visible_splashes(splashes) > 0,"Uncovered ground resumes splashes")
 
 func sample_mix(effect: AudioEffectCapture) -> float:
 	var peak := 0.
