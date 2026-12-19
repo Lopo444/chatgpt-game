@@ -10,6 +10,7 @@ const MatureSpruce = preload("res://assets/models/terrain/ter_spruce_mature_v01.
 const ImplementShed := preload("res://src/tactical/generation/implement_shed.gd")
 const TimberBarn = preload("res://assets/models/buildings/bld_barn_timber_v01.tscn")
 const RuralBridge = preload("res://assets/models/terrain/ter_rural_bridge_v01.glb")
+const FarmhouseShutterVariant := preload("res://src/tactical/generation/farmhouse_shutter_variant.gd")
 var farmhouse_mesh: Mesh
 var barn_mesh: Mesh
 static var barn_paint: ShaderMaterial
@@ -44,6 +45,7 @@ const TownServiceWorks := preload("res://src/tactical/generation/town_service_wo
 var rural_facades := true
 var rural_dwelling_fits := true
 var paired_sash_crofts := false
+var farmhouse_shutter_sites := false
 var town_works_visuals := true
 var implement_sheds := true
 var saved_weather := {}
@@ -127,6 +129,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         terrain_services.noise.fractal_octaves = 2
         terrain_services.elevation_scale = clampf(half_extent*.013,2.5,10)
     _create_environment()
+    farmhouse_shutter_sites = "--farmhouse-shutter-variant" in OS.get_cmdline_user_args() and district!=null \
+        and district_version==DISTRICT_VERSION and biome=="temperate" and not legacy_layout and not landscape.optional_art
     if district:
         _district_sites()
         _create_heightfield()
@@ -886,6 +890,10 @@ func _structure(
         if not home.has_meta("rural_dwelling_fit") and not home.has_meta("implement_shed"):
             home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
+        if recipe=="farm" and farmhouse_shutter_sites and terrain_services.region \
+                and not (metadata.region_id=="region_usa_california" and seed_value==1735689600 and index==5) \
+                and FarmhouseShutterVariant.selected(seed_value,position,terrain_services.region.name):
+            FarmhouseShutterVariant.apply(home)
     elif structure_scenes.has(chosen):
         var variant_key: String = chosen + str((absi(roundi(position.x)) + index) % 3)
         var building: Node3D = structure_scenes.get(variant_key,structure_scenes[chosen]).instantiate()

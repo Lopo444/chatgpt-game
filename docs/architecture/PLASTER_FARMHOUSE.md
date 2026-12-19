@@ -32,3 +32,31 @@ garrison markers, weather, and per-building damage. In graphical mode it
 captures the old and new exteriors on the same generated lot and reports
 short matched-camera render samples. Those samples are not large-battle
 performance measurements.
+
+## Optional board-and-batten shutter variation
+
+Off by default. `--farmhouse-shutter-variant` enables the optional authored
+shutter GLB on a deterministic 2-of-9 selection of existing portable,
+modern v5 temperate farmland lots using the mixed relief profile. The
+site key is map seed and quarter-metre lot coordinates, salted for this
+variant. It does not consume the battle RNG, change save data, or select
+non-farmhouse geometry. California farmhouse #5 remains entirely stock.
+
+Only the eight shutters on the broad walls are eligible: the new board
+and batten fronts use the original leaf and rail footprints, with a sun-faded
+finish baked into vertex colors. No additional shader or texture sampling.
+There is still one render surface with the original 5,314 triangles and
+10,322 vertices, using the original per-lot masonry material and weather.
+No new textures, colliders, gameplay entrances, navigation data, or
+render nodes are added. The imported mesh is checked once against the
+stock shell and shared. Missing or incompatible art keeps the stock mesh, even if a stale import
+remains in an editor workspace.
+Verify the default and variant with `--headless --path . --script
+res://tests/farmhouse_shutter_variant_test.gd` under `FIELD_PORTABLE=1`,
+repeating with `-- --farmhouse-shutter-variant`.
+
+The original-derived Blender authoring file is
+assets/source/blender/buildings/farmhouse_shutter_variant/. The runtime
+asset's SHA-256 is 21d19d34309f50e94ce55be7228c49b410d72bf5f7c93513fee34a091248f8cf.
+The final muted board finish adds no texture asset or binding and leaves
+all ten original apertures, glass, jambs, hinges and door alone.
