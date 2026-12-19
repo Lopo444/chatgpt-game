@@ -72,6 +72,8 @@ func exercise(field, selected: Array) -> void:
 	check(not hud.detail_frame.get_global_rect().intersects(hud.selection_frame.get_global_rect()),"Unit and selection panels do not overlap")
 	check(not hud.selection_frame.get_global_rect().intersects(hud.orders_frame.get_global_rect()),"Selection and orders do not overlap")
 	check(hud.squad_buttons.size()>1,"Friendly roster contains more than the selected squad")
+	if graphics:
+		await check_hover(field)
 	var pick: Button = hud.squad_buttons.values()[-1]
 	pick.pressed.emit()
 	check(not field.selected.is_empty() and field.selected!=selected,"Roster picks another friendly group")
@@ -170,3 +172,39 @@ func campaign_check() -> void:
 		await process_frame
 	print("Campaign HUD ", "failed" if broken else "passed.")
 	quit(int(broken))
+
+func hover_over(button: Button) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = button.get_global_rect().get_center()
+	motion.global_position = motion.position
+	motion.relative = Vector2(1.,1.)
+	root.push_input(motion,true)
+
+func check_hover(field) -> void:
+	var hud = field.hud
+	var order: Button = hud.commands.get_child(1)
+	check(order.text.is_empty() and order.icon!=null,"Common orders are recognizable icon buttons")
+	check(hud.orders_frame.size.y<=42. and hud.strip_frame.size.y<=43.,"Command rows fit in a compact strip")
+	hover_over(order)
+	await create_timer(.38).timeout
+	await process_frame
+	var card: Control = hud.hover
+	check(card.visible and card.caption.text=="Attack move" and card.description.text.contains("G"),"Pointer hover reveals the action and shortcut")
+	if card.visible:
+		check(card.get_global_rect().end.y<order.get_global_rect().position.y,"Bottom control tooltip opens above the icon")
+		check(Rect2(Vector2.ZERO,hud.size).encloses(card.get_global_rect()),"Order tooltip stays in the viewport")
+		await capture("hover-720" if "--compact" in OS.get_cmdline_user_args() else "hover-1080")
+	hover_over(hud.drawer_toggle)
+	await create_timer(.38).timeout
+	await process_frame
+	check(card.visible and card.caption.text=="Reinforcements","Top-right icon has a tooltip")
+	if card.visible:
+		check(Rect2(Vector2.ZERO,hud.size).encloses(card.get_global_rect()),"Top-right tooltip falls back below and stays on-screen")
+		check(card.get_global_rect().position.y>hud.drawer_toggle.get_global_rect().end.y,"Tooltip only falls below if there is no space above")
+	var leave := InputEventMouseMotion.new()
+	leave.position = hud.size*.5
+	leave.global_position = leave.position
+	leave.relative = Vector2(1.,1.)
+	root.push_input(leave,true)
+	await process_frame
+	check(not card.visible,"Hover card closes when the pointer leaves")

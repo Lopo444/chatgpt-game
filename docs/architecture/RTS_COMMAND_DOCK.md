@@ -31,6 +31,22 @@ and the anchored cards and world brackets in the
 (frame at 0:12). No source game assets or icons are bundled; the dock
 draws original glyphs and uses MERIDIAN's own data.
 
+## Compact layout and hover cards
+
+The quick roster, numbered groups and command rows now float over the
+battlefield. Common and contextual orders use original icons; the unit
+inspector and open support drawer keep a restrained backdrop for readability.
+The inspector stays hidden with no selection, and only valid contextual
+actions occupy the middle row.
+
+Rest the pointer over a control for its name, action and shortcut. The
+single viewport-local card waits 280 ms and opens just above the icon, or
+below a top-edge control when there is no room above. It clamps to the
+viewport, never intercepts the mouse, and closes on exit, click, or an
+RTS-to-first-person handoff. The original hotkeys and order paths are
+unchanged.
+
+
 ## Verification
 
 ```text

@@ -1,6 +1,9 @@
 extends Control
 var field
 const Deck = preload("res://src/ui/rts_hud_palette.gd")
+const HoverCard = preload("res://src/ui/rts_hover_card.gd")
+var hover := HoverCard.new()
+const CHIP := 30.
 var map_frame: PanelContainer
 var overview_frame: PanelContainer
 var pause_button: Button
@@ -53,7 +56,7 @@ var signature := ""
 const MINT := Color("80e6ce")
 const GOLD := Color("ffce80")
 
-func box(rect: Rect2, content: Control, tactical := true) -> PanelContainer:
+func box(rect: Rect2, content: Control, tactical := true, floating := false) -> PanelContainer:
 	var panel := PanelContainer.new()
 	add_child(panel)
 	panel.position = rect.position
@@ -64,18 +67,26 @@ func box(rect: Rect2, content: Control, tactical := true) -> PanelContainer:
 	style.set_corner_radius_all(5)
 	style.border_width_top = 2
 	style.border_color = Color("49948d")
-	panel.add_theme_stylebox_override("panel",Deck.panel() if tactical else style)
+	if tactical:
+		style = StyleBoxFlat.new() if floating else Deck.panel(Color("1a1f17a3"))
+		if floating:
+			style.bg_color = Color.TRANSPARENT
+		style.set_content_margin_all(0. if floating else 5.)
+	panel.add_theme_stylebox_override("panel",style)
+	panel.mouse_filter = MOUSE_FILTER_IGNORE
 	panel.add_child(content)
 	return panel
 
-func action(parent: Control, title: String, callback: Callable, hint := "", glyph := "") -> Button:
+func action(parent: Control, title: String, callback: Callable, hint := "", glyph := "", icon_only := false) -> Button:
 	var button := Button.new()
-	button.text = title
-	button.tooltip_text = hint
-	button.custom_minimum_size.y = 32
-	button.add_theme_font_size_override("font_size",14)
+	button.text = "" if icon_only else title
+	button.custom_minimum_size = Vector2(CHIP,CHIP) if icon_only else Vector2(0.,27.)
+	button.add_theme_font_size_override("font_size",12)
 	button.focus_mode = FOCUS_NONE
-	Deck.button(button,glyph)
+	Deck.button(button,glyph,icon_only)
+	if icon_only:
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hover.attach(button,title,hint)
 	button.pressed.connect(callback)
 	parent.add_child(button)
 	return button
@@ -84,19 +95,24 @@ func setup(game) -> void:
 	field = game
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	map_frame = box(Rect2(14,40,182,182),map)
+	add_child(hover)
+	map_frame = box(Rect2(12,29,144,144),map)
+	map.mouse_filter = MOUSE_FILTER_STOP
 	map_title.text = "SECTOR MAP  /  N"
 	map_title.modulate = Deck.ACCENT
-	map_title.add_theme_font_size_override("font_size",13)
-	map_title.position = Vector2(18,17)
+	map_title.add_theme_font_size_override("font_size",11)
+	map_title.add_theme_constant_override("outline_size",4)
+	map_title.position = Vector2(13,11)
 	map_title.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(map_title)
 	if field.campaign.is_empty() and get_tree().current_scene==field:
 		sector = OptionButton.new()
-		sector.position = Vector2(14,230)
-		sector.size = Vector2(185,32)
+		sector.position = Vector2(12,179)
+		sector.size = Vector2(144,27)
 		sector.focus_mode = FOCUS_NONE
-		sector.add_theme_font_size_override("font_size",13)
+		sector.add_theme_font_size_override("font_size",11)
+		sector.fit_to_longest_item = false
+		sector.clip_text = true
 		var options := {"local":"1 km · Local","sector":"2 km · Sector","region":"4 km · Region","theater":"8 km · Experimental","bavaria":"Bavaria · 2 km","ukraine":"Ukraine · 2 km"}
 		for key in options:
 			if key in ["bavaria","ukraine"] and (OS.get_environment("FIELD_PORTABLE")=="1" or not FileAccess.file_exists("res://assets/local_detail/geography/"+key+".json")):
@@ -112,7 +128,7 @@ func setup(game) -> void:
 			attribution.text = "© OpenStreetMap contributors\nODbL 1.0 · Geofabrik"
 			attribution.add_theme_font_size_override("font_size",12)
 			attribution.add_theme_constant_override("outline_size",5)
-			attribution.position = Vector2(15,267)
+			attribution.position = Vector2(12,209)
 			attribution.mouse_filter = MOUSE_FILTER_IGNORE
 			add_child(attribution)
 	map.get_parent().clip_contents = true
@@ -121,16 +137,17 @@ func setup(game) -> void:
 	build_squads()
 	setup_control_groups()
 	var header := HBoxContainer.new()
-	overview_frame = box(Rect2(340,14,600,72),header)
+	overview_frame = box(Rect2(340,12,480,37),header,true,true)
 	overview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	overview.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(overview)
-	pause_button = action(header,"Pause",toggle_pause,"Space / Pause or resume","pause")
-	pause_button.custom_minimum_size.x = 80
+	pause_button = action(header,"Pause",toggle_pause,"Space  /  Pause or resume","pause",true)
+	pause_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pause_button.add_theme_font_size_override("font_size",12)
 	overview.clip_text = true
 	overview.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	overview.add_theme_font_size_override("font_size",14)
+	overview.add_theme_font_size_override("font_size",12)
+	overview.add_theme_constant_override("outline_size",5)
 	overview.mouse_filter = MOUSE_FILTER_IGNORE
 	overview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overview.modulate = Deck.ACCENT
@@ -141,9 +158,10 @@ func setup(game) -> void:
 	control_badge.get_parent().mouse_filter = MOUSE_FILTER_IGNORE
 	control_badge.get_parent().hide()
 	drawer_toggle = action(self,"Reinforcements" if field.campaign.is_empty() else "Field support",toggle_drawer,
-		"Show or hide reserves and arrival controls","box")
+		"Show or hide reserves and arrival controls","box",true)
 	drawer_toggle.toggle_mode = true
 	menu_frame = box(Rect2(1040,156,226,100),menu)
+	menu_frame.add_theme_stylebox_override("panel",Deck.panel(Color("171c14e5")))
 	menu_frame.hide()
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.modulate = GOLD
@@ -184,8 +202,9 @@ func setup(game) -> void:
 	menu.add_child(blood)
 	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	feedback.add_theme_font_size_override("font_size",12)
-	feedback.custom_minimum_size.y = 31
-	feedback.max_lines_visible = 2
+	feedback.custom_minimum_size.y = 16
+	feedback.max_lines_visible = 1
+	feedback.add_theme_constant_override("outline_size",4)
 	feedback.modulate = Deck.MUTED
 	box(Rect2(340,94,600,82),crew_panel,false)
 	crew_panel.get_parent().hide()
@@ -202,7 +221,8 @@ func setup(game) -> void:
 	unit_title = heading(inspector,"UNIT INSPECTOR")
 	unit_title.clip_text = true
 	unit_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	unit_title.add_theme_font_size_override("font_size",15)
+	unit_title.add_theme_font_size_override("font_size",13)
+	inspector.add_theme_constant_override("separation",1)
 	unit_gauge.mouse_filter = MOUSE_FILTER_IGNORE
 	inspector.add_child(unit_gauge)
 	health_label = heading(unit_gauge,"HP")
@@ -222,46 +242,51 @@ func setup(game) -> void:
 	unit_gauge.hide()
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.max_lines_visible = 3
-	detail.custom_minimum_size.y = 54
+	detail.custom_minimum_size.y = 41
 	detail.mouse_filter = MOUSE_FILTER_IGNORE
 	inspector.add_child(detail)
 	detail_frame.mouse_filter = MOUSE_FILTER_IGNORE
 	var context_scroll := ScrollContainer.new()
 	context_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	context_scroll.custom_minimum_size.y = 27
-	strip_frame = box(Rect2(338,536,620,44),context_scroll)
+	context_scroll.custom_minimum_size.y = CHIP
+	strip_frame = box(Rect2(338,536,380,37),context_scroll,true,true)
 	context_scroll.add_child(strip)
-	for entry in [["Squad T",KEY_T],["Detach J",KEY_J],["Pose C",KEY_C],["Gun Y",KEY_Y],["Reload R",KEY_R],["Direct V",KEY_V],["Walk L",KEY_L],["Gap Z",KEY_Z],["Load N",KEY_N],["Unload O",KEY_O],["Supply M",KEY_M],["Repair P",KEY_P]]:
-		var caption: String = entry[0]
-		var b := action(strip,caption,field.orders.command.bind(entry[1]),caption,"view" if entry[1]==KEY_V else "")
-		b.custom_minimum_size.y = 26
-		b.add_theme_font_size_override("font_size",12)
-	detail.add_theme_font_size_override("font_size",14)
+	for item in [
+		["Select squad",KEY_T,"squad","Select available members of this squad"],
+		["Detach unit",KEY_J,"split","Separate this unit from its squad"],
+		["Change posture",KEY_C,"pose","Cycle the selected unit’s posture"],
+		["Switch equipment",KEY_Y,"slots","Cycle available equipment"],
+		["Reload",KEY_R,"reload","Reload what the unit has equipped"],
+		["Direct control",KEY_V,"view","Take over the selected unit"],
+		["Toggle walking",KEY_L,"walk","Change the selected squad’s pace"],
+		["Squad spacing",KEY_Z,"gap","Change spacing for the selected formation"],
+		["Board transport",KEY_N,"load","Assign nearby units or crew"],
+		["Disembark",KEY_O,"unload","Unload this transport or leave the vehicle"],
+		["Resupply",KEY_M,"supply","Request supply for this unit"],
+		["Repair",KEY_P,"repair","Order repairs for the selected vehicle"]
+	]:
+		action(strip,item[0],field.orders.command.bind(item[1]),"%s  /  %s" % [OS.get_keycode_string(item[1]),item[3]],item[2],true)
+	detail.add_theme_font_size_override("font_size",12)
 	var column := VBoxContainer.new()
-	selection_frame = box(Rect2(338,580,496,126),column)
+	selection_frame = box(Rect2(338,580,320,64),column,true,true)
+	column.add_theme_constant_override("separation",2)
 	group_view = heading(column,"SELECTION")
+	group_view.add_theme_constant_override("outline_size",4)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 42
+	scroll.custom_minimum_size.y = 29
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
 	column.add_child(scroll)
 	scroll.add_child(roster)
 	column.add_child(feedback)
-	commands.columns = 3
-	var order_column := VBoxContainer.new()
-	orders_frame = box(Rect2(846,580,420,126),order_column)
-	heading(order_column,"ORDERS  /  RIGHT-CLICK TO SEND")
-	order_column.add_child(commands)
-	action(commands,"Stop",stop_units,"Clear queued movement","stop")
-	action(commands,"Attack move",func(): field.attack_move_enabled = not field.attack_move_enabled,"G / Toggle attack move","move").toggle_mode = true
-	action(commands,"Stance",field._cycle_stance,"H / Change fire stance","stance")
-	action(commands,"Garrison",func(): field.boarding = not field.boarding,"B / Choose a building","inside").toggle_mode = true
-	action(commands,"Exit",field.evacuate,"X / Cancel entry or leave","outside")
-	action(commands,"Select all",select_all,"Select all available friendly units","select")
-	for b in commands.get_children():
-		b.custom_minimum_size.x = 85
-		b.add_theme_font_size_override("font_size",12)
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	commands.columns = 6
+	orders_frame = box(Rect2(846,668,210,32),commands,true,true)
+	action(commands,"Stop",stop_units,"Clear queued movement","stop",true)
+	action(commands,"Attack move",func(): field.attack_move_enabled = not field.attack_move_enabled,"G  /  Toggle attack move","move",true).toggle_mode = true
+	action(commands,"Fire stance",field._cycle_stance,"H  /  Change fire stance","stance",true)
+	action(commands,"Garrison",func(): field.boarding = not field.boarding,"B  /  Choose a building","inside",true).toggle_mode = true
+	action(commands,"Leave building",field.evacuate,"X  /  Cancel entry or leave","outside",true)
+	action(commands,"Select all",select_all,"Select all available friendly units","select",true)
 	resized.connect(layout_rts)
 	layout_rts()
 
@@ -283,25 +308,40 @@ func layout_rts() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	var left := clampf(w*.24,250.,320.)
-	var right := clampf(w*.245,285.,340.)
-	var middle := maxf(180.,w-left-right-44.)
-	var base := h-138.
-	set_rect(detail_frame,14,base,left,124)
-	set_rect(selection_frame,left+22.,base,middle,124)
-	set_rect(orders_frame,w-right-14.,base,right,124)
-	set_rect(strip_frame,left+22.,base-48.,middle,42)
-	set_rect(group_strip.get_parent(),14,base-64.,left,58)
-	var squad_top := 313. if attribution else (270. if sector else 230.)
-	var squad_height := clampf(58.+32.*squad_buttons.size(),112.,maxf(112.,base-squad_top-72.))
-	set_rect(squad_frame,14,squad_top,182,squad_height)
-	var status_width := minf(600.,w-450.)
-	set_rect(overview_frame,(w-status_width)*.5,14,status_width,57)
+	var left := 234.
+	var orders_width := 6.*CHIP+20.
+	var middle := minf(410.,maxf(242.,w-left-orders_width-60.))
+	var center := (w-middle)*.5
+	layout_inspector()
+	set_rect(selection_frame,center,h-78.,middle,66)
+	set_rect(orders_frame,w-orders_width-12.,h-43.,orders_width,31)
+	var squad_top := 244. if attribution else (214. if sector else 180.)
+	var squad_height := clampf(25.+30.*squad_buttons.size(),51.,minf(252.,maxf(51.,h-squad_top-144.)))
+	set_rect(squad_frame,12,squad_top,144,squad_height)
+	var status_width := minf(530.,w-330.)
+	set_rect(overview_frame,(w-status_width)*.5,10,status_width,38)
 	set_rect(control_badge.get_parent(),w*.5-205.,89,410,48)
-	set_rect(crew_panel.get_parent(),w*.5-300.,80,600,82)
-	var drawer_y := 136. if not field.campaign.is_empty() else 14.
-	set_rect(drawer_toggle,w-246.,drawer_y,232,33)
-	set_rect(menu_frame,w-246.,drawer_y+39.,232,100.)
+	set_rect(crew_panel.get_parent(),w*.5-300.,63,600,72)
+	var drawer_y := 136. if not field.campaign.is_empty() else 11.
+	set_rect(drawer_toggle,w-44.,drawer_y,32,31)
+	set_rect(menu_frame,w-244.,drawer_y+37.,232,100.)
+	layout_context()
+
+func layout_inspector() -> void:
+	if not detail_frame:
+		return
+	var inspector_h := maxf(88.,detail_frame.get_combined_minimum_size().y)
+	var top := size.y-inspector_h-12.
+	set_rect(detail_frame,12,top,234.,inspector_h)
+	set_rect(group_strip.get_parent(),12,(top if detail_frame.visible else size.y-12.)-29.,234.,25.)
+
+func layout_context() -> void:
+	var visible_count := 0
+	for control in strip.get_children():
+		if control.visible:
+			visible_count += 1
+	var extent := clampf(float(visible_count)*34.,CHIP,minf(size.x-36.,410.))
+	set_rect(strip_frame,(size.x-extent)*.5,size.y-(49. if field.orders.actor else 119.),extent,35.)
 
 func toggle_pause() -> void:
 	if field.ended:
@@ -324,8 +364,9 @@ func fit_drawer() -> void:
 
 func build_squads() -> void:
 	var panel := VBoxContainer.new()
-	squad_frame = box(Rect2(14,230,182,275),panel)
-	heading(panel,"QUICK SELECT")
+	squad_frame = box(Rect2(12,180,144,200),panel,true,true)
+	var title := heading(panel,"QUICK SELECT")
+	title.add_theme_constant_override("outline_size",4)
 	squad_scroll = ScrollContainer.new()
 	squad_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	squad_scroll.custom_minimum_size.y = 44
@@ -333,9 +374,7 @@ func build_squads() -> void:
 	panel.add_child(squad_scroll)
 	squad_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	squad_scroll.add_child(squad_list)
-	var hint := heading(panel,"DOUBLE-CLICK TO FOCUS")
-	hint.modulate = Deck.MUTED
-	hint.add_theme_font_size_override("font_size",10)
+	panel.add_theme_constant_override("separation",3)
 
 func squad_key(unit) -> String:
 	if unit.kind=="infantry" and unit.kit.squad>0 and not unit.kit.detached:
@@ -382,7 +421,7 @@ func refresh_squads() -> void:
 			squad_buttons[key] = chip
 		var chip: Button = squad_buttons[key]
 		chip.text = "%s  /  %d" % [title,units.size()] if squad else title
-		chip.tooltip_text = "%s / %d available / Double-click to focus" % [title,units.size()]
+		hover.set_copy(chip,title,"%d available  /  Double-click to focus" % units.size())
 		chip.set_pressed_no_signal(marked.has(key))
 	if previous_count!=squad_buttons.size():
 		layout_rts()
@@ -409,17 +448,13 @@ func focus_squad_card(event: InputEvent, key: String) -> void:
 			field._update_camera()
 
 func setup_control_groups() -> void:
-	box(Rect2(14,271,294,74),group_strip)
-	var hint := Label.new()
-	hint.text = "GROUPS  /  CTRL+# SAVE  /  SHIFT+# SELECT"
-	hint.add_theme_font_size_override("font_size",12)
-	hint.modulate = Deck.ACCENT
-	group_strip.add_child(hint)
+	box(Rect2(12,271,234,27),group_strip,true,true)
 	var row := HBoxContainer.new()
 	group_strip.add_child(row)
 	for slot in range(1,10):
-		var chip := action(row,str(slot),recall_control_group.bind(slot),"Ctrl + %d assigns the current selection" % slot)
-		chip.custom_minimum_size = Vector2(0,26)
+		var chip := action(row,str(slot),recall_control_group.bind(slot),"Ctrl + %d assigns the current selection  /  Shift + number recalls it" % slot)
+		hover.set_copy(chip,"Control group %d" % slot,"Ctrl + %d assigns the current selection" % slot)
+		chip.custom_minimum_size = Vector2(21,23)
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.disabled = true
 		group_buttons.append(chip)
@@ -442,7 +477,7 @@ func assign_control_group(slot: int) -> void:
 	var chip := group_buttons[slot-1]
 	chip.disabled = false
 	chip.modulate = MINT
-	chip.tooltip_text = "%d assigned  /  Click or Shift + %d to select" % [choices.size(),slot]
+	hover.set_copy(chip,"Control group %d" % slot,"%d assigned  /  Click or Shift + %d to select" % [choices.size(),slot])
 	field.feedback = "Group %d saved / %d units" % [slot,choices.size()]
 
 func recall_control_group(slot: int) -> void:
@@ -634,7 +669,7 @@ func refresh(dt: float) -> void:
 	overview.text = mode+"   /   "+overview.text
 	if field.campaign.is_empty():
 		status.text = "RESERVES     %d CP" % obj.command_points[0]
-		drawer_toggle.text = "Reinforcements  /  %d CP" % obj.command_points[0]
+		hover.set_copy(drawer_toggle,"Reinforcements","%d CP available  /  Show or hide reserves" % obj.command_points[0])
 		if not field.dispatch.is_empty():
 			status.text += "   /   %ds" % ceili(field.eta)
 		for b in buttons:
@@ -666,10 +701,14 @@ func refresh(dt: float) -> void:
 		var hint := "PAUSED   /   Space resume   /   V return to RTS" if field.paused else "V return to RTS   /   Space pause"
 		control_badge.text = first_line+"\n"+hint
 	var rts: bool = not field.orders.actor
-	pause_button.text = "Resume" if field.paused else "Pause"
+	pause_button.icon = Deck.icon("play" if field.paused else "pause")
+	hover.set_copy(pause_button,"Resume" if field.paused else "Pause","Space  /  Pause or resume")
 	pause_button.disabled = field.ended
-	for panel in [map_frame,map_title,overview_frame,detail_frame]:
+	for panel in [map_frame,map_title,overview_frame]:
 		panel.visible = not direct
+	detail_frame.visible = not direct and not field.selected.is_empty()
+	if direct:
+		hover.dismiss()
 	if sector:
 		sector.visible = not direct
 	if attribution:
@@ -679,14 +718,16 @@ func refresh(dt: float) -> void:
 	if menu_frame.visible:
 		fit_drawer.call_deferred()
 	strip_frame.visible = not direct and not field.selected.is_empty()
-	strip_frame.position.y = size.y-(50 if field.orders.actor else 185)
+	strip_frame.position.y = size.y-(49 if field.orders.actor else 119)
 	orders_frame.visible = rts
 	squad_frame.visible = rts
 	group_strip.get_parent().visible = rts and not field.ended
-	selection_frame.visible = rts
+	selection_frame.visible = rts and (not field.selected.is_empty() or not field.feedback.is_empty())
 	if rts:
 		refresh_squads()
-	group_view.text = "SELECTION  /  %d %s" % [field.selected.size(),"UNIT" if field.selected.size()==1 else "UNITS"]
+	group_view.visible = not field.selected.is_empty()
+	roster.get_parent().visible = not field.selected.is_empty()
+	group_view.text = "%d SELECTED" % field.selected.size()
 	var ids := PackedStringArray()
 	for u in field.selected:
 		ids.append(str(u.tactical_id))
@@ -718,11 +759,14 @@ func refresh(dt: float) -> void:
 			crew_hint.text = "N  Assign nearby    O  Exit    L  Hatch %s    V  Control    I  Crew view" % ("open" if machine.cover_open else "closed")
 			for i in [5,6,8,9]:
 				strip.get_child(i).show()
-			strip.get_child(6).text = "Hatch L"
+			strip.get_child(6).icon = Deck.icon("hatch")
+			hover.set_copy(strip.get_child(6),"Toggle hatch","L  /  Open or close the vehicle hatch")
 		else:
-			strip.get_child(6).text = "Walk L"
-		strip.get_child(1).text = "Join J" if u.kit.detached else "Detach J"
-		strip.get_child(5).text = "RTS V" if field.orders.actor else "Direct V"
+			strip.get_child(6).icon = Deck.icon("walk")
+			hover.set_copy(strip.get_child(6),"Toggle walking","L  /  Change the selected squad’s pace")
+		strip.get_child(1).icon = Deck.icon("join" if u.kit.detached else "split")
+		hover.set_copy(strip.get_child(1),"Join squad" if u.kit.detached else "Detach unit","J  /  Change squad membership")
+		hover.set_copy(strip.get_child(5),"Return to RTS" if field.orders.actor else "Direct control","V  /  Switch control mode")
 		var pose: String = ["Stand","Crouch","Prone"][u.kit.posture] if infantry else "Armor %d" % u.kit.spec.armor
 		var group := "Detached" if u.kit.detached else "Squad %d" % u.kit.squad
 		if u.kit.spec.has("seats"):
@@ -751,6 +795,8 @@ func refresh(dt: float) -> void:
 		detail.text = "Right-click a building.  /  B cancels."
 	elif field.attack_move_enabled:
 		detail.text += "   /   Attack move"
+	layout_context()
+	layout_inspector.call_deferred()
 
 func project(p: Vector3) -> Vector2:
 	return (Vector2(p.x,p.z)/field.battlefield_half+Vector2.ONE)*map.size*0.5
@@ -768,7 +814,7 @@ func pan(event: InputEvent) -> void:
 		map.accept_event()
 
 func draw_map() -> void:
-	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("252b22"))
+	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("22291ed9"))
 	for i in range(1,8):
 		var stripe := float(i)/8.
 		map.draw_line(Vector2(map.size.x*stripe,0),Vector2(map.size.x*stripe,map.size.y),Color("555d4544"))

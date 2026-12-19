@@ -17,7 +17,22 @@ const SHAPES := {
 	"vehicle":"<rect x='3' y='6' width='18' height='12' rx='2'/><rect x='8' y='9' width='8' height='6' rx='1'/><path d='M6 6v12m12-12v12'/>",
 	"view":"<path d='M8 4H4v4m12-4h4v4m0 8v4h-4M4 16v4h4'/><circle cx='12' cy='12' r='4'/>",
 	"box":"<rect x='3' y='6' width='18' height='13' rx='2'/><path d='M3 10h18m-13-4v13m8-13v13'/>",
-	"pause":"<path d='M9 5v14m6-14v14'/>"
+	"pause":"<path d='M9 5v14m6-14v14'/>",
+	"play":"<path d='M8 5v14l12-7z'/>",
+	"split":"<path d='M12 4v6m0 0-6 5v5m6-10 6 5v5M3 17l3 3 3-3m6 0 3 3 3-3'/>",
+	"join":"<path d='M6 5v4l6 5m6-9v4l-6 5m0 0v6m-3-3 3 3 3-3'/>",
+	"pose":"<circle cx='15' cy='5' r='2'/><path d='m7 12 4-4 4 3h4m-8-1-3 6 5 4m-5-4-5 5'/>",
+	"slots":"<path d='M4 5h16v14H4zM9 5v14m6-14v14M4 12h16'/>",
+	"reload":"<path d='M19 10a7 7 0 1 0 0 6m0-11v5h-5'/>",
+	"walk":"<circle cx='13' cy='5' r='2'/><path d='m9 21 3-7 3 2 2 5m-5-7 1-5 4 3h3M13 9l-4 1-4 4'/>",
+	"gap":"<path d='M3 12h7m4 0h7M6 9l-3 3 3 3m12-6 3 3-3 3'/>",
+	"load":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M6 12h11m-4-4 4 4-4 4'/>",
+	"unload":"<rect x='3' y='4' width='18' height='16' rx='2'/><path d='M17 12H6m4-4-4 4 4 4'/>",
+	"supply":"<rect x='3' y='6' width='18' height='14' rx='2'/><path d='M9 6V4h6v2m-3 4v6m-3-3h6'/>",
+	"repair":"<path d='M14 5l-3 3 4 4 3-3 2 2-3 4-4 1-5 5-3-3 5-5 1-4 3-4z'/>",
+	"hatch":"<path d='M5 13h14v7H5zM6 13l6-7 6 7m-6-6V3'/>",
+	"flag":"<path d='M5 21V4h13l-3 5 3 5H5'/>",
+	"target":"<circle cx='12' cy='12' r='7'/><path d='M12 2v6m0 8v6M2 12h6m8 0h6'/>"
 }
 static var icons: Dictionary = {}
 
@@ -39,11 +54,11 @@ static func panel(tint := INK) -> StyleBoxFlat:
 	style.set_content_margin_all(8.)
 	return style
 
-static func button(b: Button, glyph := "") -> void:
+static func button(b: Button, glyph := "", compact := false) -> void:
 	for state in ["normal","hover","pressed","disabled"]:
 		var style := panel({
-			"normal":Color("292d25"),"hover":Color("3d4532"),
-			"pressed":Color("4b5637"),"disabled":Color("21251f")
+			"normal":Color("252a22b8") if compact else Color("292d25"),"hover":Color("434e35ef"),
+			"pressed":Color("4f603dec"),"disabled":Color("262a2060") if compact else Color("21251f")
 		}[state])
 		style.set_content_margin_all(5.)
 		style.border_width_top = 1
@@ -52,8 +67,9 @@ static func button(b: Button, glyph := "") -> void:
 	b.add_theme_color_override("font_color",TEXT)
 	b.add_theme_color_override("font_hover_color",Color.WHITE)
 	b.add_theme_color_override("font_pressed_color",Color.WHITE)
-	b.add_theme_color_override("font_disabled_color",Color("96998d"))
+	b.add_theme_color_override("font_disabled_color",Color("a2a59474"))
 	b.add_theme_constant_override("h_separation",5)
 	b.add_theme_constant_override("icon_max_width",17)
+	b.add_theme_color_override("icon_disabled_color",Color(.82,.87,.75,.36))
 	if not glyph.is_empty():
 		b.icon = icon(glyph)
