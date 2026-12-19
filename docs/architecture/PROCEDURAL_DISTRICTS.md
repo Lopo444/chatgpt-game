@@ -1,6 +1,6 @@
 # Procedural district layout v3
 
-New procedural battles use layout version 3. The generator no longer starts every district from the same central cross: the seed selects a valley with separated hamlets, a forked village, or an offset loop. Urban profiles use a denser but asymmetric block network. Shared nodes connect the road network; the existing grading, deployment exclusion, terrain clearance and route checks still apply.
+Layout version 3 replaced the recurring central crossroads. The seed selects a valley with separated hamlets, a forked village, or an offset loop. Urban profiles use a denser but asymmetric block network. Shared nodes connect the road network; the existing grading, deployment exclusion, terrain clearance and route checks still apply.
 
 Local settlement lanes and frontages cluster buildings around junctions, with open breaks between clusters. Slightly warped, shared agricultural parcel corners produce irregular patches without opening gaps, and procedurally generated yards have varied shapes rather than identical square footprints. The existing seasonal crop renderers, materials, tactical UI and controls are unchanged. There is no new art pack or plug-in requirement.
 
@@ -28,7 +28,7 @@ One 1080p RTX 3070 visual check found the local temperate seed 442217 changed fr
 
 ## Version 4: larger farm parcels and grass buffers
 
-New battles use district version 4. On the same standard local map, the
+Version 4 widened the parcels. On the same standard local map, the
 nominal generated parcel changes from 110 × 136.4 m to 154 × 191 m:
 roughly 40% wider and longer, or close to twice the planted area before
 edge clipping. Compact maps get a smaller increase, and the already
@@ -57,3 +57,43 @@ and objective positions match exactly. No new assets are required.
 The fixture also checks that conversion to pasture leaves the road,
 water and driveway channels intact. It verifies larger parcels and the
 setback against every accepted house on the representative test seed.
+
+## Version 5: one regional grass finish and one crop
+
+New generated battles choose one field crop from the seed and regional
+profile. Every arable parcel uses that same crop; the atlas, near crop
+geometry, distant row shading, and the seasonal state all use the same
+choice. A new seed can still generate wheat, corn, or sunflower. Woodland,
+bare rock, roads, water and snow retain their separate surface identities.
+Arid maps do not gain artificial standing crops, and winter and harvest
+still suppress the growing mesh.
+
+Grass around homes is painted with the same pasture code, grass scan, and
+regional grade as the surrounding grass. There is no yard-only green
+material. Grass headlands and the prior crop setbacks remain. The shader
+checks the underlying land code at crop edges so interpolated colors
+cannot impersonate another crop. Crop furrow shading uses the selected
+crop's row spacing, while Performance continues to skip scan normals.
+
+| One crop for the battle | Soil pair | Source credit |
+| --- | --- | --- |
+| Wheat | Existing Farm Soil, 2K diffuse / 1K GL normal | [Amal Kumar, Poly Haven](https://polyhaven.com/a/farm_soil) |
+| Corn | Farm Furrows, 1K diffuse / 1K GL normal, from Project Augustus | [Amal Kumar, Poly Haven](https://polyhaven.com/a/farm_furrows) |
+| Sunflower | Dry Mud Field 001, 2K diffuse / 1K GL normal | [Rob Tuytel and Rico Cilliers, Poly Haven](https://polyhaven.com/a/dry_mud_field_001) |
+
+The additions use [CC0 source maps](https://polyhaven.com/license), checked
+against the Project Augustus manifest or publisher file metadata. Only
+the selected soil pair is assigned to the battle's terrain material.
+Older saved battles retain their recorded version, including mixed fields
+and prior lawns. No road, home, terrain-height vertex or objective moves
+between the matched v4 and v5 layout fixture.
+
+```powershell
+& $Godot --headless --path . --script res://tests/battle_land_cover_test.gd
+& $Godot --path . --resolution 1920x1080 --script res://tests/battle_land_cover_test.gd -- --capture-cover --crop-month=8 --weather=clear --hour=11.3
+```
+
+The test uses three seeds to cover each crop and checks the area mask,
+shared yard grass, corresponding soil and painted row pitch. Rendered
+checks additionally verify that other crops have no meshes, and that
+harvest months have no standing crop.

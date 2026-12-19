@@ -32,6 +32,9 @@ uniform float snow = 0.;
 uniform vec2 offset;
 uniform vec2 row_axis = vec2(1.,0.);
 uniform int detail_level = 1;
+uniform int battle_crop = -1;
+uniform float crop_row_spacing = 1.45;
+uniform vec3 region_grass_grade = vec3(1.0);
 uniform vec3 wheat_tint = vec3(1.19,1.00,.59);
 uniform vec3 corn_tint = vec3(.66,.94,.54);
 uniform vec3 sunflower_tint = vec3(.92,.93,.55);
@@ -147,6 +150,14 @@ void fragment() {
         float networks = smoothstep(-network_fade,0.,boundary);
         vec4 zone = texture(atlas,ground/span+.5);
         bool crop = zone.a>.27 && zone.a<.45;
+        if (battle_crop>=0 && crop) {
+            // Land IDs are discrete. A filtered blend between grass, yard and
+            // water can otherwise resemble another crop at the boundary.
+            ivec2 extent = textureSize(atlas,0);
+            ivec2 cell = clamp(ivec2((ground/span+.5)*vec2(extent)),ivec2(0),extent-1);
+            float raw = texelFetch(atlas,cell,0).a;
+            crop = raw>.27 && raw<.45;
+        }
         // Keep the map-scale material for distant pixels. The near scan
         // restores soil clods and roots at roughly its original 2 m scale.
         float scan_weight = 0.;
@@ -169,6 +180,13 @@ void fragment() {
                 // without altering crop rows or stretching along them.
                 vec2 u = crop ? row_axis : vec2(1.,0.);
                 vec2 v = vec2(u.y,-u.x);
+                bool tilled_corn = crop && battle_crop==1;
+                if (tilled_corn) {
+                    // The photo's furrows run along U; align them with crop rows.
+                    vec2 across = u;
+                    u = -v;
+                    v = across;
+                }
                 const float scans_per_metre = .57;
                 // Slow phase variation prevents repeated clumps lining up, without
                 // adding a second albedo fetch to cover the same surface.
@@ -176,6 +194,13 @@ void fragment() {
                 vec2 dx = vec2(dot(world_dx,u),dot(world_dx,v))*scans_per_metre;
                 vec2 dy = vec2(dot(world_dy,u),dot(world_dy,v))*scans_per_metre;
                 vec3 scan = crop ? textureGrad(farm_albedo,uv,dx,dy).rgb : textureGrad(grass_albedo,uv,dx,dy).rgb;
+                if (tilled_corn) {
+                    vec3 loam_tone = vec3(.38,.30,.215);
+                    if (!OUTPUT_IS_SRGB) { loam_tone *= loam_tone; }
+                    // Keep the dirt grains; quiet the source photo's strong double
+                    // furrows so the procedural, correctly spaced rows dominate.
+                    scan = mix(loam_tone,scan,.39);
+                }
                 ALBEDO = mix(ALBEDO,scan*(.80+.23*field+.073*forest),scan_weight*.93);
                 ROUGHNESS = mix(ROUGHNESS,crop ? .88 : .94,scan_weight);
                 float bump = (1.-smoothstep(.06,.21,ground_footprint))*(1.-smoothstep(24.,42.,view_distance));
@@ -183,7 +208,7 @@ void fragment() {
                     vec2 xy = (crop ? textureGrad(farm_normal,uv,dx,dy).rg : textureGrad(grass_normal,uv,dx,dy).rg)*2.-1.;
                     // Convert the rotated UV normal back to terrain tangent space.
                     vec2 normal_world = u*xy.x+v*xy.y;
-                    xy = vec2(normal_world.x,-normal_world.y)*(crop ? .56 : .50);
+                    xy = vec2(normal_world.x,-normal_world.y)*(tilled_corn ? .24 : (crop ? .56 : .50));
                     vec3 combined = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
                     NORMAL_MAP = mix(NORMAL_MAP,combined,scan_weight*bump*.85);
                 }
@@ -191,18 +216,21 @@ void fragment() {
         }
         float cross_row = dot(ground,row_axis);
         float row_pixel = max(footprint*.53,abs(dot(world_dx,row_axis))+abs(dot(world_dy,row_axis)));
-        float rows = cos(cross_row*4.33323+(field-.5)*.29)*(1.-smoothstep(.12,.68,row_pixel));
+        float pitch = crop_row_spacing;
+        float rows = cos(cross_row*(6.283185/pitch)+(field-.5)*.29)*(1.-smoothstep(pitch*.083,pitch*.47,row_pixel));
         float tramline = smoothstep(.94,.99,cos(cross_row*.270827))*(1.-smoothstep(.45,2.6,row_pixel));
-        if(snow<.1 && !arid && zone.a>.27 && zone.a<.45){
-            vec3 harvest = zone.a < .325 ? wheat_tint : (zone.a < .385 ? corn_tint : sunflower_tint);
+        if(snow<.1 && !arid && crop){
+            int species = battle_crop>=0 ? battle_crop : (zone.a<.325 ? 0 : (zone.a<.385 ? 1 : 2));
+            vec3 harvest = species==0 ? wheat_tint : (species==1 ? corn_tint : sunflower_tint);
             float row_depth = (.48+.40*field+.12*forest)*mix(1.,.75,smoothstep(22.,65.,camera_height));
             float row_color = mix(.98,1.,scan_weight)+mix(.084,.028,scan_weight)*rows*row_depth
                 -mix(.108,.076,scan_weight)*tramline*row_depth;
             ALBEDO *= mix(vec3(1.),mix(harvest,vec3(1.),max(scan_weight*.74,soil_grade*.56))*row_color,land_blend);
         }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
-            ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72),land_blend);
+            vec3 meadow = battle_crop>=0 ? region_grass_grade : vec3(.82,.99,.72);
+            ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : meadow,land_blend);
         }
-        if(!arid && snow<.1 && zone.a>.09 && zone.a<.19){
+        if(battle_crop<0 && !arid && snow<.1 && zone.a>.09 && zone.a<.19){
             vec3 lawn = vec3(.127,.154,.064)*(.71+.49*field);
             if(OUTPUT_IS_SRGB) lawn = sqrt(lawn);
             ALBEDO = mix(ALBEDO,lawn,.49*land_blend);

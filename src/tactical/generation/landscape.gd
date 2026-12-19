@@ -1,9 +1,20 @@
 extends Node3D
 ## Presentation only. A field can be reconstructed from its established site and seed.
+const CROPS := preload("res://src/tactical/generation/crop_fields.gd")
 const FIELD_MATERIALS := preload("res://src/tactical/generation/field_materials.gd")
 const ROOT := "res://assets/local_detail/land/"
 const RAIN_BED := preload("res://assets/audio/sfx/sfx_rain_bed_v01.ogg")
 const FARM_ALBEDO := preload("res://assets/textures/ground/farm_soil_diff_2k.jpg")
+const CROP_SOILS := [
+    ["res://assets/textures/ground/farm_soil_diff_2k.jpg","res://assets/textures/ground/farm_soil_nor_gl_1k.jpg"],
+    ["res://assets/textures/ground/farm_furrows_diff_1k.jpg","res://assets/textures/ground/farm_furrows_nor_gl_1k.jpg"],
+    ["res://assets/textures/ground/dry_mud_field_001_diff_2k.jpg","res://assets/textures/ground/dry_mud_field_001_nor_gl_1k.jpg"]
+]
+const REGIONAL_GRASS_GRADE := {
+    "temperate":Vector3(.90,1.0,.82),"forest":Vector3(.77,.91,.78),
+    "coastal":Vector3(.98,.99,.79),"urban":Vector3(.93,.98,.86)
+}
+var battle_crop := -1
 const GRASS_ALBEDO := preload("res://assets/textures/ground/sparse_grass_diff_2k.jpg")
 const RAIN_STREAK := preload("res://assets/textures/vfx/tex_rain_streak_v01.png")
 const SUN_SHAFTS := preload("res://src/tactical/generation/field_sun_shafts.gd")
@@ -87,6 +98,7 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     climate = g.biome
     if g.district:
         rows = Vector2.from_angle(g.district.field_angle)
+        battle_crop = g.district.battle_crop
     var roll := RandomNumberGenerator.new()
     roll.seed = hash([g.seed_value,g.metadata.region_id,catalog.revision])
     seed_offset = Vector2(roll.randf_range(-80,80),roll.randf_range(-80,80))
@@ -238,12 +250,18 @@ func ground(mat: ShaderMaterial) -> void:
     mat.set_shader_parameter("row_axis",rows)
     mat.set_shader_parameter("detail_level",0 if preset=="performance" else (2 if preset=="high" and forward else 1))
     mat.set_shader_parameter("arid",climate=="desert")
+    mat.set_shader_parameter("battle_crop",battle_crop)
+    if battle_crop>=0:
+        mat.set_shader_parameter("region_grass_grade",REGIONAL_GRASS_GRADE.get(climate,Vector3.ONE))
+        mat.set_shader_parameter("crop_row_spacing",CROPS.ROW_SPACING[battle_crop])
     if climate in ["temperate","forest","coastal","urban"]:
         mat.set_shader_parameter("near_surfaces",true)
-        mat.set_shader_parameter("farm_albedo",FARM_ALBEDO)
+        var soil_family: Array = CROP_SOILS[battle_crop if battle_crop>=0 else 0]
+        var crop_albedo: Texture2D = FARM_ALBEDO if battle_crop<=0 else load(soil_family[0])
+        mat.set_shader_parameter("farm_albedo",crop_albedo)
         mat.set_shader_parameter("grass_albedo",GRASS_ALBEDO)
         if preset!="performance":
-            mat.set_shader_parameter("farm_normal",load("res://assets/textures/ground/farm_soil_nor_gl_1k.jpg"))
+            mat.set_shader_parameter("farm_normal",load(soil_family[1]))
             mat.set_shader_parameter("grass_normal",load("res://assets/textures/ground/sparse_grass_nor_gl_1k.jpg"))
     if bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate)):
         mat.set_shader_parameter("mapped",true)

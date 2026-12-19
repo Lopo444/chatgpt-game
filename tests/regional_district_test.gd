@@ -122,6 +122,8 @@ func run() -> void:
     check(prior.slice(0,4)==[2819999035,1795469412,2307381954,981215841],"v2 reference moved")
     var prior_v3 := sample("bavaria",442217,3)
     check(prior_v3.slice(0,4)==[3301237519,4190469061,4053864174,1557810047],"v3 reference moved")
+    var prior_v4 := sample("bavaria",442217,4)
+    check(prior_v4.slice(0,4)==[3301237519,4190469061,2867547636,1557810047],"v4 reference moved")
     for region in ["forest","snow","desert"]:
         sample(region,64402)
     old_site()

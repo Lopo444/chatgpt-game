@@ -27,6 +27,11 @@ func run() -> void:
 	root.size = Vector2i(1280,720)
 	var field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	field.map_size = "local"
+	# Exercise the three legacy crop families in one fixture. The cohesive
+	# district test varies the seed to exercise all three on fresh battles.
+	field.campaign = {"snapshot":{},"terrain_changes":{"version":2,"map_size":"local","seed":field.map_seed,
+		"impacts":[],"holes":[],"walls":[],"removed":[],"district_version":4,"profile":"mixed",
+		"legacy_layout":false,"clear_routes":true},"counters":[],"blue_count":0}
 	root.add_child(field)
 	field.set_process(false)
 	field.set_physics_process(false)

@@ -11,7 +11,10 @@ var origin := {}
 var forest: Array[PackedVector2Array] = []
 var rejected := 0
 var accepted := []
+const CROP_MARKS := [.30,.35,.41]
+const REGIONAL_GRASS := .55
 var seed_value: int
+var battle_crop := -1
 var generation_version := 2
 var layout_style := "legacy"
 var water_lines := []
@@ -38,6 +41,11 @@ func init(size: float, key: String, seed_id: int, urban: bool, version := 2) -> 
     extent = size
     seed_value = seed_id
     generation_version = version
+    if generation_version>=5 and region:
+        # Fix one species to the battle seed/profile, not to the renderer,
+        # camera, crop month, private assets or the order parcels are built.
+        var shift: int = {"mixed":2,"bavaria":1,"ukraine":0,"forest":2,"urban":1}.get(region.name,2)
+        battle_crop = posmod(seed_id+shift,3)
     var res := clampi(int(size*3),512,4096)
     scale = res/(2.0*extent)
     raster = Image.create(res,res,false,Image.FORMAT_RGBA8)
@@ -60,7 +68,9 @@ func init(size: float, key: String, seed_id: int, urban: bool, version := 2) -> 
                 var code := float({"forest":.85,"wood":.85,"farmland":.35,"meadow":.55,"grass":.55,"residential":.12,"industrial":.2,"water":1.0}.get(item[0],0))
                 if item[0]=="farmland" and not poly.is_empty():
                     var index := posmod(hash([seed_value,Vector2i(poly[0].round()),poly.size()]),3)
-                    code = [.30,.35,.41][index]
+                    code = CROP_MARKS[battle_crop if battle_crop>=0 else index]
+                elif battle_crop>=0 and item[0]=="residential":
+                    code = REGIONAL_GRASS
                 fill_polygon(poly,code)
                 if code==.85:
                     forest.append(poly)
@@ -160,7 +170,8 @@ func fields() -> void:
             elif steppe or region.name in ["desert","urban"]:
                 forest_threshold += .32
             var crop := rand.randf()
-            var use := .30 if crop<.29 else (.41 if crop<.53 else .35)
+            var use: float = CROP_MARKS[battle_crop] if battle_crop>=0 else (
+                .30 if crop<.29 else (.41 if crop<.53 else .35))
             if growth>forest_threshold:
                 use = .85
             elif region.name=="desert" or (not steppe and crop>.69):
@@ -338,7 +349,7 @@ func yard(center: Vector2, heading: float, width: float, depth: float) -> void:
                 continue
             var c := raster.get_pixel(x,y)
             if c.r==0. and c.a<.96 and absf(c.a-.67)>.03:
-                c.a = .15
+                c.a = REGIONAL_GRASS if battle_crop>=0 else .15
                 raster.set_pixel(x,y,c)
     if region.name not in ["desert","urban"] and absi(hash(center))%4!=0:
         var corner := center+side*half.x*(1 if hash(center)%2 else -1)

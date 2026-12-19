@@ -56,7 +56,10 @@ func check_clearance(field) -> void:
             var kind := CROPS.crop_at(code)
             if kind>=0:
                 varieties[kind] = true
-    check(varieties.size()==3,"A crop family disappeared from the representative field")
+    if plan.battle_crop>=0:
+        check(varieties.size()==1 and varieties.has(plan.battle_crop),"Some parcels ignored the battle crop")
+    else:
+        check(varieties.size()==3,"A legacy crop family disappeared")
     print("Farm parcels ",plan.parcel_pitch," clearance ",width," m, lots ",plan.accepted.size(),
         " terrain ms ",field.battlefield_generator.report.elapsed_ms)
 

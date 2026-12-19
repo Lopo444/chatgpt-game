@@ -37,7 +37,7 @@ func configure(g) -> void:
     for crop in 3:
         var phase := CropFields.stage(crop,g.crop_month)
         crop_stages.append(phase)
-        var growable := climate not in ["desert","snow"]
+        var growable: bool = climate not in ["desert","snow"] and (palette.battle_crop<0 or palette.battle_crop==crop)
         crop_meshes.append(CropFields.build(palette,crop,phase) if growable else null)
         crop_far_meshes.append(CropFields.build(palette,crop,phase,false) if growable else null)
     index_lots()

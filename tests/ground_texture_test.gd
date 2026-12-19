@@ -34,7 +34,7 @@ func run() -> void:
 		check(bundled,"The ground loads the bundled scans")
 		for slot in ["farm_albedo","grass_albedo"]:
 			var tex := material.get_shader_parameter(slot) as Texture2D
-			check(tex != null and tex.get_width() == 2048,"High-resolution "+slot+" is present")
+			check(tex != null and tex.get_width() >= 1024,"High-resolution "+slot+" is present")
 		for slot in ["farm_normal","grass_normal"]:
 			var tex := material.get_shader_parameter(slot) as Texture2D
 			if "--quality=performance" in OS.get_cmdline_user_args():
