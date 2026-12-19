@@ -439,7 +439,11 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         if absf(turning)>.0001 and absf(actual)>.001:
             var course := position+direction*signf(actual)*2.
             grade = (battle.terrain_height_at(course)-battle.terrain_height_at(position))*.5
-        if absf(grade)>kit.vehicle.spec.grade or battle.terrain_movement_multiplier(probe,kind)<=0.:
+        var cut := false
+        if battle.damage.craters and battle.terrain_services.relief.samples.has(battle.terrain_services.relief.cell(probe)):
+            var slope: float = battle.terrain_services.relief.grade(probe,direction,kit.vehicle.spec.half_gauge)
+            cut = slope>kit.vehicle.spec.grade*(1.25 if kit.vehicle.tracked else 1.)
+        if cut or absf(grade)>kit.vehicle.spec.grade or battle.terrain_movement_multiplier(probe,kind)<=0.:
             velocity = Vector3.ZERO
             kit.vehicle.speed = 0.
             stuck_seconds += dt
@@ -469,7 +473,15 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         # accumulated displacement, then restore velocity in units per second.
         var step_scale := dt/maxf(frame_dt,0.000001)
         velocity *= step_scale
+        # Terrain follows the foot sample below. A floating capsule sliding
+        # horizontally would snag its lower hemisphere on an uphill lip.
+        var surface = battle.terrain_services.relief
+        var climbing: bool = not surface.samples.is_empty() and surface.samples.has(surface.cell(position))
+        if climbing:
+            add_collision_exception_with(surface.body_node)
         move_and_slide()
+        if climbing:
+            remove_collision_exception_with(surface.body_node)
         velocity /= step_scale
         if not possessed and stride>0.00001 and position.distance_squared_to(here)<stride*0.09:
             # Yield a short staggered interval on a blocked slide. Combat, timers

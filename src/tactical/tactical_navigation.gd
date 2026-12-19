@@ -13,12 +13,14 @@ var reservations: Dictionary = {}
 var slot_duration := 0.45
 var reservation_horizon := 36
 
+var pits := {}
 var definitions: Dictionary
 var terrain: TacticalTerrainServices
 var costs := {}
 
 func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictionary, surface: TacticalTerrainServices = null) -> void:
     terrain = surface
+    pits.clear()
     costs.clear()
     definitions = catalog_units
     half_extent = requested_half_extent
@@ -192,6 +194,28 @@ func nearest_open(grid:AStarGrid2D,cell:Vector2i)->Vector2i:
 
 # Removing a blocker cannot invalidate a traversable path. Keep issued orders,
 # drop cached plans (a shorter route may now exist) and update the footprint.
+func refresh_impact(center: Vector3, radius: float) -> void:
+    var first := to_cell(center-Vector3.ONE*radius)
+    var last := to_cell(center+Vector3.ONE*radius)
+    for kind in grids:
+        paths[kind].clear()
+        var grid: AStarGrid2D = grids[kind]
+        for y in range(first.y,last.y+1):
+            for x in range(first.x,last.x+1):
+                var cell := Vector2i(x,y)
+                var mid := to_world(cell)
+                var point := center.clamp(mid-Vector3.ONE*cell_size*.5,mid+Vector3.ONE*cell_size*.5)
+                var delta := absf(terrain.base_surface(point)-terrain.elevation_at(point))
+                var slope: float = maxf(terrain.relief.grade(point,Vector3.RIGHT,0.),terrain.relief.grade(point,Vector3.BACK,0.))
+                var base: float = costs[kind][y*grid_size+x]
+                var load_factor := delta+slope*.8
+                grid.set_point_weight_scale(cell,maxf(1.,base)+load_factor*(4. if kind=="vehicle" else .65))
+                if kind=="vehicle" and delta>1.28 and slope>.54:
+                    pits[cell] = true
+                    grid.set_point_solid(cell)
+                elif kind=="vehicle" and pits.erase(cell):
+                    grid.set_point_solid(cell,base<=0)
+
 func remove_blocker(item: Dictionary, obstacles: Array) -> void:
     refresh_blocker(item,obstacles)
 
@@ -218,4 +242,4 @@ func refresh_blocker(item: Dictionary, obstacles: Array) -> void:
                     if gap.x*gap.x+gap.z*gap.z<extent*extent:
                         solid = true
                         break
-                grids[kind].set_point_solid(cell,solid)
+                grids[kind].set_point_solid(cell,solid or (kind=="vehicle" and pits.has(cell)))

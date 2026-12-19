@@ -145,20 +145,33 @@ func trace(field, origin: Vector3, velocity: Vector3, length: float, shot: Dicti
 			normal = (origin+ray*limit-item.position-Vector3.UP).normalized()
 			contact = null
 			break
-	# Sample every two metres nearby, coarser in the far band. Never use camera distance.
+	# Follow the ballistic arc, stopping at the nearest candidate. Refine
+	# segments locally against the same triangles as the terrain collider.
+	var previous := origin
 	var steps := maxi(1,ceili(limit/(2. if length<70 else 5.)))
+	end = origin+ray*limit
 	for i in range(1,steps+1):
-		var t := flight*limit/maxf(.001,length)*i/steps
+		var t := travel(limit*i/steps,spec)
 		var p := at(origin,velocity,spec.drag,t)
-		if p.y<=field.terrain_height_at(p)+.001:
-			limit = origin.distance_to(p)
-			surface = "pavement" if field.terrain_movement_multiplier(p,"vehicle")>1.2 else "soil"
+		var hit := Vector3.INF
+		var ground = field.terrain_services
+		if not ground.relief.samples.is_empty():
+			hit = ground.relief.crossing(previous,p)
+		elif p.y<=field.terrain_height_at(p)+.001:
+			hit = ground.relief.crossing(previous,p)
+		if hit.is_finite():
+			end = hit
+			limit = origin.distance_to(hit)
+			surface = "pavement" if ground.route_weight(hit,false)==1. else "soil"
+			var dx: float = ground.elevation_at(hit+Vector3.RIGHT*.1)-ground.elevation_at(hit-Vector3.RIGHT*.1)
+			var dz: float = ground.elevation_at(hit+Vector3.BACK*.1)-ground.elevation_at(hit-Vector3.BACK*.1)
+			normal = Vector3(-dx,.2,-dz).normalized()
 			wall = -1
 			rock = -1
 			roll = ""
 			contact = null
 			break
-	end = origin+ray*limit
+		previous = p
 	flight = travel(limit,spec)
 	if contact:
 		surface = "armor" if contact.kind=="vehicle" else "person"

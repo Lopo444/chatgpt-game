@@ -8,6 +8,7 @@ const PROFILES := {
 	"sand":[3.06,.85,.23,.085], "asphalt":[2.05,.69,.22,.16],
 	"concrete":[1.55,.35,.12,.18], "rock":[1.26,.21,.085,.19]
 }
+var body_node: StaticBody3D
 var terrain
 var parts := {}
 var samples := {}
@@ -23,6 +24,7 @@ var worst_us := 0
 var revision := 0
 
 func build(t, body: StaticBody3D, visual: MeshInstance3D, arrays: Array) -> void:
+	body_node = body
 	terrain = t
 	original = arrays
 	n = t.surface_resolution
@@ -82,6 +84,49 @@ func apply(rows: Array) -> void:
 	var cost := Time.get_ticks_usec()-start
 	elapsed_us += cost
 	worst_us = maxi(worst_us,cost)
+
+# Coarse march outside damaged cells. Inside them step at half the refined
+# spacing and bisect the first crossing, even for a grazing shot across a rim.
+func crossing(a: Vector3,b: Vector3) -> Vector3:
+	var span := a.distance_to(b)
+	var step := minf(pitch*.45,2.)
+	var along := 0.
+	var previous := a
+	while along<span:
+		var fine := samples.has(cell(previous))
+		var next := minf(span,along+step)
+		var p := a.lerp(b,next/span)
+		if fine or samples.has(cell(p)):
+			next = minf(span,along+pitch/(2.*divisions))
+			p = a.lerp(b,next/span)
+		if p.y<=terrain.elevation_at(p)+.001:
+			for i in 6:
+				var mid := previous.lerp(p,.5)
+				if mid.y<terrain.elevation_at(mid):
+					p = mid
+				else:
+					previous = mid
+			return p
+		previous = p
+		along = next
+	return Vector3.INF
+
+func blocked(a: Vector3,b: Vector3) -> bool:
+	if samples.is_empty():
+		return false
+	return crossing(a,b).is_finite()
+
+func grade(p: Vector3,forward: Vector3, width: float) -> float:
+	var dir := Vector3(forward.x,0,forward.z).normalized()
+	var side := dir.cross(Vector3.UP)*width
+	var worst := 0.
+	for track in [p-side,p,p+side]:
+		var h: float = terrain.elevation_at(track)
+		var front: float = terrain.elevation_at(track+dir*1.2)
+		var back: float = terrain.elevation_at(track-dir*1.2)
+		worst = maxf(worst,maxf(absf(front-h),absf(h-back))/1.2)
+		worst = maxf(worst,absf(front+back-2.*h)*.39)
+	return worst
 
 func refine(key: Vector2i) -> void:
 	var points := PackedVector3Array()

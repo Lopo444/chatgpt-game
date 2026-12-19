@@ -87,11 +87,11 @@ func crater(f, point: Vector3, event := {}) -> void:
 	refresh_ground(f,row)
 
 func refresh_ground(f,row) -> void:
-	var cell: Vector2i = f.navigation.to_cell(B.vec(row.p))
-	for kind in f.navigation.grids:
-		var grid: AStarGrid2D = f.navigation.grids[kind]
-		grid.set_point_weight_scale(cell,maxf(3.,grid.get_point_weight_scale(cell)))
-		f.navigation.paths[kind].clear()
+	var p := B.vec(row.p)
+	f.navigation.refresh_impact(p,5.8)
+	for u in f.neighborhood.candidates(p,7.,[]):
+		if u.deployed() and not u.seated and u.position.distance_squared_to(p)<36.:
+			u.position.y = f.terrain_height_at(u.position)+.08
 
 func remove_cover(f,index: int) -> void:
 	if index<0 or index>=f.obstacles.size():

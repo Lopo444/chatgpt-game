@@ -225,6 +225,25 @@ func cover(field, u: TacticalUnit, threat: Vector3) -> Vector3:
 			goal = p
 			chosen = center
 			best = distance
+	# Test a low silhouette and an exposed firing stance against a known bearing.
+	for row in field.damage.craters.values():
+		var pit := Vector3(row.p[0],0,row.p[2])
+		var gap := Vector2(pit.x-u.position.x,pit.z-u.position.z).length()
+		if gap>=best or not threat.is_finite():
+			continue
+		pit.y = field.terrain_height_at(pit)
+		var grid: AStarGrid2D = field.navigation.grids.infantry
+		var away := (pit-threat).normalized()
+		if grid.is_point_solid(field.navigation.to_cell(pit)) or grid.is_point_solid(field.navigation.to_cell(pit+away*4.)):
+			continue
+		if cover_claims.get(pit,0)>0 or field.neighborhood.candidates(pit,2.,[]).any(func(other):return other!=u and other.team==u.team and other.position.distance_squared_to(pit)<2.):
+			continue
+		var high := threat+Vector3.UP*1.55
+		var relief = field.terrain_services.relief
+		if relief.blocked(pit+Vector3.UP*.58,high) and not relief.blocked(pit+Vector3.UP*1.72,high):
+			chosen = pit
+			goal = pit
+			best = gap
 	if chosen.is_finite():
 		cover_claims[chosen] = cover_claims.get(chosen,0)+1
 	return goal

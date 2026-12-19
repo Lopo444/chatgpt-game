@@ -30,6 +30,11 @@ func detect(f, u, enemy, obstacles: Array) -> bool:
 		return false
 	if d>9 and obscure(u.position,enemy.position):
 		return false
+	if not f.terrain_services.relief.samples.is_empty():
+		var start: Vector3 = u.position+Vector3.UP*(2. if u.kind=="vehicle" else u.kit.eye_height())
+		var target: Vector3 = enemy.position+Vector3.UP*(2. if enemy.kind=="vehicle" else enemy.kit.eye_height())
+		if f.terrain_services.relief.blocked(start,target):
+			return false
 	if d>225:
 		var eye: Vector3 = u.position+Vector3.UP*(2. if u.kind=="vehicle" else u.kit.eye_height())
 		var dest: Vector3 = enemy.position+Vector3.UP*(2. if enemy.kind=="vehicle" else enemy.kit.eye_height())

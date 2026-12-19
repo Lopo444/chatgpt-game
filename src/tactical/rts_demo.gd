@@ -842,7 +842,10 @@ func terrain_height_at(position: Vector3) -> float:
 
 func terrain_movement_multiplier(position: Vector3, kind: String) -> float:
 	var base := terrain_services.movement_multiplier(position, kind) if terrain_services != null else 1.0
-	return base*.46 if not damage.craters.is_empty() and damage.craters.has(navigation.to_cell(position)) else base
+	if damage.craters and terrain_services.relief.samples.has(terrain_services.relief.cell(position)):
+		var rough: float = terrain_services._slope_at(position)
+		return base*clampf(1.-rough*(.45 if kind=="infantry" else .8),.28,1.)
+	return base
 
 # ACCURACY_COVER_MODEL_V2
 func target_cover_accuracy_multiplier(
