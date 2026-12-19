@@ -16,6 +16,11 @@ var draw_time := .28
 var aim_fov := 57.
 var assembly: Node3D
 var world := false
+var pose: Dictionary
+var pace := 0.
+var drift := Vector2.ZERO
+var prior := Vector3.INF
+var posture_dip := 0.
 
 static func available() -> bool:
     if OS.get_environment("FIELD_SIMPLE_VIEW")=="1":
@@ -40,6 +45,8 @@ func equip(unit) -> void:
     var kit = unit.kit
     slot = kit.slot
     family = Finish.library[kit.handling().family]
+    pose = family.pose
+    ads = 0.
     config = family.configs.get(kit.package.configuration,family.configs.line)
     Finish.populate(assembly,family.source,parts,config)
     if not world:
@@ -95,9 +102,9 @@ func update_pose(unit,dt: float) -> void:
     if kit.slot!=slot or config!=family.configs.get(kit.package.configuration,family.configs.line):
         equip(unit)
     var profile: Dictionary = kit.handling()
-    draw_time = minf(.28,draw_time+dt)
+    draw_time = minf(pose.draw,draw_time+dt)
     elapsed += dt
-    var pace := clampf(unit.velocity.length()/5.,0,1)
+    pace = lerpf(pace,clampf(unit.velocity.length()/5.,0,1),1.-exp(-dt*13.))
     phase += dt*pace*11.
     age = kit.fire.age if kit.fire.shot_slot==slot else 10.
     var cycle := clampf(age/profile.cycle_time,0.,1.)
@@ -111,7 +118,15 @@ func update_pose(unit,dt: float) -> void:
     cycle_parts(kit,slide,remove,progress)
     if world:
         return
-    var draw := 1.-smoothstep(0.,.28,draw_time)
+    var draw := 1.-smoothstep(0.,pose.draw,draw_time)
+    var forward := -get_parent_node_3d().global_basis.z
+    var delta := Vector2.ZERO
+    if prior.is_finite() and dt>0.:
+        var relative := get_parent_node_3d().global_basis.inverse()*(forward-prior)
+        delta = Vector2(relative.x,relative.y).limit_length(.045)/maxf(dt,.008)
+    prior = forward
+    drift = drift.lerp(delta.limit_length(3.),1.-exp(-dt*16.))
+    posture_dip = lerpf(posture_dip,unit.kit.posture*.009,1.-exp(-dt*12.))
     ads = move_toward(ads,1. if kit.fire.aiming and not reloading else 0.,dt*5.7)
     var settle := smoothstep(0.,1.,ads)
     var hip := socket(family.hip)
@@ -119,17 +134,21 @@ func update_pose(unit,dt: float) -> void:
     var gain: float = kit.fire.impulse
     impulse = gain*(.65*exp(-age*14.)+.35)*(1.-exp(-age*128.))
     var sway := Vector3(.007*sin(phase)*pace,.005*cos(2.*phase)*pace+.0015*sin(elapsed*2.2),0.)*(1.-settle*.85)
+    sway -= Vector3(drift.x*.004,drift.y*.004+posture_dip,0.)*(1.-settle)
     var dip := maxf(lift,draw)
+    var compact: bool = family.source=="pistol"
     position = hip.lerp(line,settle)+sway+Vector3(-.085*lift,-.14*draw+.105*lift,profile.kick*impulse+.026*lift)
-    rotation = Vector3(.056*(1.-settle)+impulse*profile.rise-dip*.17,.14*(1.-settle)+lift*.27,-.07*(1.-settle)+dip*.73+impulse*.012)
+    # Keep the rear of the assembly ahead of the camera during high cant.
+    position.z = minf(position.z,-.315 if compact else -.342)
+    rotation = Vector3(.056*(1.-settle)+impulse*profile.rise-dip*.17,.14*(1.-settle)+lift*(.13 if compact else .27),-.07*(1.-settle)+dip*(.46 if compact else .69)+impulse*.012)
 
 func cycle_parts(kit, slide: float, remove: float, progress: float) -> void:
-    var extract := Vector3(0,-.165,.026 if slot==1 else -.032)*remove
+    var extract := socket(pose.extract)*remove
     for key in family.magazine:
         parts[key].position = extract
     for key in family.slide:
         parts[key].position.z = .033*slide
-    if slot==1:
+    if family.source=="pistol":
         parts.Hammer.rotation.x = -.17*slide
         parts.SlideCatch.position.y = .003 if slide==1. else 0.
         parts.Bullet.visible = kit.rounds()[0]>0 or progress>.55
@@ -140,8 +159,10 @@ func cycle_parts(kit, slide: float, remove: float, progress: float) -> void:
     parts.Right.position = socket(family.strong)
     var support := socket(family.support)
     var reach := smoothstep(.02,.20,progress)*(1.-smoothstep(.78,.98,progress))
-    var grab := Vector3(-.002,-.088,.19) if slot==0 else Vector3(-.024,-.125,.24)
-    parts.Left.position = support.lerp(grab,reach)+extract
+    var grab := socket(pose.grab)
+    parts.Left.position = support.lerp(grab,reach)+extract*reach
     parts.Left.position.x -= .058*sin(reach*PI)
-    parts.Left.rotation.z = -.15*reach
-    parts.Left.rotation.x = .22*reach
+    # Keep the gloved palm on the moving magazine during extraction.
+    var sweep := sin(reach*PI)
+    parts.Left.rotation.z = -.11*sweep
+    parts.Left.rotation.x = .14*sweep

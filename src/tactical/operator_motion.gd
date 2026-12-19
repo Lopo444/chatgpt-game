@@ -21,6 +21,7 @@ var arms := []
 var spine := -1
 var grip := -1
 var support := -1
+var palm := -1
 var posture := -1
 var hold := 0.0
 var action := ""
@@ -158,6 +159,7 @@ func bind(view: Node3D) -> bool:
     rig = view.find_children("*","Skeleton3D",true,false)[0]
     grip = rig.find_bone("mixamorig_RightHand")
     support = rig.find_bone("mixamorig_LeftHand")
+    palm = rig.find_bone("mixamorig_LeftHandMiddle1")
     if grip<0 or support<0:
         return false
     var library := load(PATH) as AnimationLibrary
@@ -337,7 +339,15 @@ func align_weapon() -> void:
         var anchor := a+basis*Parts.socket(profile.brace)
         var strength := (1.-reload)*(1.-low) if not handgun else (1.-reload)*(1.-low*.7)
         var hand := rig.get_bone_global_pose(support)
-        Limbs.solve(rig,arms[0].x,arms[0].y,support,b.lerp(anchor,strength),Vector3(.6,-1,0))
+        var goal := b.lerp(anchor,strength)
+        if reload>0. and close_arm and palm>=0:
+            # Follow the actual extracted magazine, including each family's
+            # different withdrawal direction, without driving reload timing.
+            var mag: MeshInstance3D = close_arm.parts[close_arm.family.magazine[0]]
+            var center := rig.to_local(mag.to_global(mag.get_aabb().get_center()))
+            var offset := rig.get_bone_global_pose(palm).origin-b
+            goal = goal.lerp(center-offset*.82+Vector3(.018,-.014,0),reload)
+        Limbs.solve(rig,arms[0].x,arms[0].y,support,goal,Vector3(.6,-1,0))
         hand.origin = rig.get_bone_global_pose(support).origin
         rig.set_bone_global_pose(support,hand)
 
