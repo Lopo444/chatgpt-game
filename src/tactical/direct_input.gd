@@ -38,6 +38,7 @@ func sync() -> void:
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		clear_input()
+		field.player_steps.stop()
 
 func clear_input(reset_movement := true) -> void:
 	if reset_movement:

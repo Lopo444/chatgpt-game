@@ -1,4 +1,5 @@
 extends CanvasLayer
+const CommandStyle = preload("res://src/ui/command_style.gd")
 ## One isolated physics world. Hiding it suspends presentation only.
 var key := ""
 var field
@@ -21,7 +22,8 @@ func open(game: GameManager, record: Dictionary) -> void:
 	field.campaign = record
 	field.host = self
 	field.map_size = record.get("map_size","small")
-	field.map_seed = int(record.get("terrain_changes",{}).get("seed",record.seed))
+	var seed: int = field.FirstBattle.SEED if field.FirstBattle.applies(record) else int(record.seed)
+	field.map_seed = int(record.get("terrain_changes",{}).get("seed",seed))
 	field.set_campaign_location(record.site)
 	viewport_node.add_child(field)
 	var back := Button.new()
@@ -41,16 +43,57 @@ func open(game: GameManager, record: Dictionary) -> void:
 	switch.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	switch.position = back.position + Vector2(0,80)
 	switch.custom_minimum_size = Vector2(175,36)
-	switch.pressed.connect(func():
-		var ids := manager.game_state.active_battle_refs
-		if ids.size()>1:
-			manager.enter_battle(ids[(ids.find(key)+1)%ids.size()]))
+	if field.FirstBattle.applies(record):
+		switch.text = "Withdraw..."
+		switch.pressed.connect(confirm_withdrawal)
+		var brief := Button.new()
+		brief.text = "Field briefing"
+		add_child(brief)
+		brief.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		brief.offset_left = -325
+		brief.offset_right = -205
+		brief.offset_top = 98
+		brief.offset_bottom = 134
+		brief.pressed.connect(show_brief)
+	else:
+		switch.pressed.connect(func():
+			var ids := manager.game_state.active_battle_refs
+			if ids.size()>1:
+				manager.enter_battle(ids[(ids.find(key)+1)%ids.size()]))
 	game.simulation_advanced.connect(refresh_clock)
 	refresh_clock()
 	back.pressed.connect(focus_battle.bind(false))
 	focus_battle(false)
 	game.pause_changed.connect(set_paused)
 	set_paused(game.is_paused())
+
+func confirm_withdrawal() -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Withdraw from Orchard Crossing?"
+	dialog.dialog_text = "Your squads will head for the exit. Resume time for them to move."
+	dialog.ok_button_text = "Order withdrawal"
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		manager.withdraw(key)
+		dialog.queue_free())
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered()
+
+
+func show_brief() -> void:
+	# Direct mode owns the pointer; pause releases it before opening the brief.
+	manager.set_paused(true)
+	var brief := AcceptDialog.new()
+	brief.title = field.FirstBattle.TITLE
+	brief.theme = CommandStyle.theme()
+	brief.add_theme_stylebox_override("panel",CommandStyle.box("122839",16,CommandStyle.EDGE))
+	brief.ok_button_text = "To the battlefield"
+	brief.dialog_text = "Hold BRAVO when the 10-minute clock reaches zero.\n\nDrag to select a squad, then right-click to move.\nV takes over the selected unit; V again returns to command.\nOpen the support icon for a reserve formation.\n\nSpace starts or pauses the clock."
+	add_child(brief)
+	brief.confirmed.connect(brief.queue_free)
+	brief.canceled.connect(brief.queue_free)
+	brief.popup_centered()
+
 
 func refresh_clock() -> void:
 	clock.text = "Earth   "+Time.get_datetime_string_from_unix_time(manager.game_state.simulation_unix_time,true).left(16)

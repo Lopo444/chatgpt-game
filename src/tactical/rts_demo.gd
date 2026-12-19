@@ -5,6 +5,7 @@ const Carriers = preload("res://src/tactical/carriers.gd")
 const UnitScript = preload("res://src/tactical/tactical_unit.gd")
 const NavigationScript = preload("res://src/tactical/tactical_navigation.gd")
 const BattlefieldGeneratorScript = preload("res://src/tactical/generation/procedural_battlefield.gd")
+const FirstBattle = preload("res://src/tactical/first_battle.gd")
 const ObjectiveScript = preload("res://src/tactical/systems/objective_manager.gd")
 const StatisticsScript = preload("res://src/tactical/systems/battle_statistics.gd")
 const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
@@ -76,6 +77,7 @@ var catalog := preload("res://src/tactical/battle_catalog.gd").new()
 var rng := RandomNumberGenerator.new()
 var host
 var direct = preload("res://src/tactical/direct_input.gd").new(self)
+var player_steps = preload("res://src/tactical/player_steps.gd").new()
 var orders = preload("res://src/tactical/command_mode.gd").new(self)
 var hud
 var purchases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/purchases.json"))
@@ -507,6 +509,8 @@ func _step_field(dt: float) -> void:
 					effects.dust(u.global_position-u.velocity.normalized()*2.6+Vector3.UP*0.3)
 			if u.shelter>=0 and not u.seated:
 				_check_entry(u)
+	if orders.actor:
+		player_steps.advance(self,orders.actor)
 	var blue := 0
 	var red := 0
 	for u in units:
@@ -517,6 +521,10 @@ func _step_field(dt: float) -> void:
 			else: red += 1
 	if not campaign.is_empty():
 		operation.resolve(self)
+		if not ended and FirstBattle.applies(campaign) and time_elapsed >= FirstBattle.DURATION and not operation.retreat.has(true):
+			var point := FirstBattle.target(objectives.objectives)
+			winner_team = int(point.get("owner",-1))
+			ended = true
 	elif blue == 0 or red == 0:
 		winner_team = -1 if blue == red else (0 if red == 0 else 1)
 		ended = true

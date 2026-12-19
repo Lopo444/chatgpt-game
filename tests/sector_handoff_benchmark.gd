@@ -5,6 +5,8 @@ const Vehicle := {"kind":"vehicle","item":"main_battle_tank","amount":1}
 var field
 var count := 150
 var failed := false
+var sample_seconds := 3
+var render_probe := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -26,6 +28,10 @@ func run() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--units="):
 			count = int(arg.get_slice("=",1))
+		elif arg.begins_with("--seconds="):
+			sample_seconds = clampi(int(arg.get_slice("=",1)),3,30)
+		elif arg == "--render-probe":
+			render_probe = true
 	if not require(count in [72,150,300],"Use --units=72, 150 or 300"):
 		quit(1)
 		return
@@ -34,6 +40,8 @@ func run() -> void:
 		root.size = Vector2i(1920,1080)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0
+		if render_probe:
+			RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var team := []
 	for i in count/2:
 		team.append((Vehicle if i<int(float(count)/12.) else Infantry).duplicate())
@@ -117,14 +125,23 @@ func sample(mode: String) -> void:
 	for i in 40:
 		await RenderingServer.frame_post_draw
 	var times := PackedFloat64Array()
+	var draw_cpu := PackedFloat64Array()
+	var draw_gpu := PackedFloat64Array()
+	var draws := PackedFloat64Array()
+	var animation_before: int = field.animation_us
 	var ticks_before: int = field.field_step
 	var physics_before: int = field.tick_us
 	var start := Time.get_ticks_usec()
 	var last := start
-	while last-start<3000000:
+	while last-start<sample_seconds*1000000:
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
 		times.append((now-last)*.001)
+		if render_probe:
+			var rid := root.get_viewport_rid()
+			draw_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+			draw_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+			draws.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		last = now
 	times.sort()
 	var steps: int = field.field_step-ticks_before
@@ -132,6 +149,11 @@ func sample(mode: String) -> void:
 	print("LIVE units=%d view=%s frames=%d median_ms=%.3f p95_ms=%.3f p99_ms=%.3f worst_ms=%.3f physics_ms_per_step=%.3f ticks=%d" % [
 		count,mode,times.size(),percentile(times,.50),percentile(times,.95),percentile(times,.99),
 		times[-1],float(field.tick_us-physics_before)*.001/maxi(1,steps),steps])
+	if render_probe and not draw_cpu.is_empty():
+		draw_cpu.sort()
+		draw_gpu.sort()
+		draws.sort()
+		print("PROFILE view=%s render_cpu_ms=%.3f render_gpu_ms=%.3f draw_calls=%.0f animation_ms_per_step=%.3f" % [mode,percentile(draw_cpu,.5),percentile(draw_gpu,.5),percentile(draws,.5),(field.animation_us-animation_before)*.001/maxi(1,steps)])
 
 func percentile(samples: PackedFloat64Array, fraction: float) -> float:
 	return samples[clampi(ceili(samples.size()*fraction)-1,0,samples.size()-1)]

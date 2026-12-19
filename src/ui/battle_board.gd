@@ -7,10 +7,12 @@ var notice := Label.new()
 var signature := ""
 var labels := {}
 var confirm := ""
+var debrief = preload("res://src/ui/battle_debrief.gd").new()
 
 func setup(manager: GameManager, map: StrategicMapView) -> void:
 	game = manager
 	view = map
+	add_child(debrief)
 	var surface := StyleBoxFlat.new()
 	surface.bg_color = Color("#101e2b")
 	surface.set_content_margin_all(22)
@@ -94,7 +96,14 @@ func refresh() -> void:
 			for loss in entry.losses:
 				losses.append(str(int(loss.personnel)))
 			line.text = "%s   |   %s   |   %s   |   Personnel lost %s" % [entry.id.trim_prefix("battle_field_"),entry.site.name,outcome," / ".join(losses)]
-			rows.add_child(line)
+			var row := HBoxContainer.new()
+			rows.add_child(row)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if preload("res://src/tactical/first_battle.gd").applies(entry):
+				line.text = "Orchard Crossing   |   "+line.text
+			row.add_child(line)
+			button(row,"Debrief",show_debrief.bind(entry))
 	for key in labels:
 		var record: Dictionary = state.battles[key]
 		var field = game.battle_hosts[key].field
@@ -115,6 +124,11 @@ func refresh() -> void:
 		if moving+ready>0:
 			support = "   |   %d traveling / %d ready" % [moving,ready]
 		labels[key].text = "%s   /   %s   /   %ds   /   %s%s\n%s" % [record.site.name,status,field.time_elapsed,field.operation.orders[0],support,"    /    ".join(participants)]
+
+func show_debrief(result: Dictionary) -> void:
+	hide()
+	debrief.open(result,display_name)
+
 
 func display_name(id: String) -> String:
 	if not game.game_state.formations.has(id):

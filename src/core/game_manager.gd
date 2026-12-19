@@ -4,6 +4,8 @@ extends Node
 const Engagement = preload("res://src/military/engagement.gd")
 signal battle_view_changed(visible: bool)
 signal battle_report(message: String)
+signal foreground_battle_resolved(result: Dictionary)
+const FirstBattle = preload("res://src/tactical/first_battle.gd")
 var battle_hosts := {}
 var battle_host
 signal contact_started(candidate: Dictionary)
@@ -79,6 +81,26 @@ func start_new_game(country_id: String = "", preferred_speed := 1) -> void:
 	game_active = true
 	_contact_keys.clear()
 	game_started.emit()
+
+
+# Starts a fresh normal campaign session; no existing slot is read or written.
+func start_first_battle() -> bool:
+	start_new_game("usa")
+	if not game_active or not order_formation(FirstBattle.LEAD,FirstBattle.LOCATION):
+		return false
+	var site: Dictionary = game_state.formations[FirstBattle.LEAD].origin
+	if site.is_empty() or not negotiate("gbr","war"):
+		return false
+	for id in [FirstBattle.OPPONENT,FirstBattle.RESERVE]:
+		GameState.Forces.settle(game_state.formations[id],site,game_state.simulation_unix_time)
+	var key := Engagement.begin(game_state,[FirstBattle.LEAD,FirstBattle.OPPONENT],site)
+	var record: Dictionary = game_state.battles[key]
+	record["scenario"] = FirstBattle.ID
+	_open_field(key)
+	enter_battle(key)
+	set_paused(true)
+	battle_hosts[key].show_brief()
+	return true
 
 
 func load_game(slot: int) -> bool:
@@ -631,6 +653,7 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 		key = battle_host.key
 	if not battle_hosts.has(key) or not battle_hosts[key].field.ended:
 		return
+	var foreground: bool = battle_hosts[key].visible
 	var field = battle_hosts[key].field
 	var record: Dictionary = game_state.battles[key]
 	for id in record.waves.keys():
@@ -657,3 +680,6 @@ func finish_engagement(key := "", withdrawn := false) -> void:
 		else:
 			_on_world_territorial_change({"territory_id":site.territory_id,"new_value":country,"change_type":"military_controller"})
 	battle_report.emit("%s | %s | Personnel lost %d / %d" % [site.name,outcome,result.losses[0].personnel,result.losses[1].personnel])
+	if foreground and FirstBattle.applies(record):
+		set_paused(true)
+		foreground_battle_resolved.emit(result.duplicate(true))

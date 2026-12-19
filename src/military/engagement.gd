@@ -39,6 +39,8 @@ static func resolve(state: GameState, key: String, winner: int, units: Array, wi
 		return {}
 	var summary := {"id":key,"winner":winner,"red_withdrawn":red_out,"withdrawn":withdrawn,"site":record.site,"participants":record.participants,
 		"losses":[],"time":state.simulation_unix_time}
+	if record.has("scenario"):
+		summary["scenario"] = record.scenario
 	var offset := 0
 	for slot in record.participants.size():
 		var team := 1 if slot==1 else 0
@@ -202,6 +204,8 @@ static func valid(data: Dictionary, concurrent := false) -> bool:
 	if data.active_battle_refs!=["battle_campaign"] or not record.get("participants") is Array or record.participants.size()<2 or (not concurrent and record.participants.size()>2):
 		return false
 	if not GameState.Forces.whole(record.get("seed")) or not record.get("site") is Dictionary:
+		return false
+	if record.has("scenario") and record.scenario != preload("res://src/tactical/first_battle.gd").ID:
 		return false
 	if record.get("map_size","small") not in ["small","sector"]:
 		return false

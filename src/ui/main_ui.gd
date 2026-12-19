@@ -55,6 +55,7 @@ func _ready() -> void:
 		map_view.operations.clear_selection()
 		territory_info_label.text = message
 		_update_status(message))
+	game_manager.foreground_battle_resolved.connect(board.show_debrief)
 	_show_panel(main_menu_panel)
 	_update_status("Ready")
 
@@ -613,6 +614,12 @@ func _update_economy_summary() -> void:
 
 func _update_speed_controls() -> void:
 	bar.clock(game_manager.is_paused(),game_manager.get_speed_multiplier())
+
+
+func _on_first_battle_pressed() -> void:
+	if not game_manager.start_first_battle():
+		_on_main_menu_pressed()
+		_update_status("Could not start the first battle")
 
 
 func _on_new_game_pressed() -> void:

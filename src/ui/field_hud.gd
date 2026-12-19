@@ -664,6 +664,8 @@ func refresh(dt: float) -> void:
 	if not field.campaign.is_empty():
 		var policy := "Cancel exit" if field.operation.retreat[0] else ("Auto exit" if field.operation.automatic else "Manual exit")
 		overview.text = "%s   %02d:%02d   /   %s   /   F7 %s\n%s" % [state,int(field.time_elapsed/60),int(field.time_elapsed)%60,field.operation.orders[0],policy,obj.summary()]
+	if field.FirstBattle.applies(field.campaign):
+		overview.text = field.FirstBattle.TITLE.to_upper()+"   /   "+field.FirstBattle.status(field.time_elapsed,obj.objectives)+"\n"+state+"   /   Hold BRAVO when time expires"
 	var actor = field.orders.actor
 	var mode := "RTS COMMAND" if not actor else "DIRECT CONTROL"
 	overview.text = mode+"   /   "+overview.text
@@ -699,6 +701,8 @@ func refresh(dt: float) -> void:
 		control_badge.modulate = GOLD if field.paused else MINT
 		var first_line := "FIRST PERSON   /   %s #%d" % [str(actor.kind).to_upper(),actor.tactical_id]
 		var hint := "PAUSED   /   Space resume   /   V return to RTS" if field.paused else "V return to RTS   /   Space pause"
+		if field.FirstBattle.applies(field.campaign):
+			first_line = field.FirstBattle.status(field.time_elapsed,obj.objectives)
 		control_badge.text = first_line+"\n"+hint
 	var rts: bool = not field.orders.actor
 	pause_button.icon = Deck.icon("play" if field.paused else "pause")
@@ -846,7 +850,14 @@ func draw_map() -> void:
 		if item.has("garrison") and not item.destroyed:
 			map.draw_rect(Rect2(project(item.position),Vector2.ONE*(1.5 if field.battlefield_half>=500 else 4.0)),Color("919b92"))
 	for point in field.objectives.objectives:
-		map.draw_circle(project(point.position),7,GOLD,false,2)
+		var at := project(point.position)
+		if field.FirstBattle.applies(field.campaign) and point.name==field.FirstBattle.OBJECTIVE:
+			var ink: Color = [MINT,Color("ff8975"),GOLD][int(point.owner)]
+			map.draw_circle(at,9,Color("122131ee"))
+			map.draw_circle(at,9,ink,false,2)
+			map.draw_string(ThemeDB.fallback_font,at+Vector2(-4,4),"B",0,-1,12,ink)
+		else:
+			map.draw_circle(at,7,GOLD,false,2)
 	for unit in field.units:
 		if unit.deployed() and (unit.team==0 or field.intel.observed(0,unit)):
 			var at := project(unit.position)
@@ -936,6 +947,10 @@ func _draw() -> void:
 		draw_circle(at,13,Color("122131cc"))
 		draw_arc(at,13,0,TAU,24,color,2,true)
 		draw_string(ThemeDB.fallback_font,at+Vector2(-5,5),p.name.left(1),HORIZONTAL_ALIGNMENT_LEFT,-1,14,color)
+		if field.FirstBattle.applies(field.campaign) and p.name==field.FirstBattle.OBJECTIVE:
+			var label_at := at+Vector2(19,5)
+			draw_string_outline(ThemeDB.fallback_font,label_at,p.name,0,-1,14,4,Color("122131"))
+			draw_string(ThemeDB.fallback_font,label_at,p.name,0,-1,14,color)
 	if field.orders.actor:
 		var center: Vector2 = get_viewport_rect().size*.5
 		draw_arc(center,8,0,TAU,24,Color.BLACK,3)
