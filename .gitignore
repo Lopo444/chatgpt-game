@@ -91,3 +91,7 @@ EfficiencyV2Backup_*/
 # Godot derives the masonry rubble atlas from the embedded GLB image.
 /assets/models/buildings/bld_historic_rubble_v01.glb.import
 /assets/models/buildings/bld_historic_rubble_v01_historic_rubble_atlas.png*
+
+# Godot derives the brick field house atlas from the embedded GLB image.
+/assets/models/buildings/bld_brick_field_house_v01.glb.import
+/assets/models/buildings/bld_brick_field_house_v01_brick_field_house_atlas.png*
