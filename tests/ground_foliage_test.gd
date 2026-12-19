@@ -73,7 +73,8 @@ func inspect_cover(cover, field) -> int:
 				check(absf(at.y-field.terrain_services.surface_height(at)) < .03,"Ground cover follows actual terrain")
 				if cover.native_foliage and batch.multimesh.mesh == cover.plants[3]:
 					check(mark.a > .27 and mark.a < .45,"Cut stubble stays in harvested fields")
-				count += 1
+				if not cover.crop_meshes.has(batch.multimesh.mesh):
+					count += 1
 	return count
 
 func capture(view: String) -> void:

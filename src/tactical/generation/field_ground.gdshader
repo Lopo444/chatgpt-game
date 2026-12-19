@@ -20,6 +20,9 @@ uniform float snow = 0.;
 uniform vec2 offset;
 uniform vec2 row_axis = vec2(1.,0.);
 uniform int detail_level = 1;
+uniform vec3 wheat_tint = vec3(1.19,1.00,.59);
+uniform vec3 corn_tint = vec3(.66,.94,.54);
+uniform vec3 sunflower_tint = vec3(.92,.93,.55);
 varying vec2 ground;
 varying vec2 relief;
 
@@ -123,8 +126,7 @@ void fragment() {
         float rows = cos(cross_row*4.33323)*(1.-smoothstep(.12,.8,footprint));
         float tramline = smoothstep(.94,.99,cos(cross_row*.270827))*(1.-smoothstep(.5,3.,footprint));
         if(snow<.1 && !arid && zone.a>.27 && zone.a<.45){
-            vec3 harvest = mix(vec3(.73,1.01,.59),vec3(1.31,1.02,.49),smoothstep(.30,.35,zone.a));
-            harvest = mix(harvest,vec3(.92,.64,.42),smoothstep(.36,.41,zone.a));
+            vec3 harvest = zone.a < .325 ? wheat_tint : (zone.a < .385 ? corn_tint : sunflower_tint);
             ALBEDO *= mix(vec3(1.),harvest*(.96+.10*rows-.13*tramline),land_blend);
         }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
             ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72),land_blend);

@@ -30,6 +30,9 @@ const Landscape = preload("res://src/tactical/generation/landscape.gd")
 var saved_weather := {}
 var landscape: Landscape
 var ground_cover
+const CropFields = preload("res://src/tactical/generation/crop_fields.gd")
+var crop_date := 0
+var crop_month := 8
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
 const DISTRICT_VERSION := 2
 var district_version := DISTRICT_VERSION
@@ -74,6 +77,7 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         metadata.display_name = metadata.region_id
         metadata.climate = biome_name
     if metadata.climate!="":biome=metadata.climate
+    crop_month = CropFields.season_month(crop_date,metadata.latitude)
     terrain_services=TerrainServicesScript.new() as TacticalTerrainServices;root.add_child(terrain_services);terrain_services.configure(map_seed,half_extent,metadata.elevation_scale)
     report=ReportScript.new() as BattlefieldGenerationReport;report.seed=map_seed;report.size_name=size_name;report.biome=biome;report.region_id=metadata.region_id
     obstacles.clear();strategic_points.clear();objective_positions.clear()
@@ -114,6 +118,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
         ground_cover.configure(self)
     _create_forest_multimesh()
     _create_rocks()
+    if ground_cover:
+        ground_cover.exclude_rocks(obstacles)
     report.validate(half_extent,obstacles,objective_positions,terrain_services.bridge_features);report.elapsed_ms=Time.get_ticks_msec()-started
     report.save_to("user://last_battlefield_generation_report.json")
     return {"root":root,"obstacles":obstacles,"half_extent":half_extent,"blue_spawn":Vector3(0,terrain_services.elevation_at(Vector3(0,0,half_extent-14)),half_extent-14),"red_spawn":Vector3(0,terrain_services.elevation_at(Vector3(0,0,-half_extent+14)),-half_extent+14),"objective_positions":objective_positions,"terrain_services":terrain_services,"report":report.to_dictionary(),"metadata":metadata}
@@ -393,6 +399,9 @@ func _ground_material() -> Material:
         surface.set_shader_parameter("soil", fallback_color)
         Surfaces.bind_maps(surface,Surfaces.COVER.get(biome,Surfaces.COVER.temperate))
         landscape.ground(surface)
+        surface.set_shader_parameter("wheat_tint",CropFields.tint(0,CropFields.stage(0,crop_month)))
+        surface.set_shader_parameter("corn_tint",CropFields.tint(1,CropFields.stage(1,crop_month)))
+        surface.set_shader_parameter("sunflower_tint",CropFields.tint(2,CropFields.stage(2,crop_month)))
         return surface
 
     material.roughness = 1.0

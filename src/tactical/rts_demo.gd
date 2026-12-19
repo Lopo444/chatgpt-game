@@ -229,6 +229,7 @@ func _on_objective_victory(winner: int) -> void:
 func _build_world() -> void:
 	battlefield_generator = BattlefieldGeneratorScript.new() as ProceduralBattlefieldGenerator
 	battlefield_generator.clear_routes = clear_routes
+	battlefield_generator.crop_date = int(campaign.get("seed",0))
 	var site: Dictionary = campaign.get("snapshot",{}).get("terrain_changes",campaign.get("terrain_changes",{}))
 	battlefield_generator.restore_layout(campaign.get("snapshot",{}),site)
 	battlefield_generator.saved_weather = site.get("weather",{})

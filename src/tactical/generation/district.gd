@@ -52,6 +52,9 @@ func init(size: float, key: String, seed_id: int, urban: bool) -> void:
                 for a in item[1]:
                     poly.append(Vector2(a[0],a[1]))
                 var code := float({"forest":.85,"wood":.85,"farmland":.35,"meadow":.55,"grass":.55,"residential":.12,"industrial":.2,"water":1.0}.get(item[0],0))
+                if item[0]=="farmland" and not poly.is_empty():
+                    var index := posmod(hash([seed_value,Vector2i(poly[0].round()),poly.size()]),3)
+                    code = [.30,.35,.41][index]
                 fill_polygon(poly,code)
                 if code==.85:
                     forest.append(poly)

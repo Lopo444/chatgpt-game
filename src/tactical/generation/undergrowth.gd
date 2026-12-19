@@ -1,6 +1,7 @@
 extends Node3D
 ## Dressing only. Never inserts a blocker or changes the generation RNG.
 const SIZE := 12
+const CropFields = preload("res://src/tactical/generation/crop_fields.gd")
 var palette
 var terrain
 var district
@@ -13,6 +14,8 @@ var current := Vector2i(99999,99999)
 var field_noise := FastNoiseLite.new()
 var stand_count := 0
 var native_foliage := false
+var crop_meshes: Array[Mesh] = []
+var crop_stages := PackedInt32Array()
 
 func configure(g) -> void:
     terrain = g.terrain_services
@@ -26,6 +29,10 @@ func configure(g) -> void:
     native_foliage = not palette.detailed or not load_authored_plants()
     if native_foliage:
         plants = preload("res://src/tactical/generation/native_ground_cover.gd").build(palette,climate)
+    for crop in 3:
+        var phase := CropFields.stage(crop,g.crop_month)
+        crop_stages.append(phase)
+        crop_meshes.append(CropFields.build(palette,crop,phase) if climate not in ["desert","snow"] else null)
     index_lots()
     if not native_foliage:
         borders(g.obstacles)
@@ -63,14 +70,23 @@ func index_lots() -> void:
     for entry in district.accepted:
         var p: Vector2 = entry[0]
         var r: float = entry[1]+1.
-        var start := cell(p-Vector2.ONE*r)
-        var end := cell(p+Vector2.ONE*r)
-        for x in range(start.x,end.x+1):
-            for z in range(start.y,end.y+1):
-                var key := Vector2i(x,z)
-                if not lots.has(key):
-                    lots[key] = []
-                lots[key].append([p,r*r])
+        exclude_footprint(p,r)
+
+func exclude_rocks(obstacles: Array) -> void:
+    for obstacle in obstacles:
+        if obstacle.kind == "rock":
+            var p: Vector3 = obstacle.position
+            exclude_footprint(Vector2(p.x,p.z),float(obstacle.radius)+.35)
+
+func exclude_footprint(p: Vector2, radius: float) -> void:
+    var start := cell(p-Vector2.ONE*radius)
+    var end := cell(p+Vector2.ONE*radius)
+    for x in range(start.x,end.x+1):
+        for z in range(start.y,end.y+1):
+            var key := Vector2i(x,z)
+            if not lots.has(key):
+                lots[key] = []
+            lots[key].append([p,radius*radius])
 
 func cell(p: Vector2) -> Vector2i:
     return Vector2i((p/SIZE).floor())
@@ -110,12 +126,12 @@ func instance_at(p: Vector2, scale_value: float, yaw: float) -> Transform3D:
     point.y = terrain.surface_height(point)-.012
     return Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*scale_value),point)
 
-func batch(parent: Node3D, group: Array, id: int, distance: float) -> void:
+func batch(parent: Node3D, group: Array, id: int, distance: float, crop_mesh: Mesh = null) -> void:
     if group.is_empty():
         return
     var data := MultiMesh.new()
     data.transform_format = MultiMesh.TRANSFORM_3D
-    data.mesh = plants[id]
+    data.mesh = crop_mesh if crop_mesh else plants[id]
     data.instance_count = group.size()
     for i in group.size():
         data.set_instance_transform(i,group[i])
@@ -198,7 +214,10 @@ func grow(key: Vector2i) -> void:
         if not free_ground(p,.2):
             continue
         var use: float = district.sample(Vector3(p.x,0,p.y)).a
-        var crop := use>.27 and use<.45 and climate not in ["desert","snow"]
+        var variety := CropFields.crop_at(use) if climate not in ["desert","snow"] else -1
+        var crop := variety >= 0
+        if crop and crop_stages[variety] != CropFields.Stage.CUT:
+            continue
         if crop and absf(sin(p.dot(palette.rows)*PI/1.45))>(.68 if native_foliage else .53):
             continue
         var shade := field_noise.get_noise_2dv(p)
@@ -226,6 +245,43 @@ func grow(key: Vector2i) -> void:
         groups[id].append(instance_at(p,s,rng.randf()*TAU))
     for id in groups.size():
         batch(tile,groups[id],id,21. if native_foliage and palette.preset=="performance" else 29.)
+    grow_crop_rows(tile,key)
+
+func grow_crop_rows(tile: Node3D, key: Vector2i) -> void:
+    if not crop_meshes.any(func(mesh): return mesh != null):
+        return
+    var across: Vector2 = palette.rows
+    var along := across.orthogonal()
+    var start := Vector2(key)*SIZE
+    var end := start+Vector2.ONE*SIZE
+    var center := start+Vector2.ONE*(SIZE*.5)
+    var radius := SIZE*.708
+    var perf: bool = palette.preset == "performance"
+    for variety in 3:
+        var mesh := crop_meshes[variety]
+        if not mesh:
+            continue
+        var spacing: float = CropFields.ROW_SPACING[variety]
+        var gap: float = CropFields.PLANT_SPACING[variety] * (1.44 if perf else 1.)
+        var row_start := floori((center.dot(across)-radius)/spacing)
+        var row_end := ceili((center.dot(across)+radius)/spacing)
+        var along_start := floori((center.dot(along)-radius)/gap)
+        var along_end := ceili((center.dot(along)+radius)/gap)
+        var plants_in_rows := []
+        for row in range(row_start,row_end+1):
+            for index in range(along_start,along_end+1):
+                var offset := float(posmod(hash([seed_id,row,index]),997))/997.
+                var point := across*(row*spacing+(offset-.5)*.13)+along*((index+(offset-.5)*.32)*gap)
+                if point.x<start.x or point.x>=end.x or point.y<start.y or point.y>=end.y:
+                    continue
+                if CropFields.crop_at(district.sample(Vector3(point.x,0.,point.y)).a)!=variety or not free_ground(point,.27):
+                    continue
+                plants_in_rows.append(instance_at(point,.84+.34*offset,offset*TAU))
+                if plants_in_rows.size()>=330:
+                    break
+            if plants_in_rows.size()>=330:
+                break
+        batch(tile,plants_in_rows,-1,25. if perf else 36.,mesh)
 
 func _process(_dt: float) -> void:
     var viewport := get_viewport()
