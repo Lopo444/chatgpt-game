@@ -98,3 +98,6 @@ EfficiencyV2Backup_*/
 
 # Godot derives importer metadata from the opaque forest Crown GLB.
 /assets/models/terrain/ter_crown_opaque_v01.glb.import
+
+# Godot derives importer metadata for the geometry-only rural roof kit.
+/assets/models/buildings/bld_rural_roof_kit_v01.glb.import

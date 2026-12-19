@@ -1,9 +1,14 @@
 extends RefCounted
 ## Shared 8 m reference shell. Encode wall, tile and trim groups in vertex alpha.
 const TrimAsset = preload("res://assets/models/buildings/bld_village_trim_v01.glb")
+const RoofAsset = preload("res://assets/models/buildings/bld_rural_roof_kit_v01.glb")
+const ROOF_IDS := ["gable","hip","half_hip"]
+# Immutable recipe mapping: neither facade IDs nor the battlefield RNG move.
+const ROOF_BY_RECIPE := [0,1,2,2,0,1,1,2,0]
 const RuralFacade = preload("res://src/tactical/generation/rural_facade_catalog.gd")
 static var designs := {}
 static var trim_meshes: Array[Mesh] = []
+static var roof_meshes: Array[Mesh] = []
 static var trim_atlas: Texture2D
 var st := SurfaceTool.new()
 var block := BoxMesh.new()
@@ -22,11 +27,16 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
         st.set_normal(frame*buffers[Mesh.ARRAY_NORMAL][i])
         st.add_vertex(basis*center+frame*(buffers[Mesh.ARRAY_VERTEX][i]*size))
 
-func make(style: int, legacy_finish := true, use_trim := false, recipe := -1) -> MeshInstance3D:
+func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, roof_variants := true) -> MeshInstance3D:
     var authored := use_trim and _load_trim()
     var modular := authored and RuralFacade.is_valid(recipe)
     var design_style := RuralFacade.silhouette_style(recipe) if modular else style
-    var key := RuralFacade.identifier(recipe) if modular else ("entry_"+str(style) if authored else str(style))
+    var roof_type := 0
+    if modular and roof_variants and not "--rural-roofs-off" in OS.get_cmdline_user_args():
+        var wanted: int = ROOF_BY_RECIPE[recipe]
+        if wanted>0 and _load_roofs():
+            roof_type = wanted
+    var key: String = RuralFacade.identifier(recipe)+"/"+ROOF_IDS[roof_type] if modular else ("entry_"+str(style) if authored else str(style))
     var home := MeshInstance3D.new()
     home.name = "Masonry"
     if not designs.has(key):
@@ -41,15 +51,22 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1) ->
         box(Vector3(0,-.1,0),Vector3(8.05,.94,8.05),base)
         if not authored:
             box(Vector3(0,1.96,0),Vector3(8,3.4,8),wall)
-        var gable_foot := 3.66 if authored else 3.62
-        for side in [-1,1]:
-            box(Vector3(0,4.72,side*2.12),Vector3(8.68,.2,4.97),roof,0,side*.51)
-            box(Vector3(0,3.51,side*4.23),Vector3(8.68,.18,.17),trim)
-            for v in [Vector3(4*side,gable_foot,-4),Vector3(4*side,5.91,0),Vector3(4*side,gable_foot,4)]:
-                st.set_color(wall)
-                st.set_normal(Vector3.RIGHT*side)
-                st.add_vertex(v)
-        box(Vector3(0,5.94,0),Vector3(8.76,.18,.26),roof)
+        if roof_type==0:
+            var gable_foot := 3.66 if authored else 3.62
+            for side in [-1,1]:
+                box(Vector3(0,4.72,side*2.12),Vector3(8.68,.2,4.97),roof,0,side*.51)
+                box(Vector3(0,3.51,side*4.23),Vector3(8.68,.18,.17),trim)
+                var end_wall := [Vector3(4*side,gable_foot,-4),Vector3(4*side,5.91,0),Vector3(4*side,gable_foot,4)]
+                # Keep the original gable profile while facing each modeled end outward.
+                if modular and side>0:
+                    end_wall.reverse()
+                for v in end_wall:
+                    st.set_color(wall)
+                    st.set_normal(Vector3.RIGHT*side)
+                    st.add_vertex(v)
+            box(Vector3(0,5.94,0),Vector3(8.76,.18,.26),roof)
+        else:
+            _append_roof(roof_meshes[roof_type-1],wall,roof,trim)
         box(Vector3(1.75,5.35,-1.2),Vector3(.58,2.4,.65),base)
         box(Vector3(1.75,6.61,-1.2),Vector3(.72,.14,.78),trim)
         for face in 4:
@@ -89,6 +106,7 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1) ->
         home.set_meta("authored_village_trim",true)
     if modular:
         home.set_meta("rural_facade_id",RuralFacade.identifier(recipe))
+        home.set_meta("rural_roof_id",ROOF_IDS[roof_type])
     if not legacy_finish:
         return home
     var mat := StandardMaterial3D.new()
@@ -123,6 +141,37 @@ static func _load_trim() -> bool:
             trim_meshes.assign([door.mesh,window.mesh])
     asset.free()
     return trim_meshes.size()==2
+
+static func _load_roofs() -> bool:
+    if roof_meshes.size()==2:
+        return true
+    var source := RoofAsset.instantiate()
+    var hip := source.find_child("RuralRoofHip",true,false) as MeshInstance3D
+    var half := source.find_child("RuralRoofHalfHip",true,false) as MeshInstance3D
+    if hip and half and hip.mesh and half.mesh and hip.mesh.get_surface_count()==1 and half.mesh.get_surface_count()==1:
+        var a := hip.mesh.surface_get_arrays(0)
+        var b := half.mesh.surface_get_arrays(0)
+        if a[Mesh.ARRAY_COLOR] and b[Mesh.ARRAY_COLOR]:
+            roof_meshes.assign([hip.mesh,half.mesh])
+    source.free()
+    return roof_meshes.size()==2
+
+
+func _append_roof(part: Mesh, wall: Color, tiles: Color, fascia: Color) -> void:
+    var arrays := part.surface_get_arrays(0)
+    var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+    var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+    var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+    var lanes: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+    for i in arrays[Mesh.ARRAY_INDEX]:
+        # Existing masonry shader already interprets these three alpha lanes.
+        var lane := lanes[i].a
+        st.set_uv(uv[i] if not uv.is_empty() else Vector2.ZERO)
+        st.set_color(wall if lane>=.7 else (tiles if lane>.3 else fascia))
+        st.set_normal(normals[i])
+        st.add_vertex(positions[i])
+
+
 
 func _authored_opening(yaw: float, x: float, doorway: bool, style: int) -> void:
     var part: Mesh = trim_meshes[0 if doorway else 1]
