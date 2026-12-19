@@ -105,3 +105,7 @@ EfficiencyV2Backup_*/
 # Godot extracts copies of the shared dwelling atlas baked in the GLB.
 /assets/models/buildings/bld_rural_dwelling_sizes_v01.glb.import
 /assets/models/buildings/bld_rural_dwelling_sizes_v01_dwelling_pair_atlas.png*
+
+# Godot extracts import metadata and the atlas embedded in the town works GLB.
+/assets/models/buildings/bld_town_service_works_v01.glb.import
+/assets/models/buildings/bld_town_service_works_v01_service_works_atlas.png*

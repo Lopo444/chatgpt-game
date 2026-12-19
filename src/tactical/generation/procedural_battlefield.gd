@@ -7,6 +7,7 @@ const ReportScript = preload("res://src/tactical/generation/generation_report.gd
 const Fieldstone = preload("res://assets/models/terrain/ter_fieldstone_weathered_v01.tscn")
 const Farmhouse = preload("res://assets/models/buildings/bld_farmhouse_plaster_v01.tscn")
 const MatureSpruce = preload("res://assets/models/terrain/ter_spruce_mature_v01.glb")
+const ImplementShed := preload("res://src/tactical/generation/implement_shed.gd")
 const TimberBarn = preload("res://assets/models/buildings/bld_barn_timber_v01.tscn")
 const RuralBridge = preload("res://assets/models/terrain/ter_rural_bridge_v01.glb")
 var farmhouse_mesh: Mesh
@@ -38,8 +39,11 @@ var district: District
 const Landscape = preload("res://src/tactical/generation/landscape.gd")
 const RuralFacade := preload("res://src/tactical/generation/rural_facade_catalog.gd")
 const DwellingFit := preload("res://src/tactical/generation/rural_dwelling_fit.gd")
+const TownServiceWorks := preload("res://src/tactical/generation/town_service_works.gd")
 var rural_facades := true
 var rural_dwelling_fits := true
+var town_works_visuals := true
+var implement_sheds := true
 var saved_weather := {}
 var landscape: Landscape
 var ground_cover
@@ -74,6 +78,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     var started:=Time.get_ticks_msec()
     rural_facades = not "--rural-facades-off" in OS.get_cmdline_user_args()
     rural_dwelling_fits = rural_facades and not "--rural-dwelling-fits-off" in OS.get_cmdline_user_args()
+    town_works_visuals = not "--town-works-off" in OS.get_cmdline_user_args()
+    implement_sheds = not "--implement-sheds-off" in OS.get_cmdline_user_args()
     root=Node3D.new();root.name="GeneratedBattlefield";parent.add_child(root)
     half_extent=float(SIZE_HALF.get(size_name,100.0));biome=biome_name;seed_value=map_seed;rng.seed=map_seed
     if location.is_empty():
@@ -854,7 +860,12 @@ func _structure(
         if recipe=="farm":
             home = _farmhouse(index%4)
         elif recipe=="barn":
-            home = _timber_barn(index%4)
+            if implement_sheds and district and district.origin.is_empty() and not landscape.keep_private_shell_layout                     and ImplementShed.selected(seed_value,Vector2(position.x,position.z),size):
+                home = ImplementShed.make(size)
+                if home:
+                    landscape.weather_parameters(home.material_override)
+            if not home:
+                home = _timber_barn(index%4)
         else:
             if rural_dwelling_fits and facade_recipe>=0 and finish=="brick" and not landscape.keep_private_shell_layout:
                 home = DwellingFit.make(size)
@@ -866,7 +877,7 @@ func _structure(
                 home.material_override = landscape.cottage_material(finish,index%4)
                 village.bind_trim(home)
         body.set_meta("visual_architecture",finish)
-        if not home.has_meta("rural_dwelling_fit"):
+        if not home.has_meta("rural_dwelling_fit") and not home.has_meta("implement_shed"):
             home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
     elif structure_scenes.has(chosen):
@@ -986,6 +997,14 @@ func _structure(
         body.add_child(door)
 
     #
+    # Only accepted, explicitly designated portable works receive this art.
+    # Keep the original prefab and marker hierarchy for garrison and saves.
+    if town_works_visuals and recipe=="works" and not cottage and not landscape.keep_private_shell_layout:
+        var works := TownServiceWorks.make(size)
+        if works:
+            for visual in body.find_children("*","MeshInstance3D",true,false):
+                visual.hide()
+            body.add_child(works)
     # Generator-owned collision remains stable even when Codex later
     # replaces the visual scene.
     #

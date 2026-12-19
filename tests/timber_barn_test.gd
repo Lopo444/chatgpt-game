@@ -61,7 +61,7 @@ func run() -> void:
 
 func visual(body: Node3D) -> MeshInstance3D:
 	for part in body.get_children():
-		if part is MeshInstance3D and part.visible and part.has_meta("authored_barn"):
+		if part is MeshInstance3D and part.visible and part.has_meta("authored_barn") and not part.has_meta("implement_shed"):
 			return part
 	return null
 
