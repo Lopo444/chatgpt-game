@@ -11,9 +11,53 @@ var breeze := 0.
 var precipitation: GPUParticles3D
 var climate := ""
 var seed_offset: Vector2
+var wind := Vector2.RIGHT
+var rows := Vector2.RIGHT
+var preset := "balanced"
+var fir_distance := 178
+var shadow_range := 184
+var forward := false
+
+func configure_quality(sun: DirectionalLight3D, env: Environment) -> void:
+    for arg in OS.get_cmdline_user_args():
+        if arg.begins_with("--quality=") and arg.get_slice("=",1) in ["performance","balanced","high"]:
+            preset = arg.get_slice("=",1)
+    forward = RenderingServer.get_current_rendering_method()=="forward_plus"
+    var lite := preset=="performance"
+    var high := preset=="high" and forward
+    fir_distance = 104 if lite else (226 if high else 178)
+    shadow_range = 118 if lite else (264 if high else 184)
+    var cascades := forward and not lite
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if cascades else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+    sun.directional_shadow_split_1 = .061 if cascades else .18
+    sun.directional_shadow_split_2 = .19
+    sun.directional_shadow_split_3 = .46
+    sun.directional_shadow_max_distance = shadow_range
+    sun.directional_shadow_fade_start = .79
+    sun.directional_shadow_blend_splits = not lite
+    sun.shadow_bias = .042
+    sun.shadow_normal_bias = .76
+    sun.light_angular_distance = .52 if high else 0.
+    if forward and is_inside_tree():
+        get_viewport().msaa_3d = Viewport.MSAA_DISABLED if lite else (Viewport.MSAA_4X if high else Viewport.MSAA_2X)
+    if cascades:
+        env.ssao_enabled = true
+        env.ssao_radius = .82 if high else .49
+        env.ssao_intensity = 1.36
+        env.ssao_detail = .69 if high else .38
+        env.ssao_light_affect = .14
+        env.ssao_sharpness = .91
+
+func weather_parameters(mat: ShaderMaterial) -> void:
+    mat.set_shader_parameter("wet",wet)
+    mat.set_shader_parameter("snow",snow)
+
 
 func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
+    configure_quality(sun,env)
     climate = g.biome
+    if g.district:
+        rows = Vector2.from_angle(g.district.field_angle)
     var roll := RandomNumberGenerator.new()
     roll.seed = hash([g.seed_value,g.metadata.region_id,catalog.revision])
     seed_offset = Vector2(roll.randf_range(-80,80),roll.randf_range(-80,80))
@@ -33,6 +77,7 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     wet = 1. if sky_state=="rain" else 0.
     snow = 1. if climate=="snow" or sky_state=="snow" else 0.
     breeze = roll.randf_range(.38,.93)+wet*.65
+    wind = Vector2.from_angle(roll.randf_range(-PI,PI))
     detailed = OS.get_environment("FIELD_PORTABLE")!="1"
     var required := ["asphalt_06","brick_gravel","mossy_rock"]
     for pair in catalog.shells.values()+catalog.terrain.values():
@@ -45,11 +90,12 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     var cloud := sky_state!="clear"
     sun.rotation_degrees = Vector3(-maxf(10.,day*(73.-absf(latitude)*.45)),(sun_hour-12.)*15.+(180 if latitude<0 else 0),0)
     sun.light_color = Color("fff9ed").lerp(Color("ffbf81"),(1.-day)*.78)
-    sun.light_energy = .34 if cloud else .71+.33*day
+    sun.light_energy = .39 if cloud else .83+.45*day
     env.ambient_light_color = Color("b5c9dc") if cloud else Color("b2c8e6")
-    env.ambient_light_energy = .96 if cloud else .82
-    env.tonemap_exposure = .81 if snow==0. else .74
+    env.ambient_light_energy = .87 if cloud else .65+.09*day
+    env.tonemap_exposure = .83 if snow==0. else .74
     env.fog_light_color = Color("b5c4cf") if cloud else Color("c7d7e0").lerp(Color("ffd7ad"),1.-day)
+    env.fog_sun_scatter = .06 if cloud else .095
     configure_fog(g,env)
     env.fog_sky_affect = .67 if cloud else .24
     env.background_energy_multiplier = .66 if cloud else .88
@@ -75,16 +121,18 @@ func bind(mat: ShaderMaterial, names: Array) -> void:
         mat.set_shader_parameter("base"+str(i),load(ROOT+names[i]+".jpg"))
         mat.set_shader_parameter("data"+str(i),load(ROOT+names[i]+"_mask.png"))
     mat.set_shader_parameter("regional",true)
-    mat.set_shader_parameter("wet",wet)
-    mat.set_shader_parameter("snow",snow)
+    weather_parameters(mat)
 
 func ground(mat: ShaderMaterial) -> void:
+    weather_parameters(mat)
+    mat.set_shader_parameter("row_axis",rows)
+    mat.set_shader_parameter("detail_level",0 if preset=="performance" else (2 if preset=="high" and forward else 1))
+    mat.set_shader_parameter("arid",climate=="desert")
     if not detailed:
         return
     bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate))
     mat.set_shader_parameter("mapped",true)
     mat.set_shader_parameter("offset",seed_offset)
-    mat.set_shader_parameter("arid",climate=="desert")
     mat.set_shader_parameter("pavement",load(ROOT+"asphalt_06.jpg"))
     mat.set_shader_parameter("shoulder",load(ROOT+"brick_gravel.jpg"))
     mat.set_shader_parameter("paving_data",load(ROOT+"asphalt_06_mask.png"))
@@ -104,15 +152,16 @@ func configure_fog(g, env: Environment) -> void:
     mist += {"fog":.021,"snow":.005,"rain":.003}.get(sky_state,0.)
     var rng := RandomNumberGenerator.new()
     rng.seed = g.seed_value+2821
-    var volume := RenderingServer.get_current_rendering_method()=="forward_plus" and mist>.001
+    var volume := forward and preset=="high" and mist>.001
     env.fog_enabled = true
     env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-    env.fog_density = extinction*(.46 if volume else 1.)
+    var haze := .55 if sky_state=="clear" else 1.
+    env.fog_density = extinction*(.46 if volume else 1.)*haze
     env.fog_height = .8
     env.fog_height_density = mist*(.3 if volume else .64)
     env.volumetric_fog_enabled = volume
     if volume:
-        env.volumetric_fog_density = extinction*.54
+        env.volumetric_fog_density = extinction*.54*haze
         env.volumetric_fog_length = 156.
         env.volumetric_fog_anisotropy = .45
         env.volumetric_fog_albedo = env.fog_light_color
@@ -178,9 +227,9 @@ func make_weather() -> void:
     var motion := ParticleProcessMaterial.new()
     motion.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
     motion.emission_box_extents = Vector3(12.,.45,12.)
-    motion.direction = Vector3(.12,-1.,.02)
+    motion.direction = Vector3(wind.x*breeze*.14,-1.,wind.y*breeze*.14)
     motion.spread = 3. if wet else 21.
-    motion.gravity = Vector3(.3,-3.,.18) if wet else Vector3(.2,-.12,0.)
+    motion.gravity = Vector3(wind.x*.28,-3. if wet else -.12,wind.y*.28)
     motion.initial_velocity_min = 13. if wet else 1.7
     motion.initial_velocity_max = 16. if wet else 2.4
     precipitation.process_material = motion

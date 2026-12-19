@@ -42,8 +42,10 @@ func configure(g) -> void:
                 set_process(false)
                 return
             paint.set_shader_parameter("leaves",load(tex))
-            paint.set_shader_parameter("snow",palette.snow)
-            paint.set_shader_parameter("wet",palette.wet)
+            palette.weather_parameters(paint)
+            paint.set_shader_parameter("wind_dir",palette.wind)
+            paint.set_shader_parameter("flutter",palette.preset!="performance")
+            paint.set_shader_parameter("tree",plants.size()==3)
             paint.set_shader_parameter("branch",label.ends_with("branches"))
             paint.set_shader_parameter("dry",1. if climate=="desert" else .09)
             paint.set_shader_parameter("breeze",palette.breeze)
@@ -113,6 +115,8 @@ func batch(parent: Node3D, group: Array, id: int, distance: float) -> void:
     var node := MultiMeshInstance3D.new()
     node.multimesh = data
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    if id==2 and palette.preset!="performance":
+        node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
     node.visibility_range_end = distance
     node.visibility_range_end_margin = 3.
     parent.add_child(node)
@@ -125,23 +129,23 @@ func borders(obstacles: Array) -> void:
     # Short garden boundaries stay to the side of the two entry axes.
     if climate!="desert":
         for obj in obstacles:
-            if not obj.has("garrison") or rng.randf()>.62:
+            if not obj.has("garrison") or rng.randf()>.87:
                 continue
             var facing: Vector3 = obj.node.basis.z
             var axis := Vector2(facing.x,facing.z).normalized()
             var center := Vector2(obj.position.x,obj.position.z)
             var side := -1. if rng.randf()<.5 else 1.
             var edge: Vector2 = center+axis.orthogonal()*side*(obj.radius+2.3)
-            for i in range(-3,4):
+            for i in range(-8,9):
                 var p := edge+axis*(i*.66)+axis.orthogonal()*rng.randf_range(-.15,.15)
                 if not free_ground(p,.6):
                     continue
                 var key := Vector2i((p/64.).floor())
                 if not groups.has(key):
                     groups[key] = []
-                groups[key].append(instance_at(p,rng.randf_range(.71,1.06),rng.randf()*TAU))
+                groups[key].append(instance_at(p,rng.randf_range(1.02,1.53),rng.randf()*TAU))
                 stand_count+=1
-            if stand_count>=750:
+            if stand_count>=3100:
                 break
     for road in district.roads:
         var axis: Vector2 = road.a.direction_to(road.b)
@@ -156,14 +160,14 @@ func borders(obstacles: Array) -> void:
             var key := Vector2i((p/64.).floor())
             if not groups.has(key):
                 groups[key] = []
-            groups[key].append(instance_at(p,rng.randf_range(.46,.83),rng.randf()*TAU))
+            groups[key].append(instance_at(p,rng.randf_range(.76,1.24),rng.randf()*TAU))
             stand_count+=1
-            if stand_count>=1700:
+            if stand_count>=4900:
                 break
-        if stand_count>=1700:
+        if stand_count>=4900:
             break
     for key in groups:
-        batch(self,groups[key],2,112.)
+        batch(self,groups[key],2,154. if palette.preset!="performance" else 82.)
 
 func grow(key: Vector2i) -> void:
     var tile := Node3D.new()
@@ -174,19 +178,29 @@ func grow(key: Vector2i) -> void:
     var groups := [[],[],[]]
     var dense := climate=="forest"
     var count: int = {"desert":20,"snow":49,"urban":132,"forest":380}.get(climate,310)
+    if palette.preset=="performance":
+        count = count*2/3
+    elif palette.preset=="high" and palette.forward:
+        count = count*4/3
     for i in count:
         var p := (Vector2(key)+Vector2(rng.randf(),rng.randf()))*SIZE
         if not free_ground(p,.2):
+            continue
+        var use: float = district.sample(Vector3(p.x,0,p.y)).a
+        var crop := use>.27 and use<.45 and climate not in ["desert","snow"]
+        if crop and absf(sin(p.dot(palette.rows)*PI/1.45))>.53:
             continue
         var shade := field_noise.get_noise_2dv(p)
         if shade<-.23 or (shade<.01 and i%3!=0):
             continue
         var id := 0
-        if dense and i%5==0:
+        if crop:
+            id = 0
+        elif dense and i%5==0:
             id = 1
         elif shade>.19 and i%23==0 and free_ground(p,.65):
             id = 2
-        var s := rng.randf_range(1.12,2.26) if id==0 else rng.randf_range(.46,.83)
+        var s := rng.randf_range(1.41,2.84) if id==0 else rng.randf_range(.46,.83)
         if climate=="desert" or climate=="snow":
             s *= .62
         groups[id].append(instance_at(p,s,rng.randf()*TAU))

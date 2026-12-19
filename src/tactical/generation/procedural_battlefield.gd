@@ -147,26 +147,8 @@ func _create_environment()->void:
     env.tonemap_mode = Environment.TONE_MAPPER_ACES
     env.tonemap_exposure = .86
     env.background_energy_multiplier = .79
-    var quality := RenderingServer.get_current_rendering_method()=="forward_plus"
-    if quality:
-        if root.is_inside_tree() and root.get_viewport().msaa_3d==Viewport.MSAA_DISABLED:
-            root.get_viewport().msaa_3d = Viewport.MSAA_2X
-        env.ssao_enabled = true
-        env.ssao_radius = .42
-        env.ssao_intensity = 1.45
-        env.ssao_detail = .48
-        env.ssao_light_affect = .2
     var sun:=DirectionalLight3D.new();sun.rotation_degrees=Vector3(-52,rng.randf_range(-35,35),0);sun.light_energy=1.32;sun.shadow_enabled=true;root.add_child(sun)
     sun.light_color = Color(1.,.964,.914)
-    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-    sun.directional_shadow_split_1 = .064 if quality else .19
-    sun.directional_shadow_split_2 = .205
-    sun.directional_shadow_split_3 = .47
-    sun.directional_shadow_max_distance = 175.0
-    sun.directional_shadow_blend_splits = true
-    sun.shadow_bias = .065
-    sun.shadow_normal_bias = .94
-    sun.light_angular_distance = .48
     landscape = Landscape.new()
     root.add_child(landscape)
     landscape.configure(self,sun,env)
@@ -774,6 +756,7 @@ func _district_sites() -> void:
             if cottage:
                 dimensions.y = rng.randf_range(4.6,6.1) if district.region.name=="ukraine" else rng.randf_range(5.6,7.2)
             district.pad(p,radius,terrain_services.elevation_at(pos))
+            district.yard(p,row[1],dimensions.x,dimensions.z)
         _structure(pos,2 if row[4] else index,dimensions,row[1],cottage,recipe)
         if half_extent>=500:
             district.access(p,row[1],dimensions.z)
@@ -1080,13 +1063,18 @@ func _create_forest_multimesh() -> void:
     var regional: bool = district!=null and district.region!=null
     var planted := {}
     var belt_count := mini(count/4,district.belts.size()) if regional else 0
+    var garden_count := mini(count/6,district.gardens.size()) if regional else 0
     for i in range(count):
         var position: Vector3 = _random_position(8.0)
 
         if district and half_extent>=500 and i%8!=0 and not tree_transforms.is_empty():
             var previous := tree_transforms[-1].origin
             position = previous+Vector3(sin(i*8.7),0,cos(i*3.48))*float(4+i%11)
-        if i<belt_count:
+        var garden := i>=belt_count and i<belt_count+garden_count
+        if garden:
+            var sapling: Vector2 = district.gardens[i-belt_count]
+            position = Vector3(sapling.x,0,sapling.y)
+        elif i<belt_count:
             var belt: Vector2 = district.belts[i*district.belts.size()/belt_count]
             position = Vector3(belt.x,0,belt.y)
         position.y = (
@@ -1118,13 +1106,15 @@ func _create_forest_multimesh() -> void:
                 if not district.clear(p,1.8) or (use>.63 and use<.7):
                     continue
                 var density_field := district.woods.get_noise_2dv(p)+grove*.35
-                if i>=belt_count:
+                if i>=belt_count and not garden:
                     if use>.24 and use<.5 and density_field<.52:
                         continue
                     if use<.8 and density_field<(-.14 if biome=="forest" else .035):
                         continue
                     if use>.8 and density_field<-.34:
                         continue
+                if garden:
+                    basis = basis.scaled(Vector3.ONE*.78)
                 var key := Vector2i((p/2.75).floor())
                 if planted.has(key):
                     continue
@@ -1199,8 +1189,8 @@ func _create_forest_multimesh() -> void:
                     var canopy: Array = chunks[key]
                     if ground_cover and ground_cover.plants.size()==4:
                         # Switch entire spatial batches together to keep roots fixed at the transition.
-                        _grove(canopy,ground_cover.plants[3],false,0,0,178)
-                        _grove(canopy,branches.mesh,false,0,178)
+                        _grove(canopy,ground_cover.plants[3],false,0,0,landscape.fir_distance)
+                        _grove(canopy,branches.mesh,false,0,landscape.fir_distance)
                     else:
                         _grove(canopy,branches.mesh,false,0)
                     _grove(chunks[key],crown,true,bounds.get_center().y)
@@ -1348,7 +1338,7 @@ func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float, near_rang
     stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if silhouette else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     stand.visibility_range_begin = near_range
     stand.visibility_range_begin_margin = 0
-    stand.visibility_range_end = 300 if silhouette else far_range
+    stand.visibility_range_end = landscape.shadow_range+82 if silhouette else far_range
     stand.visibility_range_end_margin = 30 if far_range==1200 else 0
     root.add_child(stand)
 

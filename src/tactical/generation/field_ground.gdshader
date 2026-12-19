@@ -18,6 +18,8 @@ uniform bool arid = false;
 uniform float wet = 0.;
 uniform float snow = 0.;
 uniform vec2 offset;
+uniform vec2 row_axis = vec2(1.,0.);
+uniform int detail_level = 1;
 varying vec2 ground;
 varying vec2 relief;
 
@@ -42,6 +44,8 @@ void vertex() {
 }
 
 void fragment() {
+    float footprint = length(fwidth(ground));
+    float closeup = 1.-smoothstep(.035,.24,footprint);
     vec2 warped = ground+offset+6.*vec2(patch(ground*.027+offset),patch(ground*.039-offset));
     float forest = patch(warped*.026);
     float field = patch(warped*.087) * .58 + patch(ground*.54) * .29 + patch(ground*2.5)*.13;
@@ -66,24 +70,49 @@ void fragment() {
     dirt *= 1.-frost;
     crust = max(crust*.55,slope*.84)*(1.-.95*frost);
     vec3 loam = texture(base0,uv).rgb;
+    // Change the scale and phase over broad patches, preserving texel density
+    // up close. The second normal sample is expressed in ground coordinates.
+    if(detail_level>0){
+        vec2 alt = ground*.173+offset;
+        float blend = smoothstep(.28,.76,patch(warped*.045))*.63;
+        loam = mix(loam,texture(base0,alt).rgb,blend);
+        a = mix(a,texture(data0,alt),blend);
+    }
     vec3 c = mix(loam,texture(base1,extra).rgb,dirt);
     c = mix(c,texture(base2,ground*.236).rgb,crust);
     vec4 d = mix(mix(a,b,dirt),r,crust);
     ALBEDO = c*(.81+.34*field)*mix(vec3(.84,.93,.71),vec3(1.08,1.02,.89),forest);
     ALBEDO = mix(ALBEDO,vec3(.79,.86,.93)*(.8+.27*field),frost*.56);
-    vec2 xy = (d.rg*2.-1.)*.76;
+    vec2 dirt_xy = mat2(vec2(.8,.6),vec2(-.6,.8))*(b.rg*2.-1.);
+    vec2 xy = mix(mix(a.rg*2.-1.,dirt_xy,dirt),r.rg*2.-1.,crust);
+    if(detail_level==2){
+        vec2 fine = texture(data0,ground*1.19).rg*2.-1.;
+        xy += fine*.29*closeup*(1.-crust);
+    }
+    xy *= mix(.32,.81,closeup);
+    AO = regional ? mix(.83,1.,d.a) : 1.;
+    AO_LIGHT_AFFECT = .12;
+    SPECULAR = .28;
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = clamp(d.b,.55,1.);
     METALLIC = regional ? 0. : 1.-d.a;
     }
     if(span>0.){
         vec4 zone = texture(atlas,ground/span+.5);
-        vec2 crop = mat2(vec2(.95,.31),vec2(-.31,.95))*ground;
-        float rows = sin(crop.x*4.)*(1.-smoothstep(.12,.8,length(fwidth(crop))));
+        float cross_row = dot(ground,row_axis);
+        float rows = cos(cross_row*4.33323)*(1.-smoothstep(.12,.8,footprint));
+        float tramline = smoothstep(.94,.99,cos(cross_row*.270827))*(1.-smoothstep(.5,3.,footprint));
         if(snow<.1 && !arid && zone.a>.27 && zone.a<.45){
-            ALBEDO *= vec3(1.04,.88,.56)*(.91+.09*rows);
+            vec3 harvest = mix(vec3(.73,1.01,.59),vec3(1.31,1.02,.49),smoothstep(.30,.35,zone.a));
+            harvest = mix(harvest,vec3(.92,.64,.42),smoothstep(.36,.41,zone.a));
+            ALBEDO *= harvest*(.96+.10*rows-.13*tramline);
         }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
             ALBEDO *= zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72);
+        }
+        if(!arid && snow<.1 && zone.a>.09 && zone.a<.19){
+            vec3 lawn = vec3(.127,.154,.064)*(.71+.49*field);
+            if(OUTPUT_IS_SRGB) lawn = sqrt(lawn);
+            ALBEDO = mix(ALBEDO,lawn,.49);
         }
         if(zone.a>.635 && zone.a<.698){ ALBEDO = mix(ALBEDO,vec3(.22,.195,.151)*(.78+.32*field)+grain*.044,.53); }
         if(zone.a>.96){
@@ -95,14 +124,20 @@ void fragment() {
         if(mask>.001){
             float paved = smoothstep(-.52,.3,edge+grain*.24)*smoothstep(.3,.7,zone.g);
             vec3 stones = mapped ? texture(shoulder,ground*.42).rgb : vec3(.36,.31,.21);
-            vec3 tar = mapped ? texture(pavement,ground*.17+vec2(.19,.14)*field).rgb : vec3(.125,.13,.131);
-            vec3 road = mix(stones*.58,tar*(.49+.1*field),paved);
-            road += vec3(.31,.295,.24)*zone.b*paved;
+            vec2 asphalt_uv = ground*.22+vec2(.08,.05)*forest;
+            vec3 tar = mapped ? texture(pavement,asphalt_uv).rgb : vec3(.125,.13,.131);
+            vec3 road = mix(mix(stones*.65,ALBEDO,.26),tar*(.39+.12*field),paved);
+            float wear_band = smoothstep(.64,1.01,edge)*(1.-smoothstep(1.41,1.92,edge));
+            road *= 1.-.16*wear_band*paved;
+            road += vec3(.25,.24,.21)*smoothstep(.42,.93,zone.b)*paved;
             road = mix(road,ALBEDO,snow*smoothstep(.46,.79,field+.24*(1.-paved)));
             ALBEDO = mix(ALBEDO,road,mask);
             ROUGHNESS = mix(ROUGHNESS,.83,mask);
             if(mapped){
-                vec2 xy = (texture(paving_data,ground*.24).rg*2.-1.)*.52;
+                vec4 paving = texture(paving_data,asphalt_uv);
+                vec2 xy = (paving.rg*2.-1.)*(.21+.41*closeup);
+                ROUGHNESS = mix(ROUGHNESS,clamp(paving.b,.57,.92)-.06*wear_band,paved*mask);
+                AO = mix(AO,1.,mask);
                 NORMAL_MAP = mix(NORMAL_MAP,vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5,mask);
             }
         }

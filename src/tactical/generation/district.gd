@@ -18,6 +18,7 @@ var metadata: BattlefieldMetadata
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
 var field_angle := 0.
 var belts: Array[Vector2] = []
+var gardens: Array[Vector2] = []
 var hubs: Array[Vector2] = []
 var woods := FastNoiseLite.new()
 var pads := {}
@@ -240,6 +241,30 @@ func network(urban: bool) -> void:
                 parcels.append([lot,facing,width,depth,workshop,kind,distance+rand.randf()*21.])
     parcels.sort_custom(func(a,b):return a[6]<b[6])
     sites = parcels
+
+func yard(center: Vector2, heading: float, width: float, depth: float) -> void:
+    # Preserve road/marking channels, access paths and water. Small orchards
+    # sit to one side of the parcel, clear of both entrance axes.
+    var front := Vector2(sin(heading),cos(heading))
+    var side := front.orthogonal()
+    var half := Vector2(width*.5+5.5,depth*.5+6.5)
+    var bound := Vector2.ONE*half.length()
+    var low := pixel(center-bound)
+    var high := pixel(center+bound)
+    for y in range(low.y,high.y+1):
+        for x in range(low.x,high.x+1):
+            var v := (Vector2(x,y)+Vector2.ONE*.5)/scale-Vector2.ONE*extent-center
+            if absf(v.dot(front))>half.y or absf(v.dot(side))>half.x:
+                continue
+            var c := raster.get_pixel(x,y)
+            if c.r==0. and c.a<.96 and absf(c.a-.67)>.03:
+                c.a = .15
+                raster.set_pixel(x,y,c)
+    if region.name not in ["desert","urban"] and absi(hash(center))%4!=0:
+        var corner := center+side*half.x*(1 if hash(center)%2 else -1)
+        gardens.append(corner-front*(half.y-2.))
+        if region.name!="ukraine":
+            gardens.append(corner-front*(half.y-7.))
 
 func pad(center: Vector2, radius: float, height: float) -> void:
     var margin := Vector2.ONE*(radius+4.)
