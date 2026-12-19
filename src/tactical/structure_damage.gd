@@ -2,6 +2,7 @@ extends RefCounted
 ## Integrity and a signed local corner reconstruct all component proxies.
 static func apply(entry: Dictionary, fx) -> void:
     var shell: Node3D = entry.node
+    preload("res://src/tactical/generation/farmhouse_shadow_depth.gd").restore(shell)
     var hp: int = entry.garrison.integrity
     var stage := 2 if hp<=30 else (1 if hp<=65 else 0)
     if not shell.has_meta("damage_paints"):

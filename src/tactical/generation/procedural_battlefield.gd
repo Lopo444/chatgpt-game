@@ -10,7 +10,9 @@ const MatureSpruce = preload("res://assets/models/terrain/ter_spruce_mature_v01.
 const ImplementShed := preload("res://src/tactical/generation/implement_shed.gd")
 const TimberBarn = preload("res://assets/models/buildings/bld_barn_timber_v01.tscn")
 const RuralBridge = preload("res://assets/models/terrain/ter_rural_bridge_v01.glb")
+const FarmhouseShadowDepth := preload("res://src/tactical/generation/farmhouse_shadow_depth.gd")
 var farmhouse_mesh: Mesh
+var farmhouse_shadow_sun: DirectionalLight3D
 var barn_mesh: Mesh
 static var barn_paint: ShaderMaterial
 static var rural_bridge_mesh: Mesh
@@ -183,6 +185,14 @@ func _create_environment()->void:
     landscape = Landscape.new()
     root.add_child(landscape)
     landscape.configure(self,sun,env)
+
+    farmhouse_shadow_sun = null
+    if "--farmhouse-shadow-depth" in OS.get_cmdline_user_args() and district and district_version==DISTRICT_VERSION \
+            and not legacy_layout and not landscape.optional_art and landscape.preset!="performance" \
+            and landscape.lighting_enabled and landscape.sky_state in ["clear","overcast"] \
+            and biome=="temperate" and metadata.region_id=="region_usa_california" and seed_value==1735689600 \
+            and half_extent==1000.0 and RenderingServer.get_current_rendering_method()=="gl_compatibility":
+        farmhouse_shadow_sun = sun
 
 func _create_heightfield() -> void:
     var resolution: int = 48
@@ -886,6 +896,9 @@ func _structure(
         if not home.has_meta("rural_dwelling_fit") and not home.has_meta("implement_shed"):
             home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
+        if farmhouse_shadow_sun and recipe=="farm" and index==5 and home.has_meta("authored_farmhouse") \
+                and position.distance_to(Vector3(60.03244,-1.309089,35.95979))<.002:
+            FarmhouseShadowDepth.install(home,farmhouse_shadow_sun)
     elif structure_scenes.has(chosen):
         var variant_key: String = chosen + str((absi(roundi(position.x)) + index) % 3)
         var building: Node3D = structure_scenes.get(variant_key,structure_scenes[chosen]).instantiate()

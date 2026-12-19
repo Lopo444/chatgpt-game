@@ -32,3 +32,30 @@ garrison markers, weather, and per-building damage. In graphical mode it
 captures the old and new exteriors on the same generated lot and reports
 short matched-camera render samples. Those samples are not large-battle
 performance measurements.
+
+## California shadow-depth pilot
+
+Off by default. `--farmhouse-shadow-depth` applies only to the verified
+portable Godot Compatibility v5 temperate California sector (seed
+1735689600), intact GeneratedBuilding_5, in clear or overcast weather
+outside Performance mode. Grazing sun angles (below about 40 degrees)
+and missing or incompatible witnesses keep stock.
+In this one lot the intact exterior no longer casts directly. Its
+internal, shadow-only child shares the exact mesh and material, and is
+shifted .06 m along the generated sun rays. It is not a second caster
+and has no collider or visible color pass. The original pose, lights,
+garrison and routes do not change. The sun angle is initialized once
+after saved weather/time is applied. Partial damage or destruction
+removes the proxy and restores stock casting before normal processing;
+load/reload applies the same existing damage path. No saved field is
+added.
+
+Use isolated user data and run the same headless fixture once with defaults
+and again with the opt-in to compare layout witnesses:
+
+    godot --headless --rendering-method gl_compatibility --path . --script res://tests/farmhouse_shadow_depth_matrix_test.gd
+    godot --headless --rendering-method gl_compatibility --path . --script res://tests/farmhouse_shadow_depth_matrix_test.gd -- --farmhouse-shadow-depth
+    godot --headless --rendering-method gl_compatibility --path . --script res://tests/farmhouse_shadow_depth_scene_test.gd -- --farmhouse-shadow-depth
+
+Requires FIELD_PORTABLE=1 for the positive. This is a targeted rendering
+pilot, not a lighting default or a performance claim.
