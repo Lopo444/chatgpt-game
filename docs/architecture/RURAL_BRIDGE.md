@@ -22,8 +22,9 @@ Use `baseline` instead of `authored` (with no image argument) for the matched 10
 
 ## Drain runoff and limestone texture pass
 
-The updated atlas adds tapered runoff below the existing scuppers and finer
-limestone grain, reusing the scale-correct stone texture. It preserves all
+The updated atlas carries irregular runoff below the existing scuppers across the
+trim into the stone face. Staggered courses use the same approximate world-scale
+height on the long faces and around the abutment corners. It preserves all
 original positions, normals and triangle indices, one material, one 1K atlas
 and the original deck/abutment bounds. Asphalt atlas pixels are unchanged.
 The editable packed Blender model is in
@@ -32,7 +33,8 @@ GLB for bit-exact geometry; a fresh Blender re-export slightly quantizes
 encoded custom normals. The weathering is original and the original
 [Amal Kumar stone](https://polyhaven.com/a/stone_block_wall) is [CC0](https://polyhaven.com/license).
 
-Verified on old standalone Coastal seed 81237, and headlessly on the original
+Verified on the original standalone Coastal seed 81237 in both clear and
+overcast lighting, with the stock mip filter and atlas mipmaps, plus the original
 bridge, movement surface and first-battle suites. The old model can be
 submerged or sit above either approach, depending on the seed. This texture
 pass does not fix those terrain and landing offsets or add this bridge to
