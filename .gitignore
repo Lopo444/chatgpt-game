@@ -70,3 +70,8 @@ EfficiencyV2Backup_*/
 /assets/textures/field_materials/barn_wood_data.png.import
 /assets/textures/field_materials/barn_iron_color.jpg.import
 /assets/textures/field_materials/barn_iron_data.png.import
+
+# Godot extracts copies of the spruce atlas and bark embedded in its GLB.
+/assets/models/terrain/ter_spruce_mature_v01.glb.import
+/assets/models/terrain/ter_spruce_mature_v01_spruce_bark.png*
+/assets/models/terrain/ter_spruce_mature_v01_spruce_spray_atlas.png*

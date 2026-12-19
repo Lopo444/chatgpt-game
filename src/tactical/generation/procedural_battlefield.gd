@@ -6,6 +6,7 @@ const TerrainServicesScript = preload("res://src/tactical/generation/terrain_ser
 const ReportScript = preload("res://src/tactical/generation/generation_report.gd")
 const Fieldstone = preload("res://assets/models/terrain/ter_fieldstone_weathered_v01.tscn")
 const Farmhouse = preload("res://assets/models/buildings/bld_farmhouse_plaster_v01.tscn")
+const MatureSpruce = preload("res://assets/models/terrain/ter_spruce_mature_v01.glb")
 const TimberBarn = preload("res://assets/models/buildings/bld_barn_timber_v01.tscn")
 var farmhouse_mesh: Mesh
 var barn_mesh: Mesh
@@ -1219,6 +1220,9 @@ func _create_forest_multimesh() -> void:
     count = tree_transforms.size()
     if count==0:
         return
+    if biome != "desert" and _create_spruce_visuals(tree_transforms):
+        report.increment("trees",count)
+        return
     var spruce := registry.local_scene(registry.manifest.get("local_catalog",{}).get("conifer","spruce"))
     if spruce and biome != "desert":
         var tree := spruce.instantiate()
@@ -1386,6 +1390,101 @@ func _create_forest_multimesh() -> void:
         "trees",
         count
     )
+
+func _create_spruce_visuals(transforms: Array[Transform3D]) -> bool:
+    var asset := MatureSpruce.instantiate()
+    var authored := asset.find_child("MatureSpruce", true, false) as MeshInstance3D
+    var near_mesh: Mesh = authored.mesh if authored else null
+    if not near_mesh or near_mesh.get_surface_count() != 2:
+        asset.free()
+        return false
+    near_mesh = near_mesh.duplicate()
+    for surface in near_mesh.get_surface_count():
+        var material := near_mesh.surface_get_material(surface) as StandardMaterial3D
+        if not material or not material.albedo_texture:
+            asset.free()
+            return false
+        if material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+            material = material.duplicate()
+            # Alpha-tested needle cards are cheaper and sort correctly in dense stands.
+            material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+            material.alpha_scissor_threshold = 0.36
+            material.cull_mode = BaseMaterial3D.CULL_DISABLED
+            material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+            if biome == "snow":
+                material.albedo_color = Color(1.04, 1.12, 1.20)
+            near_mesh.surface_set_material(surface, material)
+    asset.free()
+
+    var far_asset := preload("res://assets/models/terrain/ter_crown_v01.glb").instantiate()
+    var far_crown_instance := far_asset.find_child("Crown", true, false) as MeshInstance3D
+    var far_crown := far_crown_instance.mesh if far_crown_instance else null
+    far_asset.free()
+    if not far_crown:
+        return false
+
+    var crown_mat := StandardMaterial3D.new()
+    crown_mat.vertex_color_use_as_albedo = true
+    crown_mat.albedo_color = Color(0.55, 0.64, 0.48) if biome != "snow" else Color(0.66, 0.72, 0.65)
+    crown_mat.roughness = 1.0
+    var bark_mat := StandardMaterial3D.new()
+    bark_mat.albedo_color = Color(0.20, 0.15, 0.10)
+    bark_mat.roughness = 1.0
+    var far_trunk := CylinderMesh.new()
+    far_trunk.radial_segments = 6
+    far_trunk.rings = 0
+    far_trunk.height = 4.8
+    far_trunk.top_radius = 0.14
+    far_trunk.bottom_radius = 0.28
+    var proxy := CylinderMesh.new()
+    proxy.radial_segments = 7
+    proxy.rings = 0
+    proxy.height = 6.3
+    proxy.top_radius = 0.08
+    proxy.bottom_radius = 1.22
+
+    # Stable chunks keep roots and LOD ranges consistent in both camera modes.
+    var chunks := {}
+    for transform in transforms:
+        var p := transform.origin
+        var key := Vector2i(floori(p.x / 60.0), floori(p.z / 60.0))
+        if not chunks.has(key):
+            chunks[key] = []
+        chunks[key].append(transform)
+    var cutoff := minf(144.0, landscape.fir_distance * 0.74)
+    for key in chunks:
+        var items: Array = chunks[key]
+        var bounds := AABB(items[0].origin, Vector3.ZERO)
+        for t: Transform3D in items:
+            var scale := t.basis.get_scale()
+            var horizontal := maxf(scale.x, scale.z)
+            bounds = bounds.expand(t.origin + Vector3(3.3 * horizontal, 8.5 * scale.y, 3.3 * horizontal))
+            bounds = bounds.expand(t.origin - Vector3(3.3 * horizontal, 0.12 * scale.y, 3.3 * horizontal))
+        _spruce_batch(items, near_mesh, "ForestCanopiesNear", bounds, 0.0, cutoff, 0.0, null)
+        _spruce_batch(items, far_crown, "ForestCanopiesFar", bounds, cutoff, 1200.0, 5.3, crown_mat)
+        _spruce_batch(items, far_trunk, "ForestTrunks", bounds, cutoff, 1200.0, 2.4, bark_mat)
+        _spruce_batch(items, proxy, "CrownShadows", bounds, 0.0, landscape.shadow_range + 82.0, 4.64, null)
+    return true
+
+func _spruce_batch(items: Array, mesh: Mesh, label: String, bounds: AABB, begin: float, end: float, height: float, material: Material) -> void:
+    var stand := MultiMeshInstance3D.new()
+    stand.name = "%s_%s_%s" % [label, floori(bounds.get_center().x), floori(bounds.get_center().z)]
+    var batch := MultiMesh.new()
+    batch.transform_format = MultiMesh.TRANSFORM_3D
+    batch.mesh = mesh
+    batch.instance_count = items.size()
+    for i in items.size():
+        var t: Transform3D = items[i]
+        index_tree(batch, i, t.origin)
+        batch.set_instance_transform(i, t.translated_local(Vector3.UP * height))
+    stand.multimesh = batch
+    stand.custom_aabb = bounds
+    stand.material_override = material
+    stand.visibility_range_begin = begin
+    stand.visibility_range_end = end
+    stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if label == "CrownShadows" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    root.add_child(stand)
+
 
 func _grove(items: Array, mesh: Mesh, silhouette: bool, height: float, near_range := 0, far_range := 1200) -> void:
     var stand := MultiMeshInstance3D.new()
