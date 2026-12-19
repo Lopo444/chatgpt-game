@@ -84,18 +84,14 @@ func toggle() -> void:
 	actor = unit
 	first_person = actor.kind=="infantry"
 	actor.visible = not first_person
-	# Deployment and tactical planning can both be paused when V is pressed.
-	if field.paused:
-		if field.host:
-			field.host.manager.set_paused(false)
-		else:
-			field.paused = false
+	# Entering the view is not a request to advance the campaign clock.
 	field.direct.sync()
 	actor.pending_motion = 0.0
 	actor.retry_motion = 0.0
 	actor.possessed = true
 	pitch = 0.0
-	field.feedback = "Mouse look / LMB fire / V RTS / Esc pause"
+	field.feedback = ("Direct control staged / Space resume" if field.paused
+		else "Direct control / V RTS / Space pause")
 	camera_step(0)
 	field.play_control_cue()
 

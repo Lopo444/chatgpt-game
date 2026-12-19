@@ -129,13 +129,29 @@ func cancel(f) -> void:
 			u.task = "Hold"
 			u.autonomy = 0
 
-func path_out(f, u) -> Array[Vector3]:
+func exit_lane_busy(f, u) -> bool:
+	if u.path.is_empty() or f.battlefield_half-absf(u.position.z)>39.:
+		return false
+	var last: Vector3 = u.path.back()
+	for other in f.neighborhood.neighbors(u.position):
+		# Keep the lower-ID occupant's path. Only the extra unit changes lanes.
+		if other.tactical_id>=u.tactical_id or other.team!=u.team or not other.deployed() or other.task!="Exit" or other.path.is_empty():
+			continue
+		if other.position.distance_squared_to(u.position)<81. and absf(other.path.back().x-last.x)<3.:
+			return true
+	return false
+
+func path_out(f, u, separate := false) -> Array[Vector3]:
 	var sign_z := 1 if u.team==0 else -1
 	var span: float = f.battlefield_half
-	for dx in [0,8,-8,16,-16,32,-32,64,-64]:
+	var side := 1 if u.tactical_id%2==0 else -1
+	var offsets := [8*side,-8*side,16*side,-16*side,32*side,-32*side,0,64,-64] if separate else [0,8,-8,16,-16,32,-32,64,-64]
+	for dx in offsets:
 		var goal := Vector3(clampf(u.position.x+dx,7-span,span-7),0,sign_z*(span-6))
 		var route: Array[Vector3] = f.replan_unit_route(u.position,goal,u.kind,u.tactical_id)
 		if route and route.back().z*sign_z>=span-11:
+			if separate and dx!=0 and absf(route.back().x-u.position.x)<3.:
+				continue
 			return route
 	return []
 
@@ -169,8 +185,9 @@ func tick(f) -> void:
 				f.Carriers.unload(f,u,true)
 				f.damage.abandon(f,u)
 			continue
-		if u.path_index>=u.path.size() or u.stuck_seconds>1. or u.task!="Exit":
-			var route := path_out(f,u)
+		var shared_destination := exit_lane_busy(f,u)
+		if u.path_index>=u.path.size() or u.stuck_seconds>1. or u.task!="Exit" or shared_destination:
+			var route := path_out(f,u,shared_destination or u.stuck_seconds>1.)
 			if route:
 				u.order_move(route,false)
 				u.task = "Exit"

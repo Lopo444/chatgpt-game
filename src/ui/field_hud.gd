@@ -1,6 +1,7 @@
 extends Control
 var field
 var overview := Label.new()
+var control_badge := Label.new()
 var status := Label.new()
 var detail := Label.new()
 var roster := HBoxContainer.new()
@@ -88,6 +89,12 @@ func setup(game) -> void:
 	box(Rect2(340,14,600,72),overview)
 	overview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overview.modulate = MINT
+	box(Rect2(435,89,410,48),control_badge)
+	control_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	control_badge.add_theme_font_size_override("font_size",15)
+	control_badge.mouse_filter = MOUSE_FILTER_IGNORE
+	control_badge.get_parent().mouse_filter = MOUSE_FILTER_IGNORE
+	control_badge.get_parent().hide()
 	box(Rect2(1040,156 if not field.campaign.is_empty() else 18,226,100),menu)
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.modulate = GOLD
@@ -376,6 +383,9 @@ func refresh(dt: float) -> void:
 	if not field.campaign.is_empty():
 		var policy := "Cancel exit" if field.operation.retreat[0] else ("Auto exit" if field.operation.automatic else "Manual exit")
 		overview.text = "%s   %02d:%02d   /   %s   /   F7 %s\n%s" % [state,int(field.time_elapsed/60),int(field.time_elapsed)%60,field.operation.orders[0],policy,obj.summary()]
+	var actor = field.orders.actor
+	var mode := "RTS COMMAND" if not actor else "DIRECT CONTROL"
+	overview.text = mode+"   /   "+overview.text
 	if field.campaign.is_empty():
 		status.text = "RESERVES     %d CP" % obj.command_points[0]
 		if not field.dispatch.is_empty():
@@ -401,7 +411,13 @@ func refresh(dt: float) -> void:
 		menu.get_child(2).visible = support.visible
 		if support.item_count==0 and record.waves.is_empty():
 			status.text += "   /   None available"
-	var direct: bool = field.orders.first_person and field.orders.actor and field.orders.actor.kit.fire
+	var direct: bool = field.orders.first_person and actor and actor.kit.fire
+	control_badge.get_parent().visible = direct and not field.ended
+	if direct:
+		control_badge.modulate = GOLD if field.paused else MINT
+		var first_line := "FIRST PERSON   /   %s #%d" % [str(actor.kind).to_upper(),actor.tactical_id]
+		var hint := "PAUSED   /   Space resume   /   V return to RTS" if field.paused else "V return to RTS   /   Space pause"
+		control_badge.text = first_line+"\n"+hint
 	for element in [map,overview,menu,detail]:
 		element.get_parent().visible = not direct
 	if sector:
@@ -422,7 +438,7 @@ func refresh(dt: float) -> void:
 		for u in field.selected:
 			action(roster,u.kind.left(1).to_upper()+" "+str(u.tactical_id),select_all.bind(u))
 	crew_panel.get_parent().hide()
-	detail.text = "FIELD COMMAND\nDrag to select   /   WASD pan\nQ E rotate   /   Scroll zoom"
+	detail.text = "FIELD COMMAND\nDrag to select   /   WASD pan\nV direct control   /   Space pause or resume"
 	if not field.selected.is_empty():
 		var u = field.selected[0]
 		var infantry: bool = u.kind=="infantry"
@@ -563,7 +579,7 @@ func _draw() -> void:
 	if field.orders.actor and not field.direct.captured:
 		var w := get_viewport_rect().size.x
 		draw_rect(Rect2(0,200,w,42),Color("0b171def"))
-		draw_string(ThemeDB.fallback_font,Vector2(0,227),"Paused   /   Esc to resume   /   V for RTS" if field.paused else "Return to the window to resume control",HORIZONTAL_ALIGNMENT_CENTER,w,19,MINT)
+		draw_string(ThemeDB.fallback_font,Vector2(0,227),"Paused   /   Space to resume   /   V for RTS" if field.paused else "Return to the window to resume control",HORIZONTAL_ALIGNMENT_CENTER,w,19,MINT)
 	if field.orders.first_person and field.orders.actor and field.orders.actor.kit.fire:
 		direct_strip(field.orders.actor)
 		if not field.direct.tool:

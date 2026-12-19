@@ -18,6 +18,10 @@ The tactical [material and creek pass](docs/architecture/TACTICAL_MATERIALS_AND_
 
 New procedural fields use [district layout v5](docs/architecture/PROCEDURAL_DISTRICTS.md) for varied seeded networks, clustered settlements, larger parcels with one crop per battle, and shared regional grass around homes. Existing battle layouts retain their saved version.
 
+The [campaign handoff playtest](docs/architecture/CAMPAIGN_HANDOFF_PLAYTEST.md) verifies a fresh battle from entry to withdrawal, including squad order continuity, clear control hints, and pause that belongs to the active view.
+
+The [tactical climate pass](docs/architecture/TACTICAL_CLIMATE_PRESENTATION.md) differentiates snow, sand and skies by biome and weather, with a lightweight Performance path.
+
 ## Earth and field controls
 
 The layer selector keeps the same latitude, longitude, zoom and selection. Hybrid combines NASA Blue Marble and Natural Earth. Political emphasizes sovereignty. Terrain suppresses border lines. Provinces and Control show boundaries above 18 pixels per degree. Roads shows route-grid roads and rivers above 64 pixels per degree. Economy counts plants by reporting region and Supply displays formation stock bars. World resets the camera. Country toggles the national report.

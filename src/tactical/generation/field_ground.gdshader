@@ -26,6 +26,8 @@ uniform sampler2D data1 : repeat_enable, filter_linear_mipmap;
 uniform sampler2D base2 : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D data2 : repeat_enable, filter_linear_mipmap;
 uniform bool regional = false;
+uniform int climate_surface = 0; // 1: snow, 2: sand
+uniform bool climate_scans = false;
 uniform bool arid = false;
 uniform float wet = 0.;
 uniform float snow = 0.;
@@ -129,6 +131,46 @@ void fragment() {
     NORMAL_MAP = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
     ROUGHNESS = clamp(d.b,.55,1.);
     METALLIC = regional ? 0. : 1.-d.a;
+    }
+    if (climate_surface!=0) {
+        // Broad drift and sand/stone patches survive the high overhead view.
+        // Near scans only refine the same surface, not its regional color.
+        bool cold = climate_surface==1;
+        float slope = smoothstep(.045,.20,relief.y);
+        float open_ground = smoothstep(.35,.72,.50*forest+.50*field+.20*slope);
+        float snow_cover = mix(.55,.92,open_ground)*(1.-.18*slope);
+        vec3 earth = mix(vec3(.34,.32,.30),vec3(.52,.49,.44),field);
+        vec3 frost = mix(vec3(.63,.70,.765),vec3(.84,.86,.87),.56*field+.44*forest);
+        vec3 sand = mix(vec3(.545,.48,.399),vec3(.69,.62,.51),field);
+        vec3 scree = mix(vec3(.385,.352,.318),vec3(.545,.485,.398),forest);
+        vec3 climate_color = cold ? mix(earth,frost,snow_cover)
+                                  : mix(sand,scree,smoothstep(.44,.83,open_ground+.16*slope)*.50);
+        if (!OUTPUT_IS_SRGB) { climate_color *= climate_color; }
+        ALBEDO = climate_color * (1.+grain*(cold ? .11 : .20));
+        ROUGHNESS = cold ? mix(.81,.66,snow_cover) : .93-.12*slope;
+        SPECULAR = cold ? .21 : .125;
+        METALLIC = 0.;
+        float distance_lod = (1.-smoothstep(31.,73.,view_distance))*(1.-smoothstep(14.,39.,camera_height));
+        float surface_lod = distance_lod*(1.-smoothstep(.065,.34,ground_footprint));
+        if (climate_scans && surface_lod>.015) {
+            float texel_scale = cold ? .46 : .57;
+            vec2 uv = ground*texel_scale + vec2(forest,field)*.12;
+            vec3 scan = textureGrad(base0,uv,world_dx*texel_scale,world_dy*texel_scale).rgb;
+            float lum = dot(scan,vec3(.27,.64,.09));
+            vec3 scan_tint = cold ? vec3(.91,1.,1.07) : vec3(1.07,1.01,.94);
+            if (!OUTPUT_IS_SRGB) { scan_tint *= scan_tint; }
+            float scan_strength = cold ? .57 : .52;
+            ALBEDO = mix(ALBEDO,mix(scan,lum*scan_tint,.72),surface_lod*scan_strength);
+            float micro_lod = (1.-smoothstep(.065,.24,ground_footprint))*(1.-smoothstep(22.,42.,view_distance));
+            if (micro_lod>.02) {
+                vec2 normal = textureGrad(data0,uv,world_dx*texel_scale,world_dy*texel_scale).rg*2.-1.;
+                normal *= vec2(1.,-1.) * (cold ? .43 : .47) * surface_lod * micro_lod;
+                NORMAL_MAP = vec3(normal,sqrt(max(.001,1.-dot(normal,normal))))*.5+.5;
+            }
+        }
+        // Compatibility lighting adds in a narrower display range than HDR.
+        // Keep a sunlit patch below clipping so small surface texture survives.
+        if (OUTPUT_IS_SRGB) { ALBEDO *= cold ? .67 : .61; }
     }
     float boundary = span*.5-max(abs(ground.x),abs(ground.y));
     float network_fade = clamp(span*.12,18.,60.);

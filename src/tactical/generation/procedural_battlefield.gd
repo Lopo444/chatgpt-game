@@ -134,12 +134,13 @@ func _create_environment()->void:
     sky.ground_horizon_color = sky.sky_horizon_color
     env.sky = Sky.new()
     env.sky.sky_material = sky
-    var panorama := Surfaces.texture("sky.hdr")
-    if panorama:
-        var sky_map := PanoramaSkyMaterial.new()
-        sky_map.panorama = panorama
-        sky_map.energy_multiplier = 0.45
-        env.sky.sky_material = sky_map
+    if "--field-climate-off" in OS.get_cmdline_user_args():
+        var panorama := Surfaces.texture("sky.hdr")
+        if panorama:
+            var sky_map := PanoramaSkyMaterial.new()
+            sky_map.panorama = panorama
+            sky_map.energy_multiplier = 0.45
+            env.sky.sky_material = sky_map
     env.background_mode = Environment.BG_SKY
     env.fog_enabled = true
     env.fog_light_color = sky.sky_horizon_color

@@ -73,7 +73,11 @@ func run() -> void:
 	field.orders.command(KEY_V)
 	field.hud.refresh(1.)
 	check(field.orders.actor == leader and not field.hud.group_strip.get_parent().visible,"Groups are hidden in direct control")
-	check(field.direct.handle(key(2)) and leader.kit.slot == 1,"First-person number still selects equipment")
+	var resume := InputEventKey.new()
+	resume.keycode = KEY_SPACE
+	resume.pressed = true
+	check(field.paused and field.direct.handle(resume) and not field.paused,"Direct control keeps planning paused until Space")
+	check(field.direct.handle(key(2)) and leader.kit.slot == 1,"First-person number still selects equipment after resuming")
 	field.hud.recall_control_group(9)
 	check(field.selected == [leader],"Groups cannot change selection in direct control")
 	field.direct.handle(key_v())

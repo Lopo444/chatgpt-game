@@ -56,7 +56,16 @@ func refresh_clock() -> void:
 	clock.text = "Earth   "+Time.get_datetime_string_from_unix_time(manager.game_state.simulation_unix_time,true).left(16)
 
 func _input(event: InputEvent) -> void:
-	if visible and field.field_control and field.direct.handle(event):
+	if not visible or not field.field_control:
+		return
+	# Campaign Space belongs to the foreground host, not to the hidden Earth
+	# UI or the direct-control handler that consumes foreground keys.
+	if event is InputEventKey and event.keycode==KEY_SPACE:
+		if event.pressed and not event.echo and not field.ended:
+			manager.toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
+	if field.direct.handle(event):
 		get_viewport().set_input_as_handled()
 
 func set_paused(value: bool) -> void:

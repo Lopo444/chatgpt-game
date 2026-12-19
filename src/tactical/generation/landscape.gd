@@ -14,6 +14,20 @@ const REGIONAL_GRASS_GRADE := {
     "temperate":Vector3(.90,1.0,.82),"forest":Vector3(.77,.91,.78),
     "coastal":Vector3(.98,.99,.79),"urban":Vector3(.93,.98,.86)
 }
+const FIELD_SKY := preload("res://src/tactical/generation/field_sky.gdshader")
+const CLIMATE_SCANS := {
+    "snow": ["res://assets/textures/ground/snow_03_diff_1k.jpg","res://assets/textures/ground/snow_03_nor_gl_1k.jpg"],
+    "desert": ["res://assets/textures/ground/sand_03_diff_1k.jpg","res://assets/textures/ground/sand_03_nor_gl_1k.jpg"]
+}
+const CLEAR_SKY := {
+    "temperate": [Color("487daf"),Color("a9c1d2"),.29],
+    "forest": [Color("406f99"),Color("adc0c7"),.36],
+    "coastal": [Color("4a88b1"),Color("b6d1d8"),.33],
+    "urban": [Color("5b7e9b"),Color("c3c9cb"),.32],
+    "desert": [Color("3b73a8"),Color("d6c6a8"),.13],
+    "snow": [Color("628fb4"),Color("bed3df"),.27]
+}
+
 var battle_crop := -1
 const GRASS_ALBEDO := preload("res://assets/textures/ground/sparse_grass_diff_2k.jpg")
 const RAIN_STREAK := preload("res://assets/textures/vfx/tex_rain_streak_v01.png")
@@ -53,6 +67,7 @@ var fir_distance := 178
 var shadow_range := 184
 var forward := false
 var lighting_enabled := true
+var climate_visuals := true
 var sun_shafts: MeshInstance3D
 
 func configure_quality(sun: DirectionalLight3D, env: Environment) -> void:
@@ -92,6 +107,7 @@ func weather_parameters(mat: ShaderMaterial) -> void:
 
 func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     lighting_enabled = not "--field-lighting-off" in OS.get_cmdline_user_args()
+    climate_visuals = not "--field-climate-off" in OS.get_cmdline_user_args()
     configure_quality(sun,env)
     set_physics_process(false)
     pilot_enabled = not "--weather-pilot-off" in OS.get_cmdline_user_args()
@@ -136,19 +152,10 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     env.fog_sky_affect = .67 if cloud else .24
     configure_indirect_and_shafts(sun,env,cloud)
     env.background_energy_multiplier = .66 if cloud else .88
-    if not cloud and env.sky.sky_material is ProceduralSkyMaterial:
-        var daylight := ProceduralSkyMaterial.new()
-        daylight.sky_top_color = Color("386998").lerp(Color("315777"),1.-day)
-        daylight.sky_horizon_color = env.fog_light_color.lightened(.12)
-        daylight.ground_horizon_color = daylight.sky_horizon_color
-        daylight.ground_bottom_color = Color("595345")
-        daylight.sun_angle_max = 9.
-        env.sky.sky_material = daylight
-    if optional_art and snow>0 and ResourceLoader.exists(ROOT+"winter.hdr"):
-        var panorama := PanoramaSkyMaterial.new()
-        panorama.panorama = load(ROOT+"winter.hdr")
-        panorama.energy_multiplier = .42
-        env.sky.sky_material = panorama
+    if climate_visuals:
+        configure_visual_sky(sun,env,day)
+    else:
+        configure_legacy_sky(env,day,cloud)
     if (wet>0 or sky_state=="snow") and DisplayServer.get_name()!="headless":
         make_weather()
         if wet > 0. and pilot_enabled:
@@ -158,6 +165,68 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
                 rain_splashes.terrain = g.terrain_services
                 add_child(rain_splashes)
     set_process(precipitation!=null)
+
+func configure_legacy_sky(env: Environment, day: float, cloud: bool) -> void:
+    # Fixed-camera A/B against the former presentation; no changes to weather.
+    if not cloud and env.sky.sky_material is ProceduralSkyMaterial:
+        var daylight := ProceduralSkyMaterial.new()
+        daylight.sky_top_color = Color("386998").lerp(Color("315777"),1.-day)
+        daylight.sky_horizon_color = env.fog_light_color.lightened(.12)
+        daylight.ground_horizon_color = daylight.sky_horizon_color
+        daylight.ground_bottom_color = Color("595345")
+        daylight.sun_angle_max = 9.
+        env.sky.sky_material = daylight
+    if optional_art and snow>0. and ResourceLoader.exists(ROOT+"winter.hdr"):
+        var panorama := PanoramaSkyMaterial.new()
+        panorama.panorama = load(ROOT+"winter.hdr")
+        panorama.energy_multiplier = .42
+        env.sky.sky_material = panorama
+
+
+func configure_visual_sky(sun: DirectionalLight3D, env: Environment, day: float) -> void:
+    var palette: Array = CLEAR_SKY.get(climate,CLEAR_SKY.temperate)
+    var top: Color = palette[0]
+    var horizon: Color = palette[1]
+    var cover: float = palette[2]
+    var clouds := Color("e7edf2")
+    var sun_power := 1.0
+    if sky_state == "clear":
+        var low_light := 1.-smoothstep(.22,.95,day)
+        top = top.lerp(Color("354d83"),low_light*.48)
+        horizon = horizon.lerp(Color("efbe94"),low_light*.69)
+        clouds = clouds.lerp(Color("f3ccaa"),low_light*.56)
+    else:
+        cover = {"rain":.95,"fog":.85,"overcast":.83,"snow":.92}.get(sky_state,.84)
+        var storm_top: Color = {
+            "rain":Color("526476"),"fog":Color("94a6ab"),
+            "overcast":Color("788594"),"snow":Color("8295a4")
+        }.get(sky_state,Color("788594"))
+        top = storm_top.lerp(top,.16)
+        horizon = env.fog_light_color.lerp(horizon,.25)
+        clouds = horizon.lerp(top,.30)
+        sun_power = .10 if sky_state=="overcast" else .025
+    if preset == "performance":
+        # Same atmosphere palette without custom per-pixel clouds.
+        var simple := ProceduralSkyMaterial.new()
+        simple.sky_top_color = top
+        simple.sky_horizon_color = horizon
+        simple.ground_horizon_color = horizon
+        simple.ground_bottom_color = Color("5e5b4d")
+        simple.sun_angle_max = 8. if sky_state=="clear" else 0.
+        env.sky.sky_material = simple
+        return
+    var detailed_sky := ShaderMaterial.new()
+    detailed_sky.shader = FIELD_SKY
+    detailed_sky.set_shader_parameter("zenith",top)
+    detailed_sky.set_shader_parameter("horizon",horizon)
+    detailed_sky.set_shader_parameter("cloud_tint",clouds)
+    detailed_sky.set_shader_parameter("sunlight",sun.light_color)
+    detailed_sky.set_shader_parameter("sun_direction",sun.global_basis.z.normalized())
+    detailed_sky.set_shader_parameter("sun_power",sun_power)
+    detailed_sky.set_shader_parameter("cloud_amount",cover)
+    detailed_sky.set_shader_parameter("cloud_phase",seed_offset * .0625)
+    env.sky.sky_material = detailed_sky
+
 
 func configure_indirect_and_shafts(sun: DirectionalLight3D, env: Environment, cloud: bool) -> void:
     if not lighting_enabled or preset == "performance":
@@ -254,7 +323,9 @@ func ground(mat: ShaderMaterial) -> void:
     if battle_crop>=0:
         mat.set_shader_parameter("region_grass_grade",REGIONAL_GRASS_GRADE.get(climate,Vector3.ONE))
         mat.set_shader_parameter("crop_row_spacing",CROPS.ROW_SPACING[battle_crop])
-    if climate in ["temperate","forest","coastal","urban"]:
+    mat.set_shader_parameter("climate_surface",0)
+    mat.set_shader_parameter("climate_scans",false)
+    if (not climate_visuals or snow==0.) and climate in ["temperate","forest","coastal","urban"]:
         mat.set_shader_parameter("near_surfaces",true)
         var soil_family: Array = CROP_SOILS[battle_crop if battle_crop>=0 else 0]
         var crop_albedo: Texture2D = FARM_ALBEDO if battle_crop<=0 else load(soil_family[0])
@@ -263,7 +334,21 @@ func ground(mat: ShaderMaterial) -> void:
         if preset!="performance":
             mat.set_shader_parameter("farm_normal",load(soil_family[1]))
             mat.set_shader_parameter("grass_normal",load("res://assets/textures/ground/sparse_grass_nor_gl_1k.jpg"))
-    if bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate)):
+    if climate_visuals and (snow>0. or climate=="desert"):
+        # Dedicated climate colors and near scans replace the optional generic
+        # trio for these two surfaces; no new texture units are required.
+        var cold := snow>0.
+        var family: Array = CLIMATE_SCANS["snow" if cold else "desert"]
+        mat.set_shader_parameter("climate_surface",1 if cold else 2)
+        mat.set_shader_parameter("mapped",false)
+        if preset!="performance":
+            var maps_available := ResourceLoader.exists(family[0],"Texture2D") and ResourceLoader.exists(family[1],"Texture2D")
+            if maps_available:
+                mat.set_shader_parameter("base0",load(family[0]))
+                mat.set_shader_parameter("data0",load(family[1]))
+                mat.set_shader_parameter("climate_scans",true)
+                terrain_material_source = "bundled snow" if cold else "bundled sand"
+    elif bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate)):
         mat.set_shader_parameter("mapped",true)
         mat.set_shader_parameter("offset",seed_offset)
         terrain_material_source = "regional"
