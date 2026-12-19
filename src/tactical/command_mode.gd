@@ -3,6 +3,9 @@ extends RefCounted
 var field
 var actor: TacticalUnit
 var old_camera: Transform3D
+var old_camera_position: Vector3
+var old_camera_angles: Vector2
+var rts_selection: Array = []
 var first_person := false
 const WeaponView = preload("res://src/tactical/weapon_view.gd")
 const ArmView = preload("res://src/tactical/arm_view.gd")
@@ -45,8 +48,13 @@ func leave(play_cue := false) -> void:
 	actor = null
 	field.direct.sync()
 	follow = false
+	field.camera_position = old_camera_position
+	field.camera_pitch = old_camera_angles.x
+	field.camera_yaw = old_camera_angles.y
 	field.camera.global_transform = old_camera
-	field.feedback = "RTS control"
+	field.hud.select_group(rts_selection)
+	rts_selection.clear()
+	field.feedback = "RTS control / %d selected" % field.selected.size()
 	if play_cue:
 		field.play_control_cue()
 
@@ -60,6 +68,7 @@ func toggle() -> void:
 	if not unit.deployed() or (unit.kind!="infantry" and not unit.kit.vehicle) or unit.shelter>=0:
 		field.feedback = "Select armor or infantry outside a building"
 		return
+	rts_selection = field.selected.duplicate()
 	field.hud.select_all(unit)
 	field.hud.stop_units()
 	field.boarding = false
@@ -67,6 +76,8 @@ func toggle() -> void:
 	field.selecting = false
 	field.selection_box.hide()
 	old_camera = field.camera.global_transform
+	old_camera_position = field.camera_position
+	old_camera_angles = Vector2(field.camera_pitch,field.camera_yaw)
 	normal_fov = field.camera.fov
 	eye_height = unit.kit.eye_height()
 	yaw = unit.kit.vehicle.yaw if unit.kit.vehicle else field.camera_yaw

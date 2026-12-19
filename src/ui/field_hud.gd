@@ -245,6 +245,16 @@ func stop_units() -> void:
 			unit.move_goal = unit.position
 			unit.target = null
 
+func select_group(candidates: Array) -> void:
+	for previous in field.selected:
+		if is_instance_valid(previous):
+			previous.select(false)
+	field.selected.clear()
+	for unit in candidates:
+		if is_instance_valid(unit) and unit.deployed() and unit.team == 0 and field.units.has(unit) and not field.selected.has(unit):
+			unit.select(true)
+			field.selected.append(unit)
+
 func select_all(only = null) -> void:
 	if only!=null:
 		for previous in field.selected:
