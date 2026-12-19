@@ -29,11 +29,30 @@ func release() -> void:
     locks.fill(Vector3.INF)
     normals.fill(Vector3.UP)
 
+# Phase 4 clips key rotations and hip translation, not scale. Writing a full
+# skeleton-space pose back through a bent parent decomposes its basis again
+# every sample. That feeds tiny scale errors into the next solve and stretches
+# the skin. Only author the parent-relative quaternion, never length or scale.
+static func orient(s: Skeleton3D, bone: int, target: Basis) -> void:
+    if not target.is_finite() or target.determinant()<=.000001:
+        return
+    var rotation := target.get_rotation_quaternion()
+    var parent := s.get_bone_parent(bone)
+    if parent>=0:
+        var basis := s.get_bone_global_pose(parent).basis
+        if not basis.is_finite() or basis.determinant()<=.000001:
+            return
+        rotation = basis.get_rotation_quaternion().inverse()*rotation
+    if rotation.is_finite() and rotation.length_squared()>.000001:
+        s.set_bone_pose_rotation(bone,rotation.normalized())
+
 # Law of cosines with reach limited to the original two segment lengths.
 static func solve(s: Skeleton3D, upper: int, joint: int, tip: int, point: Vector3, pole := Vector3.ZERO) -> void:
     var root := s.get_bone_global_pose(upper)
     var middle := s.get_bone_global_pose(joint)
     var end := s.get_bone_global_pose(tip).origin
+    if not root.is_finite() or not middle.is_finite() or not end.is_finite() or not point.is_finite() or not pole.is_finite():
+        return
     var first := root.origin.distance_to(middle.origin)
     var second := middle.origin.distance_to(end)
     var reach := point-root.origin
@@ -49,12 +68,12 @@ static func solve(s: Skeleton3D, upper: int, joint: int, tip: int, point: Vector
     var along := (d*d+first*first-second*second)/(2*d)
     var desired := axis*along+bend.normalized()*sqrt(maxf(0.,first*first-along*along))
     root.basis = Basis(Quaternion((middle.origin-root.origin).normalized(),desired.normalized()))*root.basis
-    s.set_bone_global_pose(upper,root)
+    orient(s,upper,root.basis)
     middle = s.get_bone_global_pose(joint)
     end = s.get_bone_global_pose(tip).origin
     var to_tip := root.origin+axis*d-middle.origin
     middle.basis = Basis(Quaternion((end-middle.origin).normalized(),to_tip.normalized()))*middle.basis
-    s.set_bone_global_pose(joint,middle)
+    orient(s,joint,middle.basis)
 
 func plant(field, dt: float, speed: float, weight: float, lateral: float, forward: float, turn: float) -> void:
     if legs.size()!=2 or hips<0 or not field or not field.has_method("terrain_height_at"):
@@ -75,7 +94,6 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
     var rotations: Array[Quaternion] = []
     var adjustment := .15
     var ground: float = field.terrain_height_at(origin)
-    var pelvis_pose := rig.get_bone_global_pose(hips)
     for i in 2:
         var chain := legs[i]
         var ankle := rig.get_bone_global_pose(chain[2]).origin
@@ -135,13 +153,15 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
         targets.append(local)
     var drop := clampf(minf(ground-origin.y,adjustment),-.31,.12)
     pelvis = lerpf(pelvis,drop,maxf(blend,.82) if drop<pelvis else blend)
-    pelvis_pose.origin.y += pelvis*influence
-    rig.set_bone_global_pose(hips,pelvis_pose)
+    var offset := Vector3.UP*pelvis*influence
+    var parent := rig.get_bone_parent(hips)
+    if parent>=0:
+        offset = rig.get_bone_global_pose(parent).basis.inverse()*offset
+    if offset.is_finite():
+        rig.set_bone_pose_position(hips,rig.get_bone_pose_position(hips)+offset)
     for i in 2:
         var chain := legs[i]
         var foot := rig.get_bone_global_pose(chain[2])
         var target := foot.origin.lerp(targets[i],influence)
         solve(rig,chain[0],chain[1],chain[2],target,Vector3.BACK)
-        foot.origin = rig.get_bone_global_pose(chain[2]).origin
-        foot.basis = Basis(rotations[i])*foot.basis
-        rig.set_bone_global_pose(chain[2],foot)
+        orient(rig,chain[2],Basis(rotations[i])*foot.basis)

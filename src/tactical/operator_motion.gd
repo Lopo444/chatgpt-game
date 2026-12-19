@@ -117,7 +117,7 @@ func correct_body(clip: String) -> void:
         var time := fmod(player.current_animation_position,aim.length)
         for bone in aim_tracks:
             var q := aim.rotation_track_interpolate(aim_tracks[bone],time)
-            rig.set_bone_pose_rotation(bone,rig.get_bone_pose_rotation(bone).slerp(q,upper_action))
+            rig.set_bone_pose_rotation(bone,rig.get_bone_pose_rotation(bone).slerp(q,upper_action).normalized())
     if spine>=0 and not transitional:
         var body := rig.get_bone_global_pose(spine)
         var limp := .0
@@ -126,7 +126,7 @@ func correct_body(clip: String) -> void:
         var bend := lean+(.045*wound if unit.medical.zone!="leg" else 0.)-flinch*.09
         var angles := Vector3(bend-elevation*.35,twist,limp+flinch*.052)
         body.basis = Basis.from_euler(angles*(.23 if posture==2 else 1.))*body.basis
-        rig.set_bone_global_pose(spine,body)
+        Limbs.orient(rig,spine,body.basis)
 
 var view_node: Node3D
 static var fabrics := {}
@@ -280,7 +280,7 @@ func clear_elbows() -> void:
         var goal := elbow+(radial.normalized()+outward).normalized()*(0.165-radial.length())
         var q := Quaternion((elbow-upper.origin).normalized(),(goal-upper.origin).normalized())
         upper.basis = Basis(Quaternion.IDENTITY.slerp(q,minf(1.0,0.36/maxf(0.001,q.get_angle()))))*upper.basis
-        rig.set_bone_global_pose(pair.x,upper)
+        Limbs.orient(rig,pair.x,upper.basis)
 
 # A cross-fade can emit mixer_applied more than once in a single advance.
 # Keep seeking and casualty playback working outside normal motion samples.
@@ -330,8 +330,7 @@ func align_weapon() -> void:
             var hand := rig.get_bone_global_pose(grip)
             Limbs.solve(rig,arms[1].x,arms[1].y,grip,a.lerp(anchor,strength),Vector3(-.6,-1,0))
             a = rig.get_bone_global_pose(grip).origin
-            hand.origin = a
-            rig.set_bone_global_pose(grip,hand)
+            Limbs.orient(rig,grip,hand.basis)
     var basis := Basis.looking_at(-axis.normalized(),Vector3.UP)
     var handle := Parts.socket(profile.grip)
     weapon.transform = Transform3D(basis,a-basis*handle)
@@ -348,8 +347,7 @@ func align_weapon() -> void:
             var offset := rig.get_bone_global_pose(palm).origin-b
             goal = goal.lerp(center-offset*.82+Vector3(.018,-.014,0),reload)
         Limbs.solve(rig,arms[0].x,arms[0].y,support,goal,Vector3(.6,-1,0))
-        hand.origin = rig.get_bone_global_pose(support).origin
-        rig.set_bone_global_pose(support,hand)
+        Limbs.orient(rig,support,hand.basis)
 
 func start(key: String, speed := 1.0, fade := 0.12, restart := false) -> void:
     var path := "ops/"+key
