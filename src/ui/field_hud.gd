@@ -19,6 +19,9 @@ var crew_panel := VBoxContainer.new()
 var stations := HBoxContainer.new()
 var crew_hint := Label.new()
 var strip := HBoxContainer.new()
+var group_strip := VBoxContainer.new()
+var group_buttons: Array[Button] = []
+var control_groups := {}
 var commands := GridContainer.new()
 var tick := 0.0
 var signature := ""
@@ -81,6 +84,7 @@ func setup(game) -> void:
 	map.get_parent().clip_contents = true
 	map.draw.connect(draw_map)
 	map.gui_input.connect(pan)
+	setup_control_groups()
 	box(Rect2(340,14,600,72),overview)
 	overview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	overview.modulate = MINT
@@ -159,6 +163,53 @@ func setup(game) -> void:
 	action(commands,"Select all",select_all)
 	for b in commands.get_children():
 		b.custom_minimum_size.x = 128
+
+func setup_control_groups() -> void:
+	box(Rect2(14,271,294,74),group_strip)
+	var hint := Label.new()
+	hint.text = "GROUPS   /   Ctrl + # save   /   Shift + # select"
+	hint.add_theme_font_size_override("font_size",12)
+	hint.modulate = MINT
+	group_strip.add_child(hint)
+	var row := HBoxContainer.new()
+	group_strip.add_child(row)
+	for slot in range(1,10):
+		var chip := action(row,str(slot),recall_control_group.bind(slot),"Ctrl + %d assigns the current selection" % slot)
+		chip.custom_minimum_size = Vector2(0,26)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.disabled = true
+		group_buttons.append(chip)
+
+func available_group_members(candidates: Array) -> Array:
+	var available := []
+	for unit in candidates:
+		if is_instance_valid(unit) and unit.get_parent() == field and unit.team == 0 and unit.deployed() and not available.has(unit):
+			available.append(unit)
+	return available
+
+func assign_control_group(slot: int) -> void:
+	if field.orders.actor or field.ended or slot < 1 or slot > group_buttons.size():
+		return
+	var choices := available_group_members(field.selected)
+	if choices.is_empty():
+		field.feedback = "Select units before assigning group %d" % slot
+		return
+	control_groups[slot] = choices
+	var chip := group_buttons[slot-1]
+	chip.disabled = false
+	chip.modulate = MINT
+	chip.tooltip_text = "%d assigned  /  Click or Shift + %d to select" % [choices.size(),slot]
+	field.feedback = "Group %d saved / %d units" % [slot,choices.size()]
+
+func recall_control_group(slot: int) -> void:
+	if field.orders.actor or field.ended:
+		return
+	var choices := available_group_members(control_groups.get(slot,[]))
+	if choices.is_empty():
+		field.feedback = "Group %d has no available units" % slot
+		return
+	select_group(choices)
+	field.feedback = "Group %d / %d selected" % [slot,field.selected.size()]
 
 func buy(category: String,title: String) -> void:
 	if field.purchase(category,title):
@@ -358,6 +409,7 @@ func refresh(dt: float) -> void:
 	strip.get_parent().visible = not direct and not field.selected.is_empty()
 	strip.get_parent().position.y = 652 if field.orders.actor else 542
 	commands.get_parent().visible = not field.orders.actor
+	group_strip.get_parent().visible = not field.orders.actor and not field.ended
 	roster.get_parent().get_parent().get_parent().visible = not field.orders.actor
 	var ids := PackedStringArray()
 	for u in field.selected:

@@ -337,6 +337,7 @@ func _unit_destroyed(unit: TacticalUnit) -> void:
 		orders.leave()
 	release_slot(units.find(unit))
 	selected.erase(unit)
+	unit.select(false)
 	operation.next = minf(operation.next,time_elapsed+1.)
 	if statistics != null:
 		statistics.record_loss(unit.team, unit.kind)
@@ -520,6 +521,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if orders.actor:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode >= KEY_1 and event.keycode <= KEY_9 and (event.ctrl_pressed or event.shift_pressed):
+			if not event.alt_pressed and not event.meta_pressed and event.ctrl_pressed != event.shift_pressed:
+				var slot: int = event.keycode - KEY_1 + 1
+				if event.ctrl_pressed:
+					hud.assign_control_group(slot)
+				else:
+					hud.recall_control_group(slot)
+				get_viewport().set_input_as_handled()
+			return
 		match event.keycode:
 			KEY_SPACE: paused = not paused
 			KEY_F9: triage.prioritize(self,_ground_at(get_viewport().get_mouse_position()))
