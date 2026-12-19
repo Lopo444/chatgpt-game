@@ -51,6 +51,10 @@ func build(t, body: StaticBody3D, visual: MeshInstance3D, arrays: Array) -> void
 			rebuild(at)
 
 func cell(p: Vector3) -> Vector2i:
+	# Match V2 triangle selection exactly, including floating-point ties at
+	# cell edges. Preserve the historical rounding for old impact records.
+	if terrain.region:
+		return Vector2i(((Vector2(p.x,p.z)/half+Vector2.ONE)*(.5*n)).clampf(0.,float(n))).mini(n-1)
 	return Vector2i(((Vector2(p.x,p.z)+Vector2.ONE*half)/pitch).floor()).clampi(0,n-1)
 
 func elevation(p: Vector3, key: Vector2i) -> float:

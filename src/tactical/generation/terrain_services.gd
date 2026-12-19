@@ -16,12 +16,16 @@ func surface_height(p: Vector3) -> float:
             return relief.elevation(p,key)
     return base_surface(p)
 
-func base_surface(p: Vector3) -> float:
+func base_surface(p: Vector3, include_impacts := false) -> float:
     var n := surface_resolution
     if n==0:
         return elevation_at(p)
     var grid := ((Vector2(p.x,p.z)/half_extent+Vector2.ONE)*(.5*n)).clampf(0.,float(n))
     var cell := Vector2i(grid).mini(n-1)
+    # V2 already computes the base cell. Reuse it for the sparse overlay
+    # instead of converting coordinates and clamping twice per height query.
+    if include_impacts and relief.samples.has(cell):
+        return relief.elevation(p,cell)
     var f := grid-Vector2(cell)
     var stride := n+1
     var i := cell.y*stride+cell.x
@@ -50,13 +54,13 @@ func configure(map_seed: int, bounds: float, height_scale: float) -> void:
     noise.fractal_gain = 0.48
 
 func elevation_at(position: Vector3) -> float:
+    if region and surface_resolution>0:
+        return base_surface(position,not relief.samples.is_empty())
     if not relief.samples.is_empty():
         var key: Vector2i = relief.cell(position)
         if relief.samples.has(key):
             return relief.elevation(position,key)
     if region:
-        if surface_resolution>0:
-            return base_surface(position)
         var p := Vector2(position.x,position.z)
         return plan.foundation(p,region.graded(p,plan))
     var edge_falloff := 1.0 - clampf(maxf(absf(position.x), absf(position.z)) / maxf(half_extent, 1.0), 0.0, 1.0)

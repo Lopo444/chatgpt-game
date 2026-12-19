@@ -26,7 +26,7 @@ func configure_quality(sun: DirectionalLight3D, env: Environment) -> void:
     var lite := preset=="performance"
     var high := preset=="high" and forward
     fir_distance = 104 if lite else (226 if high else 178)
-    shadow_range = 118 if lite else (264 if high else 184)
+    shadow_range = 118 if lite else (264 if high else 175)
     var cascades := forward and not lite
     sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if cascades else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
     sun.directional_shadow_split_1 = .061 if cascades else .18

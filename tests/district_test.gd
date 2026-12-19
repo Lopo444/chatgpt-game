@@ -19,6 +19,8 @@ func run() -> void:
         field.map_size = key
         root.add_child(field)
         field.set_physics_process(false)
+        if DisplayServer.get_name()!="headless":
+            await RenderingServer.frame_post_draw
         var plan = field.battlefield_generator.district
         var nav = field.navigation
         var terrain = field.terrain_services
@@ -79,13 +81,17 @@ func run() -> void:
         print(key," buildings ",buildings.size()," conflicts ",conflicts," overlap ",footprints," blocked ",closed," water ",water," tree_road ",trees)
         check(conflicts+footprints+closed+water+trees==0,"Spatial conflict "+key)
         for kind in ["infantry","vehicle"]:
-            check(nav.route(field.blue_spawn,field.red_spawn,kind).size()>0,"No crossing "+key)
+            for target in field.procedural_objectives+[field.red_spawn]:
+                var path = nav.route(field.blue_spawn,target,kind)
+                check(not path.is_empty() and path[-1].distance_to(target)<18.,"No route "+key+" "+kind+" "+str(target))
         for i in 10:
             field.show_tracer(Vector3.ZERO,Vector3.RIGHT*32,0,"service_rifle",i+1)
         check(field.tracers.size()==2 and field.tracers[0].fraction<.05,"Rifle cadence")
         field._clean_tracers(.5)
         check(field.tracers.is_empty(),"Expiry")
         field.free()
+        if DisplayServer.get_name()!="headless":
+            await RenderingServer.frame_post_draw
         await process_frame
     if not failed:
         print("District tests passed.")

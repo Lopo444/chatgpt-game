@@ -8,6 +8,8 @@ static func build(root: Node3D, extent: float, resolution: int, terrain: Tactica
     var count := resolution * 4
     for ring in 13:
         var distance := ring * 24.0
+        if terrain.region:
+            distance += maxf(0.,ring-4.)**2*18.
         for i in count:
             var u := float(i % resolution)/resolution
             var dir := Vector2(lerpf(-1,1,u),-1).rotated(PI/2*floori(float(i)/resolution))
@@ -16,7 +18,9 @@ static func build(root: Node3D, extent: float, resolution: int, terrain: Tactica
             var v := p*(extent+distance)
             var hill := 0.52 + 0.26*sin(v.x*0.043+v.z*0.028) + 0.22*cos(v.z*0.063-v.x*0.032)
             if terrain.region:
-                v.y = lerpf(edge,terrain.region.natural(Vector2(v.x,v.z)),smoothstep(0.,110.,distance))
+                var far_height := terrain.region.natural(Vector2(v.x,v.z))
+                var ridge := smoothstep(120.,960.,distance)*terrain.region.height*(1.35+hill*3.2)
+                v.y = lerpf(edge,far_height,smoothstep(0.,110.,distance))+ridge
             else:
                 v.y = edge + smoothstep(12,240,distance)*hill*53.0 - minf(distance*0.12,4.0)
             builder.set_uv(Vector2(v.x,v.z)/30.0)

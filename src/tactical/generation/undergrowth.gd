@@ -115,7 +115,7 @@ func batch(parent: Node3D, group: Array, id: int, distance: float) -> void:
     var node := MultiMeshInstance3D.new()
     node.multimesh = data
     node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-    if id==2 and palette.preset!="performance":
+    if id==2 and palette.preset=="high" and palette.forward:
         node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
     node.visibility_range_end = distance
     node.visibility_range_end_margin = 3.

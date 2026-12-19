@@ -82,6 +82,9 @@ void fragment() {
     c = mix(c,texture(base2,ground*.236).rgb,crust);
     vec4 d = mix(mix(a,b,dirt),r,crust);
     ALBEDO = c*(.81+.34*field)*mix(vec3(.84,.93,.71),vec3(1.08,1.02,.89),forest);
+    if(arid){
+        ALBEDO = c*mix(vec3(.84,.72,.60),vec3(1.,.92,.84),forest)*(.78+.29*field);
+    }
     ALBEDO = mix(ALBEDO,vec3(.79,.86,.93)*(.8+.27*field),frost*.56);
     vec2 dirt_xy = mat2(vec2(.8,.6),vec2(-.6,.8))*(b.rg*2.-1.);
     vec2 xy = mix(mix(a.rg*2.-1.,dirt_xy,dirt),r.rg*2.-1.,crust);

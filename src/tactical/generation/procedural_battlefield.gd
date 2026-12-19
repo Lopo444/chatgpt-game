@@ -828,7 +828,9 @@ func _structure(
     if dimensions!=Vector3.ZERO:
         size = dimensions
         body.rotation.y = heading
-    if cottage:
+    # Compact maps retain authored entrance/opening markers underneath
+    # the regional shell. Larger village lots use their original kit.
+    if cottage and half_extent>=500:
         var home := preload("res://src/tactical/generation/village_house.gd").new().make(index%4)
         home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
