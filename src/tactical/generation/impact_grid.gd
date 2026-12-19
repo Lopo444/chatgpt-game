@@ -204,11 +204,14 @@ func rebuild(tile: Vector2i) -> void:
 	var ids := PackedInt32Array()
 	var end := (tile+Vector2i.ONE*TILE).mini(n)
 	var width := end.x-tile.x+1
+	var steep_samples := 0
 	for z in range(tile.y,end.y+1):
 		for x in range(tile.x,end.x+1):
 			var k := z*(n+1)+x
 			verts.append(original[Mesh.ARRAY_VERTEX][k])
 			norms.append(original[Mesh.ARRAY_NORMAL][k])
+		if norms[-1].y < .985:
+			steep_samples += 1
 	shades.resize(verts.size())
 	shades.fill(Color.BLACK)
 	for z in range(tile.y,end.y):
@@ -239,4 +242,10 @@ func rebuild(tile: Vector2i) -> void:
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(mesh.get_faces())
 	parts[tile][0].mesh = mesh
+	# The Compatibility shadow map adds visible self-shadow bands on shallow
+	# terrain. Let flatter tiles receive prop shadows without casting their
+	# own; sustained slopes still cast ridge shadows.
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		var steep := steep_samples >= maxi(2,ceili(float(width*(end.y-tile.y+1))*.12))
+		parts[tile][0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if steep else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parts[tile][1].shape = shape

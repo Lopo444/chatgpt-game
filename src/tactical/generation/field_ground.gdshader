@@ -100,7 +100,24 @@ void fragment() {
     ROUGHNESS = clamp(d.b,.55,1.);
     METALLIC = regional ? 0. : 1.-d.a;
     }
+    float boundary = span*.5-max(abs(ground.x),abs(ground.y));
+    float network_fade = clamp(span*.12,18.,60.);
+    float land_blend = 1.;
     if(span>0.){
+        // Fade atlas land use into broad meadow colors, with no crop rows
+        // beyond the last playable field. Existing noise breaks up the verge.
+        float feather = clamp(span*.21,26.,110.);
+        float contour = (forest-.5)*min(feather*.76,32.)+(field-.5)*min(feather*.42,19.);
+        land_blend = smoothstep(0.,feather,boundary+contour)*smoothstep(0.,feather*.3,boundary);
+        if(!arid && snow<.1 && land_blend<.999){
+            float meadow = smoothstep(.25,.76,forest*.72+field*.28);
+            vec3 verge = mix(vec3(.96,.95,.90),vec3(.72,.88,.59),meadow);
+            ALBEDO *= mix(verge,vec3(1.),land_blend);
+        }
+    }
+    if(span>0. && boundary > -network_fade){
+        // Roads and streams keep their center color inside the playable field.
+        float networks = smoothstep(-network_fade,0.,boundary);
         vec4 zone = texture(atlas,ground/span+.5);
         float cross_row = dot(ground,row_axis);
         float rows = cos(cross_row*4.33323)*(1.-smoothstep(.12,.8,footprint));
@@ -108,22 +125,22 @@ void fragment() {
         if(snow<.1 && !arid && zone.a>.27 && zone.a<.45){
             vec3 harvest = mix(vec3(.73,1.01,.59),vec3(1.31,1.02,.49),smoothstep(.30,.35,zone.a));
             harvest = mix(harvest,vec3(.92,.64,.42),smoothstep(.36,.41,zone.a));
-            ALBEDO *= harvest*(.96+.10*rows-.13*tramline);
+            ALBEDO *= mix(vec3(1.),harvest*(.96+.10*rows-.13*tramline),land_blend);
         }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
-            ALBEDO *= zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72);
+            ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72),land_blend);
         }
         if(!arid && snow<.1 && zone.a>.09 && zone.a<.19){
             vec3 lawn = vec3(.127,.154,.064)*(.71+.49*field);
             if(OUTPUT_IS_SRGB) lawn = sqrt(lawn);
-            ALBEDO = mix(ALBEDO,lawn,.49);
+            ALBEDO = mix(ALBEDO,lawn,.49*land_blend);
         }
-        if(zone.a>.635 && zone.a<.698){ ALBEDO = mix(ALBEDO,vec3(.22,.195,.151)*(.78+.32*field)+grain*.044,.53); }
+        if(zone.a>.635 && zone.a<.698){ ALBEDO = mix(ALBEDO,vec3(.22,.195,.151)*(.78+.32*field)+grain*.044,.53*land_blend); }
         if(zone.a>.96){
-            ALBEDO = vec3(.035,.099,.108)+grain*.02;
-            ROUGHNESS = .27;
+            ALBEDO = mix(ALBEDO,vec3(.035,.099,.108)+grain*.02,networks);
+            ROUGHNESS = mix(ROUGHNESS,.27,networks);
         }
         float edge = zone.r*6.-1.4 + (field-.52)*.53;
-        float mask = smoothstep(-1.33,-.5,edge+grain*.46);
+        float mask = networks*smoothstep(-1.33,-.5,edge+grain*.46);
         if(mask>.001){
             float paved = smoothstep(-.52,.3,edge+grain*.24)*smoothstep(.3,.7,zone.g);
             vec3 stones = mapped ? texture(shoulder,ground*.42).rgb : vec3(.36,.31,.21);

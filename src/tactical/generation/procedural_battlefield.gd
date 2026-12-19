@@ -313,7 +313,10 @@ func _create_heightfield() -> void:
                 surface.set_shader_parameter("shoulder",Surfaces.texture("gravel_stones_color.jpg"))
                 surface.set_shader_parameter("paving_data",Surfaces.texture("asphalt_02_data.png"))
     terrain_body.add_child(terrain_visual)
-    preload("res://src/tactical/generation/field_backdrop.gd").build(root,half_extent,resolution,terrain_services,_ground_material())
+    # District roads are painted in the ground shader. Legacy roads use a
+    # separate pass and must not inherit it on the scenery mesh.
+    var backdrop_material := terrain_visual.material_override if district else _ground_material()
+    preload("res://src/tactical/generation/field_backdrop.gd").build(root,half_extent,resolution,terrain_services,backdrop_material,normals)
 
     #
     # Generate collision from the same terrain triangles.
