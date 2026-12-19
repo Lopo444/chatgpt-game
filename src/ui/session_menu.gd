@@ -198,7 +198,24 @@ func apply_display() -> void:
 	if window.mode!=mode:
 		window.mode = mode
 	var size = cfg.get_value("display","resolution",Vector2i.ZERO)
-	if not full and size in resolutions and window.size!=size:
+	var default_size := Vector2i(
+		int(ProjectSettings.get_setting("display/window/size/window_width_override",0)),
+		int(ProjectSettings.get_setting("display/window/size/window_height_override",0)))
+	# On an exactly matching display, Windows can clamp a decorated 1080p
+	# window below 1080p. Use a borderless window only for the native fit.
+	var saved_size: bool = size in resolutions
+	if not full and not window.is_embedded() and DisplayServer.get_name()!="headless":
+		var screen := window.current_screen
+		var launched_at_default := window.size.x==default_size.x and window.get_size_with_decorations().y>=default_size.y
+		var wants_default: bool = size==default_size if saved_size else launched_at_default
+		var native_fit := wants_default and default_size==DisplayServer.screen_get_size(screen)
+		if native_fit and not window.borderless:
+			window.borderless = true
+			window.position = DisplayServer.screen_get_position(screen)
+			window.size = default_size
+		elif saved_size and not native_fit and window.borderless:
+			window.borderless = false
+	if not full and saved_size and window.size!=size:
 		window.size = size
 	if cfg.has_section_key("display","vsync"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if cfg.get_value("display","vsync") else DisplayServer.VSYNC_DISABLED)
