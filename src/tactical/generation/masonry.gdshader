@@ -10,6 +10,8 @@ uniform int mode;
 uniform float wall_scale = 1.;
 uniform bool regional = false;
 uniform bool modern_cottage = false;
+uniform bool cottage_uv = false;
+uniform sampler2D chimney_brick : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool cottage_normals = true;
 uniform bool slate_roof = false;
 uniform float wet = 0.;
@@ -22,9 +24,11 @@ void vertex() {
     local = VERTEX;
     p = (MODEL_MATRIX * vec4(VERTEX,1.)).xyz;
     n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
-    vec3 t = abs(n.y)>.75 ? vec3(1,0,0) : normalize(cross(vec3(0,1,0),n));
-    TANGENT = normalize(inverse(mat3(MODEL_MATRIX)) * t);
-    BINORMAL = normalize(cross(NORMAL,TANGENT));
+    if (!cottage_uv) {
+        vec3 t = abs(n.y)>.75 ? vec3(1,0,0) : normalize(cross(vec3(0,1,0),n));
+        TANGENT = normalize(inverse(mat3(MODEL_MATRIX)) * t);
+        BINORMAL = normalize(cross(NORMAL,TANGENT));
+    }
 }
 void fragment() {
     float edge = breach>0. ? edge_distance(p) : 5.;
@@ -38,6 +42,10 @@ void fragment() {
         if (roof || wall) {
             vec2 uv = roof ? vec2(p.x,-p.z)*.36 :
                 vec2(abs(n.x)>abs(n.z) ? -sign(n.x)*p.z : sign(n.z)*p.x,-p.y)*(.34*wall_scale);
+            if (cottage_uv) {
+                // The roof UV follows the pitch and rotates with the house.
+                uv = UV;
+            }
             if (roof) {
                 color = texture(base1,uv).rgb;
                 if (cottage_normals) { material_data = texture(data1,uv); }
@@ -64,6 +72,15 @@ void fragment() {
             NORMAL_MAP = vec3(slope,sqrt(max(.01,1.-dot(slope,slope))))*.5+.5;
             AO = .86 + .14*material_data.a;
             AO_LIGHT_AFFECT = .10;
+        }
+        if (cottage_uv && COLOR.a>=.28 && COLOR.a<.30) {
+            vec2 brick_uv = vec2(abs(n.x)>abs(n.z) ? p.z : p.x,-p.y)*.53;
+            color = texture(chimney_brick,brick_uv).rgb * (.76+.28*COLOR.r);
+        } else if (cottage_uv && COLOR.a<=.17) {
+            // Small weather streaks on the new painted wood and stone trim.
+            float wash = sin(local.x*8.1+local.z*6.7+local.y*3.1);
+            float age = sin(local.x*3.5-local.z*4.6+local.y*1.8+wash);
+            color *= .98+.034*wash+.045*age;
         }
         ROUGHNESS = clamp(material_data.b,.55,.98);
         SPECULAR = .24;

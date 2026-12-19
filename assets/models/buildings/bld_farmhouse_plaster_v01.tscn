@@ -1,0 +1,29 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/buildings/bld_farmhouse_plaster_v01.glb" id="1"]
+[ext_resource type="Shader" path="res://src/tactical/generation/masonry.gdshader" id="2"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/plaster_color.jpg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/clay_tile_color.jpg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/plaster_data.png" id="5"]
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/clay_tile_data.png" id="6"]
+
+[ext_resource type="Texture2D" path="res://assets/textures/field_materials/brick_color.jpg" id="7"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_preview"]
+shader = ExtResource("2")
+shader_parameter/modern_cottage = true
+shader_parameter/cottage_uv = true
+shader_parameter/base0 = ExtResource("3")
+shader_parameter/base1 = ExtResource("4")
+shader_parameter/data0 = ExtResource("5")
+shader_parameter/data1 = ExtResource("6")
+shader_parameter/chimney_brick = ExtResource("7")
+
+[node name="PlasterFarmhouse" type="Node3D"]
+
+[node name="Source" parent="." instance=ExtResource("1")]
+
+[node name="Farmhouse" parent="Source" index="0"]
+material_override = SubResource("ShaderMaterial_preview")
+
+[editable path="Source"]

@@ -5,6 +5,8 @@ const MetadataScript = preload("res://src/tactical/generation/battlefield_metada
 const TerrainServicesScript = preload("res://src/tactical/generation/terrain_services.gd")
 const ReportScript = preload("res://src/tactical/generation/generation_report.gd")
 const Fieldstone = preload("res://assets/models/terrain/ter_fieldstone_weathered_v01.tscn")
+const Farmhouse = preload("res://assets/models/buildings/bld_farmhouse_plaster_v01.tscn")
+var farmhouse_mesh: Mesh
 const SIZE_HALF := {"small":70.0,"medium":100.0,"large":160.0,"huge":240.0,"local":500.0,"sector":1000.0,"region":2000.0,"theater":4000.0,"bavaria":1000.0,"ukraine":1000.0}
 var rng:=RandomNumberGenerator.new()
 var root:Node3D
@@ -831,9 +833,13 @@ func _structure(
     # Compact maps retain authored entrance/opening markers underneath
     # the regional shell. Larger village lots use their original kit.
     if cottage and half_extent>=500:
-        var home := preload("res://src/tactical/generation/village_house.gd").new().make(index%4,false)
         var finish := recipe if recipe in ["brick","farm"] else ("brick" if index%4==2 else "farm")
-        home.material_override = landscape.cottage_material(finish,index%4)
+        var home: MeshInstance3D
+        if recipe=="farm":
+            home = _farmhouse(index%4)
+        else:
+            home = preload("res://src/tactical/generation/village_house.gd").new().make(index%4,false)
+            home.material_override = landscape.cottage_material(finish,index%4)
         body.set_meta("visual_architecture",finish)
         home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
@@ -982,7 +988,8 @@ func _structure(
             kind = "apartments" if index%4 else "works"
         var assets: Array = landscape.catalog.shells[kind]
         if assets.all(func(key):return not landscape.optional_pair(key).is_empty()):
-            var cover := preload("res://src/tactical/generation/village_house.gd").new().regional(kind,style,landscape)
+            var cover := _farmhouse(style) if kind=="farm" else preload(
+                "res://src/tactical/generation/village_house.gd").new().regional(kind,style,landscape)
             for part in body.get_children():
                 if part is Node3D and not part is CollisionShape3D:
                     part.hide()
@@ -1018,6 +1025,22 @@ func _structure(
         obstacles.back().radius = Vector2(size.x,size.z).length()*.5
     obstacles.back()["cover"] = terrain_services.cover_features.back()
     report.increment("structures")
+
+func _farmhouse(style: int) -> MeshInstance3D:
+    # The wrapper is an authoring preview; each lot only needs one render node.
+    if farmhouse_mesh == null:
+        var asset := Farmhouse.instantiate()
+        farmhouse_mesh = asset.get_node("Source/Farmhouse").mesh
+        asset.free()
+    var shell := MeshInstance3D.new()
+    shell.name = "FarmhouseExterior"
+    shell.mesh = farmhouse_mesh
+    shell.set_meta("authored_farmhouse",true)
+    var finish := landscape.cottage_material("farm",style)
+    finish.set_shader_parameter("cottage_uv",true)
+    finish.set_shader_parameter("chimney_brick",preload("res://assets/textures/field_materials/brick_color.jpg"))
+    shell.material_override = finish
+    return shell
 
 func _create_forest_multimesh() -> void:
     var biome_density: float = float(
