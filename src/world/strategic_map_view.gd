@@ -6,6 +6,29 @@ var atlas := preload("res://src/world/earth_atlas.gd").new()
 var location := {}
 var operations = null
 var overlay := "Hybrid"
+var labels
+
+func _get_tooltip(at: Vector2) -> String:
+	if labels==null or map_mode!=MapMode.GLOBAL or dragging:
+		return ""
+	var item: Dictionary = labels.pick(at)
+	if item:
+		return item.tip
+	var pos := _screen_to_map(at)
+	pos.x = wrapf(pos.x,-180,180)
+	var code := atlas.code_at(pos.x,pos.y)
+	if code<=0:
+		return ""
+	var country: Dictionary = atlas.countries[code]
+	var region := world_simulation.subdivision_at(pos) if zoom>=12 else {}
+	return str(country.name)+("   /   "+str(region.name) if region.get("adm0")==country.id else "")+"\n%.2f° lat    %.2f° lon" % [pos.y,pos.x]
+
+func focus_point(pos: Vector2, scale: float) -> void:
+	zoom = clampf(scale,zoom_min,zoom_max)
+	camera_offset = pos
+	_clamp_camera_offset()
+	queue_redraw()
+
 
 func set_overlay(value: String) -> void:
 	overlay = value
@@ -69,6 +92,12 @@ func configure(
 	atlas.refresh(simulation, state)
 	set_map_mode(MapMode.GLOBAL)
 	_prepare_subdivision_geometry_cache()
+	if not labels:
+		labels = preload("res://src/ui/geo_labels.gd").new()
+		labels.setup(self)
+		mouse_exited.connect(func():
+			labels.hover = ""
+			labels.queue_redraw())
 	queue_redraw()
 
 
@@ -114,6 +143,8 @@ func get_map_mode() -> MapMode:
 
 
 func _draw() -> void:
+	if labels:
+		labels.queue_redraw()
 	if operations != null:
 		operations.queue_redraw()
 	if world_simulation == null or game_state == null:
@@ -257,6 +288,11 @@ func _draw_territory(territory_id: String) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and labels and not dragging:
+		var next: String = labels.pick(event.position).get("name","")
+		if next!=labels.hover:
+			labels.hover = next
+			labels.queue_redraw()
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event
 		if map_mode == MapMode.GLOBAL and mouse_event.button_index == MOUSE_BUTTON_RIGHT and operations != null:
@@ -293,7 +329,8 @@ func _gui_input(event: InputEvent) -> void:
 				if dragging and mouse_event.position.distance_to(drag_start) < 5.0:
 					if map_mode == MapMode.GLOBAL:
 						if operations == null or not operations.click(mouse_event.position,false,mouse_event.ctrl_pressed):
-							_select_region(mouse_event.position)
+							var target: Dictionary = labels.pick(mouse_event.position) if labels else {}
+							_select_region(_map_to_screen(target.pos) if target else mouse_event.position,target.get("name","") if target.get("city",false) else "")
 					elif map_mode == MapMode.SUBDIVISION:
 						_select_subdivision(mouse_event.position)
 					else:
@@ -336,7 +373,7 @@ func _select_nearest(screen_position: Vector2) -> void:
 		queue_redraw()
 
 
-func _select_region(screen_position: Vector2) -> void:
+func _select_region(screen_position: Vector2, city := "") -> void:
 	var map_position: Vector2 = _screen_to_map(screen_position)
 	map_position.x = wrapf(map_position.x, -180, 180)
 	var code := atlas.code_at(map_position.x, map_position.y)
@@ -350,10 +387,13 @@ func _select_region(screen_position: Vector2) -> void:
 		selected_region_id = candidate
 		region_selected.emit(candidate)
 	location = {"longitude": map_position.x, "latitude": map_position.y, "adm0": record.id, "region_id": selected_region_id}
+	if city:
+		location.city = city
 	var label := str(record.name)
 	var area := world_simulation.subdivision_at(map_position)
 	if area.get("adm0") == record.id:
 		location["territory_id"] = area.territory_id
+		location["area_name"] = area.name
 		label += " / " + str(area.name)
 	earth_inspected.emit(label, map_position)
 	queue_redraw()

@@ -14,10 +14,22 @@ var page := "Stock"
 var economy_tabs := {}
 var overlay := OptionButton.new()
 var resources := GridContainer.new()
-var context := PanelContainer.new()
-var province := ""
-var profile := Label.new()
-const LAYERS := {"Hybrid":"Satellite and borders","Political":"Sovereign borders","Terrain":"NASA Blue Marble   /   February 2004","Provinces":"Zoom to 18x for administrative boundaries","Control":"Zoom to 18x   /   Cyan controlled   /   Orange occupied","Roads":"Zoom to 64x   /   Gold roads   /   Blue rivers   /   Route grid","Economy":"Industries by reporting region","Supply":"Bars show available supply"}
+const UI = preload("res://src/ui/command_style.gd")
+var context = preload("res://src/ui/strategic_inspector.gd").new()
+var picker = preload("res://src/ui/campaign_picker.gd").new()
+var legend: Label
+var layer_buttons: Array[Button] = []
+const LAYERS := {
+	"Hybrid":"Relief + borders   /   Gold rings mark campaign capitals",
+	"Political":"Country colors   /   Gold selection",
+	"Terrain":"NASA Blue Marble   /   February 2004",
+	"Provinces":"Administrative borders from 14×   /   Gold selection",
+	"Control":"Cyan control   /   Orange occupation from 14×",
+	"Roads":"Gold roads   /   Blue rivers from 64×",
+	"Economy":"Plants per reporting region   /   Click a marker",
+	"Resources":"Regional output per hour   /   Fe = iron ore   /   Click for details",
+	"Supply":"Formation supply   /   Green available   /   Red low"
+}
 var preferences := ConfigFile.new()
 var main_menu_panel: PanelContainer
 var strategic_panel: PanelContainer
@@ -29,7 +41,6 @@ var status_label: Label
 var slot_title_label: Label
 var slot_status_label: Label
 var pause_button: Button
-var selected_country_label: Label
 var controlled_country_label: Label
 var territory_info_label: Label
 var economy_summary_label: Label
@@ -55,7 +66,6 @@ func _ready() -> void:
 		territory_info_label.text = message
 		_update_status(message))
 	_show_panel(main_menu_panel)
-	_update_selected_country_label()
 	_update_status("Ready")
 
 
@@ -63,16 +73,7 @@ func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	theme = Theme.new()
-	for key in ["normal","hover","pressed","hover_pressed","disabled","panel"]:
-		var style := StyleBoxFlat.new()
-		style.set_content_margin_all(9 if key=="panel" else 7)
-		style.set_corner_radius_all(4)
-		style.bg_color = Color({"panel":"0b1b29f7","normal":"20374b","hover":"305674","pressed":"086e71","hover_pressed":"087c7c","disabled":"162430"}[key])
-		style.border_color = Color("59d8c4") if "pressed" in key else Color("34516a")
-		style.border_width_bottom = 2
-		theme.set_stylebox(key,"PanelContainer" if key=="panel" else "Button",style)
-	theme.set_color("font_color","Label",Color("d8e7ef"))
+	theme = UI.theme()
 	var background := TextureRect.new()
 	background.texture = load("res://assets/world/political_earth.png")
 	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -86,8 +87,9 @@ func _build_ui() -> void:
 		"MERIDIAN   /   WORLD STRATEGY",
 		Vector2(540, 620)
 	)
-	_build_main_menu(main_menu_panel)
 	add_child(main_menu_panel)
+	main_menu_panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	picker.setup(self,main_menu_panel)
 
 	strategic_panel = _create_centered_panel(
 		"Strategic Command",
@@ -96,7 +98,7 @@ func _build_ui() -> void:
 	_build_strategic_screen(strategic_panel)
 	add_child(strategic_panel)
 	strategic_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	strategic_panel.offset_bottom = -40
+	strategic_panel.offset_bottom = -27
 
 	economic_panel = _create_centered_panel(
 		"Economic Management",
@@ -123,11 +125,15 @@ func _build_ui() -> void:
 
 	status_label = Label.new()
 	status_label.text = ""
+	status_label.add_theme_stylebox_override("normal",UI.box("0a1825",0))
 	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_label.clip_text = true
-	status_label.position = Vector2(0, 680)
-	status_label.size = Vector2(1280, 24)
 	add_child(status_label)
+	status_label.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
+	status_label.offset_top = -26
+	status_label.add_theme_font_size_override("font_size",13)
+	status_label.modulate = UI.MINT
+	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _connect_signals() -> void:
@@ -150,92 +156,43 @@ func _connect_signals() -> void:
 	game_manager.industry_constructed.connect(_on_industry_constructed)
 
 
-func _build_main_menu(panel: PanelContainer) -> void:
-	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
-	selected_country_label = Label.new()
-	selected_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(selected_country_label)
-
-	for country in game_manager.get_available_countries():
-		var country_id: String = country["id"]
-		var country_button: Button = _create_button(country["name"])
-		var country_color: Color = Color(country["color"])
-		country_button.add_theme_color_override("font_color", country_color.lightened(0.65))
-		country_button.add_theme_color_override(
-			"font_hover_color",
-			country_color.lightened(0.85)
-		)
-		country_button.pressed.connect(_on_country_button_pressed.bind(country_id))
-		country_buttons[country_id] = country_button
-		layout.add_child(country_button)
-
-	var new_game_button: Button = _create_button("New Game")
-	new_game_button.pressed.connect(_on_new_game_pressed)
-	layout.add_child(new_game_button)
-	resume_button.custom_minimum_size = Vector2(240,44)
-	resume_button.size_flags_horizontal = SIZE_SHRINK_CENTER
-	resume_button.pressed.connect(func(): game_manager.load_game(latest))
-	layout.add_child(resume_button)
-
-	var load_game_button: Button = _create_button("Load Game")
-	load_game_button.pressed.connect(_on_load_game_pressed)
-	layout.add_child(load_game_button)
-
-	var settings_button: Button = _create_button("Settings")
-	settings_button.pressed.connect(_on_settings_pressed)
-	layout.add_child(settings_button)
-
-	var exit_button: Button = _create_button("Exit")
-	exit_button.pressed.connect(_on_exit_pressed)
-	layout.add_child(exit_button)
-
+func manage_forces() -> void:
+	_on_global_map_pressed()
+	_show_panel(forces)
+	forces.open()
 
 func _build_strategic_screen(panel: PanelContainer) -> void:
-	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
-	layout.add_theme_constant_override("separation", 5)
-	var header := HBoxContainer.new()
-	layout.add_child(header)
-	layout.move_child(header, 0)
-	var title := layout.get_child(1) as Label
-	title.reparent(header)
-	title.add_theme_font_size_override("font_size", 19)
-	title.text = "MERIDIAN"
-	header.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_theme_constant_override("separation", 16)
-	date_label = Label.new()
-	date_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(date_label)
-
-	controlled_country_label = Label.new()
+	var layout: VBoxContainer = panel.get_node("Layout")
+	layout.get_child(0).hide()
+	layout.add_theme_constant_override("separation",0)
+	panel.add_theme_stylebox_override("panel",UI.box("0b1c29",0))
+	var header := UI.row(UI.panel(layout,"0a1825",9),7)
+	UI.badge(header,"meridian",44)
+	UI.label(header,"M E R I D I A N",16)
+	controlled_country_label = UI.label(header,"",16,UI.MINT)
+	UI.expand(controlled_country_label)
 	controlled_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(controlled_country_label)
-	indicators.add_theme_font_size_override("font_size",14)
-	indicators.add_theme_color_override("font_color",Color("7eeacb"))
 	header.add_child(indicators)
+	indicators.add_theme_font_size_override("font_size",13)
+	indicators.add_theme_color_override("font_color",UI.MUTED)
+	UI.expand(indicators)
+	date_label = UI.label(header,"",15,UI.GOLD)
+	pause_button = UI.button(header,"Pause",_on_pause_pressed,"Space   /   Toggle simulation")
+	for multiplier in SPEED_MULTIPLIERS:
+		var speed_button := UI.button(header,"%dx" % multiplier,_on_speed_pressed.bind(multiplier),"%d strategic minutes per second" % multiplier)
+		speed_button.toggle_mode = true
+		speed_buttons[multiplier] = speed_button
 
-	var map_mode_layout: HBoxContainer = HBoxContainer.new()
-	map_mode_layout.alignment = BoxContainer.ALIGNMENT_CENTER
-	header.add_child(map_mode_layout)
-
-	for key in LAYERS:
-		overlay.add_item(key)
-	overlay.item_selected.connect(_layer_selected)
-	overlay.tooltip_text = "Earth layers   /   Tab to cycle"
-	map_mode_layout.add_child(overlay)
-	var nation := _create_button("Country")
-	nation.tooltip_text = "Country report   /   E economy   /   M forces   /   Space pause   /   Esc close"
-	nation.pressed.connect(func():
-		context.visible = not context.visible
-		_profile())
-	map_mode_layout.add_child(nation)
-	var diplomacy := _create_button("Diplomacy")
-	diplomacy.pressed.connect(open_foreign)
-	map_mode_layout.add_child(diplomacy)
-	var reset := _create_button("World")
-	reset.pressed.connect(func(): map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL))
-	map_mode_layout.add_child(reset)
+	var action_layout := UI.row(UI.panel(layout,"102331",6))
+	UI.button(action_layout,"Country",func():
+		if context.visible and not context.area:
+			context.hide()
+		else:
+			context.open_nation(),"National statistics and reporting regions")
+	UI.button(action_layout,"Economy",_on_economy_pressed,"E   /   Inventories, production and construction")
+	UI.button(action_layout,"Forces",manage_forces,"M   /   Deployment, logistics and organization")
+	UI.button(action_layout,"Diplomacy",open_foreign,"D   /   Treaties and relations")
 	map_view = StrategicMapView.new()
-	map_view.custom_minimum_size = Vector2(760, 360)
 	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_view.territory_selected.connect(_on_territory_selected)
@@ -243,67 +200,17 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 	map_view.region_selected.connect(_on_region_selected)
 	map_view.subdivision_selected.connect(_on_subdivision_selected)
 	layout.add_child(map_view)
-
 	territory_info_label = Label.new()
 	territory_info_label.clip_text = true
-	territory_info_label.text = "Drag to pan   |   Scroll to zoom   |   Click to inspect or select a campaign country"
-	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	layout.add_child(territory_info_label)
 	map_view.operations = preload("res://src/ui/formation_layer.gd").new()
 	map_view.operations.setup(map_view,game_manager,territory_info_label)
-	map_view.add_child(context)
-	context.position = Vector2(14,14)
-	context.custom_minimum_size = Vector2(280,0)
-	context.add_child(profile)
-	context.hide()
-
-	var speed_layout: HBoxContainer = HBoxContainer.new()
-	speed_layout.alignment = BoxContainer.ALIGNMENT_CENTER
-	layout.add_child(speed_layout)
-
-	pause_button = _create_button("Pause")
-	pause_button.pressed.connect(_on_pause_pressed)
-	speed_layout.add_child(pause_button)
-
-	for multiplier in SPEED_MULTIPLIERS:
-		var speed_button: Button = _create_button("%dx" % multiplier)
-		speed_button.toggle_mode = true
-		speed_button.tooltip_text = "%d strategic minutes per second" % multiplier
-		speed_button.pressed.connect(_on_speed_pressed.bind(multiplier))
-		speed_buttons[multiplier] = speed_button
-		speed_layout.add_child(speed_button)
-
-	var action_layout: HBoxContainer = HBoxContainer.new()
-	action_layout.alignment = BoxContainer.ALIGNMENT_CENTER
-	speed_layout.add_child(action_layout)
-
-	var save_button: Button = _create_button("Save Game")
-	save_button.pressed.connect(_on_save_game_pressed)
-	action_layout.add_child(save_button)
-
-	var main_menu_button: Button = _create_button("Main Menu")
-	main_menu_button.pressed.connect(_on_main_menu_pressed)
-	action_layout.add_child(main_menu_button)
-
-	var economy_button: Button = _create_button("Economy")
-	economy_button.pressed.connect(_on_economy_pressed)
-	action_layout.add_child(economy_button)
-	var manage := _create_button("Forces")
-	manage.pressed.connect(func():
-		_on_global_map_pressed()
-		_show_panel(forces)
-		forces.open())
-	action_layout.add_child(manage)
-	var roster := _create_button("Cycle")
-	roster.tooltip_text = "Cycle line group, mobile group, then clear. Click home land to deploy. Right-click to move. Shift-right-click to halt."
-	roster.pressed.connect(func():
-		if map_view.map_mode != StrategicMapView.MapMode.GLOBAL:
-			_on_global_map_pressed()
-		map_view.operations.cycle())
-	action_layout.add_child(roster)
-	var battle := _create_button("Intercept")
-	battle.tooltip_text = "Pursue the nearest declared enemy within 150 km. Engage within 12 km. Right-click a marker to choose."
-	action_layout.add_child(battle)
+	context.setup(self)
+	UI.button(action_layout,"Cycle group",map_view.operations.cycle,"Cycle through formations. Right-click to move or Shift-right-click to halt.")
+	var battle := UI.button(action_layout,"Intercept",func():
+		if map_view.operations.battle_key!="":
+			game_manager.enter_battle(map_view.operations.battle_key)
+		else:
+			_update_status(game_manager.intercept_order(map_view.operations.selected)))
 	map_view.operations.intercept_button = battle
 	battle.disabled = true
 	map_view.operations.organize.connect(func():
@@ -311,26 +218,41 @@ func _build_strategic_screen(panel: PanelContainer) -> void:
 		forces.open()
 		forces.switch(true)
 		forces.command.select_ids(map_view.operations.picked))
-	battle.pressed.connect(func():
-		if map_view.operations.battle_key!="":
-			game_manager.enter_battle(map_view.operations.battle_key)
-		else:
-			_update_status(game_manager.intercept_order(map_view.operations.selected)))
 	var board := preload("res://src/ui/battle_board.gd").new()
 	board.name = "BattleBoard"
 	add_child(board)
 	board.setup(game_manager,map_view)
-	var battles := _create_button("Battles")
-	battles.pressed.connect(board.show_board)
-	action_layout.add_child(battles)
+	var battles := UI.button(action_layout,"Battles",board.show_board)
 	game_manager.battle_view_changed.connect(func(_active):
 		map_view.operations.update_status()
 		battles.text = "Battles (%d)" % game_manager.game_state.battles.size())
-	for row in [map_mode_layout, speed_layout, action_layout]:
-		for control in row.get_children():
-			if control is Button:
-				control.custom_minimum_size = Vector2(84 if control not in speed_buttons.values() else 54, 36)
+	UI.expand(UI.label(action_layout,""))
+	UI.button(action_layout,"Save game",_on_save_game_pressed)
+	UI.button(action_layout,"Main menu",_on_main_menu_pressed)
+	var bar := UI.row(UI.panel(layout,"0d2030",7),5)
+	UI.label(bar,"LAYERS  ",12,UI.MUTED)
+	for key in LAYERS:
+		var index := overlay.item_count
+		overlay.add_item(key)
+		var b := UI.button(bar,key,_layer_selected.bind(index),LAYERS[key])
+		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size",14)
+		layer_buttons.append(b)
+	overlay.hide()
+	bar.add_child(overlay)
+	overlay.item_selected.connect(_layer_selected)
+	UI.expand(UI.label(bar,""))
+	UI.button(bar,"World",_on_world_pressed,"Reset zoom and geographic center")
+	var footer := UI.row(UI.panel(layout,"071521",7),16)
+	legend = UI.label(footer,LAYERS.Hybrid,13,UI.GOLD)
+	footer.add_child(territory_info_label)
+	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	territory_info_label.add_theme_font_size_override("font_size",13)
+	UI.expand(territory_info_label)
 
+func _on_world_pressed() -> void:
+	context.hide()
+	map_view.set_map_mode(StrategicMapView.MapMode.GLOBAL)
 
 func _build_economic_screen(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout") as VBoxContainer
@@ -487,6 +409,7 @@ func _show_panel(panel: PanelContainer) -> void:
 	foreign.hide()
 	forces.visible = panel==forces
 	main_menu_panel.visible = panel == main_menu_panel
+	status_label.visible = not main_menu_panel.visible
 	if main_menu_panel.visible:
 		latest = 0
 		var stamp := ""
@@ -567,14 +490,6 @@ func _on_subdivision_selected(region_id: String) -> void:
 	)
 
 
-func _update_selected_country_label() -> void:
-	var country: Dictionary = game_manager.get_selected_country_definition()
-	if country.is_empty():
-		selected_country_label.text = "Selected country: None"
-	else:
-		selected_country_label.text = "Selected country: " + country["name"]
-
-
 func _update_controlled_country_label() -> void:
 	var country: Dictionary = game_manager.get_selected_country_definition()
 	if country.is_empty():
@@ -590,7 +505,7 @@ func _update_controlled_country_label() -> void:
 				total += 1
 		indicators.text = "%.1fM   /   Ready %d%%   /   %d battle%s" % [e.population/1e6,ready/(100.0*maxi(total,1)),state.battles.size(),"" if state.battles.size()==1 else "s"]
 		indicators.tooltip_text = "Population, mean formation readiness and ongoing engagements. D opens diplomacy."
-		controlled_country_label.text = country["name"] + "   /   $%d" % game_manager.game_state.economic_state.get(country.id,{}).get("treasury",0)
+		controlled_country_label.text = country["name"] + "   /   $"+UI.number(e.treasury)
 
 
 func _update_map_mode_controls() -> void:
@@ -602,11 +517,11 @@ func _update_map_mode_controls() -> void:
 func _configure_map() -> void:
 	territory_info_label.text = "Click land to inspect   |   Forces manages reserves   |   Right-click to move"
 	context.hide()
-	province = ""
 	map_view.configure(
 		game_manager.get_world_simulation(),
 		game_manager.get_game_state()
 	)
+	_layer_selected(overlay.selected)
 	_update_map_mode_controls()
 
 
@@ -695,7 +610,7 @@ func _update_speed_controls() -> void:
 
 func _on_new_game_pressed() -> void:
 	var index := clampi(int(preferences.get_value("display","speed",0)),0,3)
-	game_manager.start_new_game("",SPEED_MULTIPLIERS[index])
+	game_manager.start_new_game(picker.selected,SPEED_MULTIPLIERS[index])
 
 
 func _on_economy_pressed() -> void:
@@ -704,7 +619,7 @@ func _on_economy_pressed() -> void:
 
 
 func _on_country_button_pressed(country_id: String) -> void:
-	game_manager.select_country(country_id)
+	picker.choose(country_id,true)
 
 
 func _on_load_game_pressed() -> void:
@@ -808,7 +723,7 @@ func _on_game_error(message: String) -> void:
 
 func _on_simulation_advanced() -> void:
 	if context.visible:
-		_profile()
+		context.refresh()
 	_update_date_label()
 	_update_controlled_country_label()
 	if economic_panel.visible:
@@ -826,7 +741,6 @@ func _on_pause_changed(_paused: bool) -> void:
 func _on_country_selected(_country_id: String) -> void:
 	if foreign.visible or forces.visible or economic_panel.visible:
 		_show_panel(strategic_panel)
-	_update_selected_country_label()
 	_update_controlled_country_label()
 
 
@@ -835,6 +749,11 @@ func _on_territorial_change(_change: Dictionary) -> void:
 
 
 func _on_economy_updated(_country_id: String) -> void:
+	if context.visible and context.country==_country_id:
+		context.last = ""
+		context.refresh()
+	if map_view.labels and map_view.overlay in ["Resources","Economy"]:
+		map_view.labels.queue_redraw()
 	if economic_panel.visible:
 		_update_economy_summary()
 
@@ -871,11 +790,8 @@ func _on_territory_selected(territory_id: String) -> void:
 
 
 func _inspect_earth(label: String, coordinates: Vector2) -> void:
-	province = label
 	if not economic_panel.visible and not forces.visible and not foreign.visible:
-		context.visible = game_manager.game_state.economic_state.has(map_view.location.get("adm0",""))
-		if context.visible:
-			_profile()
+		context.inspect(label)
 	var status := "Inspection only" if map_view.selected_region_id.is_empty() else "Campaign country"
 	var area: String = map_view.location.get("territory_id","")
 	if game_manager.game_state.occupations.has(area):
@@ -904,30 +820,13 @@ func _on_region_selected(region_id: String) -> void:
 	]
 
 func _layer_selected(index: int) -> void:
+	overlay.select(index)
+	for i in layer_buttons.size():
+		layer_buttons[i].set_pressed_no_signal(index==i)
 	var key: String = overlay.get_item_text(index)
 	map_view.set_overlay(key)
-	_update_status(LAYERS[key])
-
-func _profile() -> void:
-	var state := game_manager.game_state
-	var id := state.selected_country_id
-	if not province.is_empty() and state.economic_state.has(map_view.location.get("adm0","")):
-		id = map_view.location.adm0
-	var e: Dictionary = state.economic_state[id]
-	var people := 0
-	for g in state.formations.values():
-		if g.owner==id:
-			people += int(g.personnel)
-	var d: Dictionary = state.depots[id]
-	profile.text = "%s   /   NATIONAL REPORT\n\nTreasury     $%d\nPopulation     %d\nEmployed     %d\nIndustries     %d\n\nPersonnel     %d\nReserves     %d\nOrders     %d\n\nCountry to close" % [id.to_upper(),e.treasury,e.population,e.employed_workforce,e.industries.size(),people,d.stock.personnel,d.queue.size()]
-	if not province.is_empty() and map_view.location.get("adm0")==id:
-		var region: String = map_view.location.get("territory_id","")
-		var holder: String = state.occupations.get(region,state.territorial_control.get(region,{}).get("controller_country_id",id))
-		var present := 0
-		for key in state.formations:
-			if not state.formations[key].origin.is_empty() and game_manager.formation_location(key).get("territory_id")==region:
-				present += 1
-		profile.text += "\n\n"+province+"\nControl   "+holder.to_upper()+"\nForces   "+str(present)+"    /    "+game_manager.routes.relation(state.selected_country_id,id)
+	legend.text = LAYERS[key]
+	_update_status("Tab cycles layers    /    Scroll to zoom    /    Drag to pan    /    Click land to inspect")
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not strategic_panel.visible or not event is InputEventKey or not event.pressed or event.echo:

@@ -238,7 +238,7 @@ func update_status() -> void:
 func _draw() -> void:
 	if view.map_mode != 0 or not manager.game_active:
 		return
-	if view.zoom >= (18.0 if view.overlay in ["Control","Provinces"] else 64.0):
+	if view.zoom >= (14.0 if view.overlay in ["Control","Provinces","Economy","Resources"] else 22.0):
 		var extent: Vector2 = view.size/view.zoom
 		var bounds := Rect2(view.camera_offset-extent*0.5,extent)
 		var scale_xy := Vector2(view.zoom,-view.zoom)
@@ -251,7 +251,7 @@ func _draw() -> void:
 			for ring in part[1]:
 				if view.overlay=="Control" and holder!="":
 					draw_polyline(ring,Color("ff8557") if occupied else Color("69eacd"),3.0/view.zoom)
-				draw_polyline(ring,Color("#ffdd88") if highlight else Color("#f2eee69c"),-1)
+				draw_polyline(ring,Color("#ffdd88") if highlight else Color("#f2eee698"),3./view.zoom if highlight else -1)
 		draw_set_transform(Vector2.ZERO)
 	var state := manager.game_state
 	_draw_context(state)
@@ -293,17 +293,6 @@ func _draw() -> void:
 func _draw_context(state: GameState) -> void:
 	if view.overlay=="Roads" and view.zoom>=64:
 		_draw_roads()
-	if view.overlay=="Economy":
-		var totals := {}
-		for plant in state.economic_state[state.selected_country_id].industries.values():
-			if plant.has("region_id"):
-				totals[plant.region_id] = totals.get(plant.region_id,0)+1
-		for id in totals:
-			if view.parsed_subdivision_geometries.has(id):
-				var ids: Array[String] = [id]
-				var p: Vector2 = view._map_to_screen(view._get_subdivision_bounds(ids).get_center())
-				draw_circle(p,13,Color("173e4e"))
-				draw_string(ThemeDB.fallback_font,p+Vector2(-5,5),str(totals[id]))
 	for battle in state.battles.values():
 		var p: Vector2 = view._map_to_screen(Forces.xy(battle.site))
 		draw_circle(p,24,Color("ff8053"),false,2)

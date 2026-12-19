@@ -27,7 +27,7 @@ void fragment() {
 		bool edge = country(texture(TEXTURE, UV + vec2(TEXTURE_PIXEL_SIZE.x,0.0)).rg) != id ||
 			country(texture(TEXTURE, UV + vec2(0.0,TEXTURE_PIXEL_SIZE.y)).rg) != id;
 		if (edge && tint>0.02) fill = mix(texelFetch(palette, ivec2(id, 1), 0).rgb,vec3(0.95,0.95,0.83),0.64);
-		if (id == selected) fill = mix(fill, vec3(1.0,0.79,0.33), edge ? 1.0 : 0.55);
+		if (id == selected) fill = mix(fill, vec3(1.0,0.79,0.33), edge ? 1.0 : mix(0.55,0.12,smoothstep(10.0,22.0,scale_px)));
 	}
 	COLOR = vec4(fill,1.0);
 }
