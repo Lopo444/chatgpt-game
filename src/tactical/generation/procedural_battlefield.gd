@@ -424,6 +424,8 @@ func _ground_material() -> Material:
         surface.set_shader_parameter("soil", fallback_color)
         Surfaces.bind_maps(surface,Surfaces.COVER.get(biome,Surfaces.COVER.temperate))
         landscape.ground(surface)
+        if landscape.preset!="performance" and "--crop-verge-blend" in OS.get_cmdline_user_args():
+            surface.set_shader_parameter("crop_verge_blend",true)
         surface.set_shader_parameter("wheat_tint",CropFields.tint(0,CropFields.stage(0,crop_month)))
         surface.set_shader_parameter("corn_tint",CropFields.tint(1,CropFields.stage(1,crop_month)))
         surface.set_shader_parameter("sunflower_tint",CropFields.tint(2,CropFields.stage(2,crop_month)))

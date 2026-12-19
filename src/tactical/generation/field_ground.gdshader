@@ -35,6 +35,7 @@ uniform vec2 offset;
 uniform vec2 row_axis = vec2(1.,0.);
 uniform int detail_level = 1;
 uniform int battle_crop = -1;
+uniform bool crop_verge_blend = false;
 uniform float crop_row_spacing = 1.45;
 uniform vec3 region_grass_grade = vec3(1.0);
 uniform vec3 wheat_tint = vec3(1.19,1.00,.59);
@@ -54,6 +55,12 @@ float patch(vec2 p) {
     vec2 f = smoothstep(vec2(0.), vec2(1.), fract(p));
     return mix(mix(hash_grid(i), hash_grid(i+vec2(1,0)), f.x),
                mix(hash_grid(i+vec2(0,1)), hash_grid(i+vec2(1)), f.x), f.y);
+}
+
+float grass_photo_detail(vec3 color, bool display_srgb) {
+    float luma = dot(color,vec3(.2126,.7152,.0722));
+    float mean = display_srgb ? .245 : .048;
+    return clamp((luma/mean-1.)*.61,-.33,.37);
 }
 
 void vertex() {
@@ -198,14 +205,49 @@ void fragment() {
         bool graded_access = !arid && climate_surface==0 && snow<.1;
         float access_signal = graded_access ? max(0.,zone.b-2.*zone.r) : 0.;
         float typed_verge = smoothstep(.012,.34,access_signal)*smoothstep(.48,.535,zone.a);
-        if (battle_crop>=0 && crop) {
-            // Land IDs are discrete. A filtered blend between grass, yard and
-            // water can otherwise resemble another crop at the boundary.
+        float crop_verge = 0.;
+        float meadow_verge = 0.;
+        if (battle_crop>=0 && (crop || (crop_verge_blend && zone.a>.40 && zone.a<.54))) {
+            // Keep discrete crop IDs. For rendering only, check the directly
+            // adjacent source texels on the crop side of an actual meadow.
             ivec2 extent = textureSize(atlas,0);
-            ivec2 cell = clamp(ivec2((ground/span+.5)*vec2(extent)),ivec2(0),extent-1);
-            float raw = texelFetch(atlas,cell,0).a;
-            crop = raw>.27 && raw<.45;
+            vec2 atlas_cell = (ground/span+.5)*vec2(extent);
+            ivec2 cell = clamp(ivec2(atlas_cell),ivec2(0),extent-1);
+            vec4 raw = texelFetch(atlas,cell,0);
+            bool raw_crop = raw.a>.27 && raw.a<.45;
+            bool raw_meadow = abs(raw.a-.55)<.012;
+            if (crop) { crop = raw_crop; }
+            float texel_metres = span/float(extent.x);
+            float close_edge = 1.-smoothstep(.40,1.02,ground_footprint/texel_metres);
+            bool toward_other = (raw_crop && zone.a>raw.a+.011) || (raw_meadow && zone.a<raw.a-.011);
+            if (crop_verge_blend && toward_other && close_edge>.015 && !arid
+                    && climate_surface==0 && snow<.1 && raw.r<.004 && raw.b<.004
+                    && zone.r<.025 && zone.b<.025) {
+                vec2 p = fract(atlas_cell)-.5;
+                vec2 to_side = .5-abs(p);
+                float width = .44+.06*grain;
+                for (int axis=0; axis<2; axis++) {
+                    if (to_side[axis]>=width) { continue; }
+                    ivec2 step_dir = ivec2(0);
+                    step_dir[axis] = p[axis]>=0. ? 1 : -1;
+                    vec4 adjacent = texelFetch(atlas,clamp(cell+step_dir,ivec2(0),extent-1),0);
+                    if (adjacent.r>=.004 || adjacent.b>=.004) { continue; }
+                    float edge = 1.-smoothstep(0.,width,to_side[axis]);
+                    if (raw_crop && abs(adjacent.a-.55)<.012) {
+                        crop_verge = max(crop_verge,edge);
+                    } else if (raw_meadow && adjacent.a>.27 && adjacent.a<.45) {
+                        meadow_verge = max(meadow_verge,edge);
+                    }
+                }
+                // At the sunflower edge filtered alpha can exceed .45
+                // while the actual texel is still crop. Never paint beyond
+                // that true crop texel, and keep the old rule at distance.
+                if (crop_verge>.0 && close_edge>.50) { crop = true; }
+                crop_verge *= close_edge;
+                meadow_verge *= close_edge;
+            }
         }
+        vec3 verge_base = ALBEDO*mix(vec3(1.),region_grass_grade,land_blend);
         // Keep the map-scale material for distant pixels. The near scan
         // restores soil clods and roots at roughly its original 2 m scale.
         float scan_weight = 0.;
@@ -258,11 +300,23 @@ void fragment() {
                     // Reference mean of the bundled sparse-grass scan in each
                     // renderer's color space, with no second texture lookup.
                     float meadow = smoothstep(.49,.535,zone.a)*(1.-smoothstep(.567,.62,zone.a));
-                    meadow = max(meadow,typed_verge);
+                    meadow = max(max(meadow,typed_verge),meadow_verge);
                     float photo_luma = dot(scan,vec3(.2126,.7152,.0722));
                     float photo_mean = OUTPUT_IS_SRGB ? .245 : .048;
                     float clumps = clamp((photo_luma/photo_mean-1.)*.61,-.33,.37);
                     scan_color = mix(scan_color,ALBEDO*(1.+clumps),meadow);
+                }
+                if (crop_verge>.015) {
+                    // Use the same native metre-scale photo coordinates and
+                    // gradient footprint as the meadow across the boundary.
+                    // This tap is limited to the cropped half-texel fringe;
+                    // use luminance, never the scan's gold/brown chroma.
+                    vec2 grass_uv = vec2(ground.x,-ground.y)*scans_per_metre+vec2(forest,field)*.09;
+                    vec2 grass_dx = vec2(world_dx.x,-world_dx.y)*scans_per_metre;
+                    vec2 grass_dy = vec2(world_dy.x,-world_dy.y)*scans_per_metre;
+                    vec3 grass_scan = textureGrad(grass_albedo,grass_uv,grass_dx,grass_dy).rgb;
+                    float meadow_gain = grass_photo_detail(grass_scan,OUTPUT_IS_SRGB)*scan_weight*.93;
+                    verge_base *= 1.+meadow_gain;
                 }
                 ALBEDO = mix(ALBEDO,scan_color,scan_weight*.93);
                 ROUGHNESS = mix(ROUGHNESS,crop ? .88 : .94,scan_weight);
@@ -273,7 +327,7 @@ void fragment() {
                     vec2 normal_world = u*xy.x+v*xy.y;
                     xy = vec2(normal_world.x,-normal_world.y)*(tilled_corn ? .24 : (crop ? .56 : .50));
                     vec3 combined = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
-                    NORMAL_MAP = mix(NORMAL_MAP,combined,scan_weight*bump*.85);
+                    NORMAL_MAP = mix(NORMAL_MAP,combined,scan_weight*bump*.85*(1.-crop_verge));
                 }
             }
         }
@@ -289,7 +343,13 @@ void fragment() {
             float row_color = mix(.98,1.,scan_weight)+mix(.084,.028,scan_weight)*rows*row_depth
                 -mix(.108,.076,scan_weight)*tramline*row_depth;
             ALBEDO *= mix(vec3(1.),mix(harvest,vec3(1.),max(scan_weight*.74,soil_grade*.56))*row_color,land_blend);
-        }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
+            // Keep a little finished soil color and contrast instead of
+            // laying a clean bright-green strip along the cultivated edge.
+            float verge_mix = crop_verge*land_blend*.87;
+            float field_luma = dot(verge_base,vec3(.2126,.7152,.0722));
+            vec3 worn_verge = mix(verge_base,vec3(field_luma),.07);
+            ALBEDO = mix(ALBEDO,worn_verge,verge_mix);
+        }else if(snow<.1 && !arid && ((zone.a>.48 && zone.a<.95) || meadow_verge>.0)){
             vec3 meadow = battle_crop>=0 ? region_grass_grade : vec3(.82,.99,.72);
             ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : meadow,land_blend);
         }
