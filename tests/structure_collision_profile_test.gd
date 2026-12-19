@@ -11,6 +11,8 @@ func expect(ok:bool, label:String) -> void:
         failures+=1
         printerr("FAIL ",label)
 func run() -> void:
+    check_stacked_windows()
+    check_multi_face_budget()
     var a:Dictionary=PROFILE.compile(W,.24,[DOOR,WINDOW])
     expect(not a.is_empty(),"Valid exact Grade C box profile")
     expect(a==PROFILE.compile(W,.24,[WINDOW,DOOR]),"Reversed authored order compiles identically")
@@ -70,3 +72,87 @@ func motion_fraction(space:PhysicsDirectSpaceState3D,capsule:CapsuleShape3D,
     query.margin=.001
     var fractions:=space.cast_motion(query)
     return fractions[0] if not fractions.is_empty() else 0.
+
+func check_stacked_windows() -> void:
+    var size := Vector3(12.,10.,8.)
+    var cuts: Array[Dictionary] = []
+    for i in 4:
+        cuts.append({"id":"stack_%d"%i,"face":"front","kind":"window",
+            "rect":Rect2(-1.,1.+2.*i,2.,1.)})
+    var plan := PROFILE.compile(size,.24,cuts)
+    expect(not plan.is_empty(),"Stacked apertures compile")
+    if plan.is_empty():
+        return
+    cuts.reverse()
+    expect(plan==PROFILE.compile(size,.24,cuts),"Compact partition is independent of source order")
+    var front: Array[Dictionary] = []
+    for box: Dictionary in plan.boxes:
+        if box.id.begins_with("wall:front:"):
+            front.append(box)
+    expect(front.size()==7,"Four stacked apertures use seven wall boxes instead of thirteen")
+    expect(plan.boxes.size()==11,"Remaining walls and floor keep the same shape budget")
+    check_coverage(front,cuts)
+    # A different arrangement needs horizontal spans; do not always transpose.
+    for i in cuts.size():
+        cuts[i].rect=Rect2(-4.+2.2*i,3.,1.2,1.)
+    var side_by_side := PROFILE.compile(size,.24,cuts)
+    expect(not side_by_side.is_empty(),"Row of four apertures compiles")
+    if side_by_side.is_empty():
+        return
+    front.clear()
+    for box: Dictionary in side_by_side.boxes:
+        if box.id.begins_with("wall:front:"):
+            front.append(box)
+    expect(front.size()==7 and side_by_side.boxes.size()==11,
+        "Side-by-side apertures retain the cheaper horizontal partition")
+    check_coverage(front,cuts)
+
+func check_coverage(panels: Array[Dictionary], cuts: Array[Dictionary]) -> void:
+    var x_edges: Array[float] = [-6.,6.]
+    var y_edges: Array[float] = [0.,10.]
+    var panel_rects: Array[Rect2] = []
+    for box: Dictionary in panels:
+        var center: Vector3 = box.center
+        var dims: Vector3 = box.size
+        var panel := Rect2(Vector2(center.x-dims.x*.5,center.y-dims.y*.5),Vector2(dims.x,dims.y))
+        panel_rects.append(panel)
+        x_edges.append_array([panel.position.x,panel.end.x])
+        y_edges.append_array([panel.position.y,panel.end.y])
+    for aperture: Dictionary in cuts:
+        var rect: Rect2 = aperture.rect
+        x_edges.append_array([rect.position.x,rect.end.x])
+        y_edges.append_array([rect.position.y,rect.end.y])
+    x_edges.sort()
+    y_edges.sort()
+    for ix in x_edges.size()-1:
+        if x_edges[ix+1]-x_edges[ix]<.00001:
+            continue
+        for iy in y_edges.size()-1:
+            if y_edges[iy+1]-y_edges[iy]<.00001:
+                continue
+            var p := Vector2((x_edges[ix]+x_edges[ix+1])*.5,(y_edges[iy]+y_edges[iy+1])*.5)
+            var solid := Rect2(-6.,0.,12.,10.).has_point(p)
+            for aperture: Dictionary in cuts:
+                var rect: Rect2 = aperture.rect
+                if rect.has_point(p):
+                    solid = false
+            var count := 0
+            for panel: Rect2 in panel_rects:
+                if panel.has_point(p):
+                    count += 1
+            expect(count==int(solid),"One box per solid wall cell, zero per opening: "+str(p))
+
+func check_multi_face_budget() -> void:
+    var apertures: Array[Dictionary] = []
+    for face: String in ["front","back","left","right"]:
+        for i in 8:
+            apertures.append({"id":"%s_%d"%[face,i],"face":face,"kind":"window",
+                "rect":Rect2(-.75,.5+i,1.5,.45)})
+    var plan := PROFILE.compile(Vector3(16.,9.,12.),.24,apertures)
+    expect(not plan.is_empty(),"32 aligned apertures stay under the hard shape limit")
+    if not plan.is_empty():
+        expect(plan.boxes.size()==45,"32 apertures require 45 boxes, not the former 101")
+    var too_many := apertures.duplicate()
+    too_many.append({"id":"ninth_front","face":"front","kind":"window","rect":Rect2(3.,3.,1.,.5)})
+    expect(PROFILE.compile(Vector3(16.,9.,12.),.24,too_many).is_empty(),
+        "Global and per-face opening safeguards are unchanged")

@@ -147,46 +147,67 @@ static func _walls(
 ) -> bool:
 	# Front and back own the corners. Side panels terminate at their inner edges.
 	var span := half.x if _along_x(face) else half.z - thickness
-	var levels: Array[float] = [0.0, top]
+	var horizontal: Array[Rect2] = []
 	for cut: Dictionary in cuts:
-		var r: Rect2 = cut.rect
-		if not levels.has(r.position.y):
-			levels.append(r.position.y)
-		if not levels.has(r.end.y):
-			levels.append(r.end.y)
+		horizontal.append(cut.rect)
+	var panels := _sweep_panels(-span, span, 0.0, top, horizontal)
+	if cuts.size() > 1:
+		# Vertically stacked openings can share uninterrupted full-height jambs.
+		# Use the smaller exact partition; preserve old ordering on a tie.
+		var transposed: Array[Rect2] = []
+		for rect: Rect2 in horizontal:
+			transposed.append(Rect2(rect.position.y, rect.position.x, rect.size.y, rect.size.x))
+		transposed.sort_custom(func(a: Rect2, b: Rect2) -> bool:
+			return a.position.x < b.position.x or (a.position.x == b.position.x and a.position.y < b.position.y))
+		var columns := _sweep_panels(0.0, top, -span, span, transposed)
+		if columns.size() < panels.size():
+			panels.clear()
+			for rect: Rect2 in columns:
+				panels.append(Rect2(rect.position.y, rect.position.x, rect.size.y, rect.size.x))
+	if boxes.size() + panels.size() > MAX_BOXES:
+		return false
+	for i in panels.size():
+		var panel: Rect2 = panels[i]
+		boxes.append(_panel("wall:%s:%02d" % [face, i], "wall",
+			face, half, thickness, panel.get_center(), panel.size))
+	return true
+
+
+# Partition a face around, not across, each opening. The caller gives cuts
+# in ascending interval order. Transposing changes partition only, not coverage.
+static func _sweep_panels(
+	begin: float, end: float, bottom: float, top: float, cuts: Array[Rect2]
+) -> Array[Rect2]:
+	var levels: Array[float] = [bottom, top]
+	for rect: Rect2 in cuts:
+		if not levels.has(rect.position.y):
+			levels.append(rect.position.y)
+		if not levels.has(rect.end.y):
+			levels.append(rect.end.y)
 	levels.sort()
 
-	# Each active horizontal interval remembers the bottom of its merged panel.
+	var panels: Array[Rect2] = []
 	var active: Dictionary = {}
-	var serial := 0
 	for y: float in levels:
 		var current: Dictionary = {}
 		if y < top:
-			var left := -span
-			for cut: Dictionary in cuts:
-				var r: Rect2 = cut.rect
-				if y < r.position.y or y >= r.end.y:
+			var left := begin
+			for rect: Rect2 in cuts:
+				if y < rect.position.y or y >= rect.end.y:
 					continue
-				if left < r.position.x:
-					var gap := Vector2(left, r.position.x)
+				if left < rect.position.x:
+					var gap := Vector2(left, rect.position.x)
 					current[gap] = active.get(gap, y)
-				left = r.end.x
-			if left < span:
-				var tail := Vector2(left, span)
+				left = rect.end.x
+			if left < end:
+				var tail := Vector2(left, end)
 				current[tail] = active.get(tail, y)
 		for interval: Vector2 in active:
-			if current.has(interval):
-				continue
-			if boxes.size() >= MAX_BOXES:
-				return false
-			var bottom: float = active[interval]
-			var center := Vector2((interval.x + interval.y) * 0.5, (bottom + y) * 0.5)
-			var dims := Vector2(interval.y - interval.x, y - bottom)
-			boxes.append(_panel("wall:%s:%02d" % [face, serial], "wall",
-				face, half, thickness, center, dims))
-			serial += 1
+			if not current.has(interval):
+				var start: float = active[interval]
+				panels.append(Rect2(interval.x, start, interval.y - interval.x, y - start))
 		active = current
-	return true
+	return panels
 
 
 static func _panel(
