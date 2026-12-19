@@ -8,11 +8,20 @@ Before a campaign, search the playable list by name or country code, or click la
 
 During play, Country opens the controlled nation's report. Its region buttons move the camera to an interior point verified against the atlas and subdivision index. Click land, a city or an output label to inspect a region. Expand or collapse report sections with their headers. Economy and Forces always manage the controlled country. Selecting another playable country on the live map still switches control.
 
-Use Tab or the layer bar to switch overlays without moving the camera. World resets the view. Gold rings mark campaign capitals. Names are culled around markers at world scale. Zoom in for more city names, administrative boundaries and road cells. The 30 city points come from major_cities.json. There are no surveyed urban footprints, comprehensive capital designations, regional population totals or government profiles in these sources.
+Use Tab or the floating lower-left dock to switch overlays without moving the camera. World resets the view. Gold rings mark campaign capitals. Names are culled around markers at world scale. Zoom in for more city names, administrative boundaries and road cells. The 30 city points come from major_cities.json. There are no surveyed urban footprints, comprehensive capital designations, regional population totals or government profiles in these sources.
 
 Economy counts plants. Resources aggregates recorded iron ore, coal, oil and food output in goods per simulation hour across six reporting regions. Rates start at zero until the simulation ticks. The pins represent regions and convey neither deposit sizes nor facility locations. The report reads live plant output, allocated workers, occupation and formation positions. Regions without economic records retain geographic inspection.
 
 Run tests/command_ui_test.gd with Godot 4.4.1 for the picker, campaign, marker and save round trip. A graphical run also writes five command_*.png views and reduced previews to tools/reports.
+
+### Compact UI and visual iteration
+
+The country button opens the national report. The lower-left dock folds with its arrow or active layer button. Hover for layer legends. The menu opens the existing pause screen, with shortcuts under Settings → Controls. Change Strategic UI scale in either settings screen. The default is 85%, with 75%, 100%, 115% and 125% also available. Narrow layouts retain tooltips as captions collapse.
+
+- Edit src/ui/command_style.gd for the Godot Theme, palette, type sizes, spacing, icon paths, command dimensions and scale presets. The nav and card helpers use the CommandButton and CommandCard variations.
+- Edit src/ui/command_bar.gd for command grouping and responsive captions, and src/ui/map_dock.gd for layer controls and legends. MainUI binds actions to the campaign.
+- MainUI.set_ui_scale stores display/strategic_scale in user://display.cfg. The session menu shares this setting. MainUI scales controls separately from Earth and caps larger management windows to fit the display. The map keeps its canvas, projection and input transform.
+- Run res://scenes/command_preview.tscn to preview both components and a sample card without a campaign or saved preferences. For the live layout test, run tests/command_ui_test.gd with -- --compact using an isolated user data directory. The graphical test writes command_compact.png under tools/reports.
 
 ## Phase 2H imagery
 

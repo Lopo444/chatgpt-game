@@ -73,9 +73,11 @@ func clear_selection() -> void:
 	card.hide()
 	battle_key = ""
 	if intercept_button:
-		intercept_button.text = "Intercept"
+		intercept_button.set_meta("battle",false)
+		if intercept_button.text:
+			intercept_button.text = "Intercept"
 		intercept_button.disabled = true
-	info.text = "Click land to inspect   /   Ctrl-click formations to select together"
+	info.text = ""
 	deploying = false
 	queue_redraw()
 
@@ -216,7 +218,9 @@ func update_status() -> void:
 			break
 	halt.visible = picked.any(func(id): return s.formations[id].target and not s.engaged(id) and not s.formations[id].get("lift",false))
 	if intercept_button:
-		intercept_button.text = "Enter field" if battle_key!="" else "Intercept"
+		intercept_button.set_meta("battle",battle_key!="")
+		if intercept_button.text:
+			intercept_button.text = "Enter field" if battle_key!="" else "Intercept"
 		intercept_button.disabled = picked.size()!=1
 		intercept_button.tooltip_text = "Select one formation"
 		if picked.size()==1:
@@ -231,7 +235,7 @@ func update_status() -> void:
 				intercept_button.tooltip_text = "No free wartime target within 150 km" if target=="" else "Pursue "+GameState.Command.title(s,target)
 	card.show()
 	card.reset_size()
-	info.text = "Click home land to deploy" if deploying else "Right-click to move selected units   /   Ctrl-click to add   /   Shift-right-click to halt"
+	info.text = "Click home land to deploy" if deploying else ""
 	if battle_key!="":
 		info.text = "Enter field for tactical command   /   Select another group and open Battles to reinforce"
 

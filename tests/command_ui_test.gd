@@ -2,6 +2,7 @@ extends SceneTree
 var ui: MainUI
 var view: StrategicMapView
 var game: GameManager
+var compact := "--compact" in OS.get_cmdline_user_args()
 var graphics := DisplayServer.get_name()!="headless"
 
 func _initialize() -> void:
@@ -10,10 +11,12 @@ func _initialize() -> void:
 func capture(label: String) -> void:
 	for i in 4:
 		await process_frame
-	if not graphics:
+	if not graphics or (compact and label!="global"):
 		return
 	await RenderingServer.frame_post_draw
 	var picture := root.get_texture().get_image()
+	if compact:
+		label = "compact"
 	var path := "res://tools/reports/".path_join("command_"+label)
 	assert(picture.save_png(path+".png")==OK)
 	picture.resize(960,540,Image.INTERPOLATE_LANCZOS)
@@ -27,6 +30,72 @@ func click(map, p: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	map._gui_input(e)
 	e.pressed = false
 	map._gui_input(e)
+
+func press(control: Button) -> void:
+	assert(control.is_visible_in_tree() and not control.tooltip_text.is_empty())
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.position = control.get_global_rect().get_center()
+		event.global_position = event.position
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		root.push_input(event,true)
+
+func check_commands() -> void:
+	var center := view.camera_offset
+	var zoom := view.zoom
+	var initial := ui.UI.scale_percent(ui.preferences)
+	var previous := 0.
+	press(ui.bar.buttons.Settings)
+	assert(paused and ui.pause_menu.visible)
+	var selector: OptionButton
+	for item in ui.pause_menu.list.get_children():
+		if item is OptionButton:
+			selector = item
+			break
+	assert(selector and selector.item_count==5)
+	for i in ui.UI.SCALES.size():
+		var percent: int = ui.UI.SCALES[i]
+		selector.select(i)
+		selector.item_selected.emit(i)
+		for frame in 4:
+			await process_frame
+		var saved := ConfigFile.new()
+		assert(saved.load("user://display.cfg")==OK and ui.UI.scale_percent(saved)==percent)
+		var top := ui.bar.get_global_rect()
+		var bottom := ui.dock.get_global_rect()
+		print(percent,"%   ",top,"   ",bottom)
+		assert(top.size.y>previous and ui.bar.size.y==ui.UI.BAR_HEIGHT)
+		assert(top.end.x<=ui.size.x+1 and bottom.end.x<=ui.size.x and bottom.end.y<=ui.size.y)
+		assert(bottom.position.y>top.end.y and bottom.position.x>=0)
+		for b in ui.bar.buttons.values():
+			assert(b.tooltip_text and b.get_global_rect().size.x>=17 and top.grow(1).encloses(b.get_global_rect()))
+		previous = top.size.y
+	ui.set_ui_scale(initial)
+	ui.pause_menu.resume()
+	for frame in 4:
+		await process_frame
+	press(ui.dock.toggle)
+	assert(not ui.dock.modes.visible)
+	await process_frame
+	press(ui.dock.current)
+	assert(ui.dock.modes.visible)
+	for i in ui.dock.buttons.size():
+		for frame in 3:
+			await process_frame
+		press(ui.dock.buttons[i])
+		assert(view.overlay==ui.LAYERS.keys()[i] and ui.dock.current.text==view.overlay)
+		assert(ui.dock.buttons[i].button_pressed)
+	assert(view.camera_offset==center and view.zoom==zoom)
+	ui._layer_selected(0)
+	press(ui.bar.buttons.Country)
+	assert(ui.context.visible)
+	press(ui.bar.buttons.Country)
+	assert(not ui.context.visible)
+	press(ui.bar.buttons.Menu)
+	assert(paused and ui.pause_menu.visible)
+	ui.pause_menu.resume()
+	print("Compact controls passed.")
 
 func run() -> void:
 	if graphics:
@@ -52,6 +121,12 @@ func run() -> void:
 	picker.start.pressed.emit()
 	view = ui.map_view
 	assert(game.game_active and game.game_state.selected_country_id=="fra")
+	if compact:
+		for frame in 5:
+			await process_frame
+		await check_commands()
+		if graphics and not ui.toast.is_stopped():
+			await ui.toast.timeout
 	await capture("global")
 	assert(view.global_position.x+view.size.x<=ui.size.x and ui.strategic_panel.size.y<=ui.size.y)
 	var old := view.zoom

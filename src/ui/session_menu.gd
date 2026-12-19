@@ -58,6 +58,9 @@ func _input(event: InputEvent) -> void:
 	if visible:
 		resume()
 		return
+	open()
+
+func open(show_settings := false) -> void:
 	if get_tree().paused:
 		return
 	previous_pause = game.is_paused() if game else solo.paused
@@ -75,7 +78,10 @@ func _input(event: InputEvent) -> void:
 		ui.map_view.dragging = false
 	get_tree().paused = true
 	show()
-	home()
+	if show_settings:
+		settings()
+	else:
+		home()
 
 func resume() -> void:
 	hide()
@@ -223,6 +229,8 @@ func slider(title: String, section: String, key: String, low: float, high: float
 func settings() -> void:
 	page("Settings")
 	action("Controls",controls)
+	if ui:
+		preload("res://src/ui/command_style.gd").scale_menu(list,cfg,ui.set_ui_scale)
 	action("Graphics",graphics)
 	action("Gameplay",gameplay)
 	slider("Master volume","display","volume",0.,1.)
@@ -237,6 +245,8 @@ func controls() -> void:
 	option("Toggle aim instead of hold","controls","toggle_ads")
 	var help := Label.new()
 	help.text = "V   Direct / RTS      Esc   Pause\nMouse   Look      Left   Fire      Right   Aim\n1–9   Equipment      R   Reload      M   Fire mode\nWASD   Move      Shift   Sprint\nCtrl   Crouch      Z   Prone      F6   Squad autonomy"
+	if ui:
+		help.text += "\n\nEarth   Drag to pan, scroll to zoom, click land to inspect\nTab   Layers     Space   Time     E   Economy     D   Diplomacy\nM   Forces     Ctrl-click   Group     Right-click   Move\nShift-right-click   Halt"
 	list.add_child(help)
 	action("Back",settings)
 

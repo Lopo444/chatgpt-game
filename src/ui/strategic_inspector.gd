@@ -17,12 +17,11 @@ func setup(owner_ui) -> void:
 	ui = owner_ui
 	game = ui.game_manager
 	view = ui.map_view
-	view.add_child(self)
-	set_anchors_preset(PRESET_LEFT_WIDE)
+	ui.chrome.add_child(self)
 	offset_left = 12
 	offset_right = 336
-	offset_top = 12
-	offset_bottom = -12
+	offset_top = UI.BAR_HEIGHT+UI.PAD
+	offset_bottom = 600
 	add_theme_stylebox_override("panel",UI.box("091a29fa",13,"476175"))
 	var frame := UI.stack(self,9)
 	var top := UI.row(frame)
@@ -103,7 +102,7 @@ func note(s: String) -> void:
 func locate(id: String) -> void:
 	var r: Dictionary = view.labels.regions[id]
 	var z := minf(view.size.x*.59/maxf(.01,r.span.x),view.size.y*.78/maxf(.01,r.span.y))
-	view.focus_point(r.pos-Vector2(160./clampf(z,18.,view.zoom_max),0),maxf(18.,z))
+	view.focus_point(r.pos-Vector2(160.*ui.chrome.scale.x/clampf(z,18.,view.zoom_max),0),maxf(18.,z))
 	view._select_region(view._map_to_screen(r.pos))
 
 func refresh() -> void:

@@ -6,7 +6,6 @@ const SPEED_MULTIPLIERS: Array[int] = [1, 2, 4, 8]
 @onready var game_manager: GameManager = get_node("../GameManager") as GameManager
 
 var foreign := preload("res://src/ui/foreign_office.gd").new()
-var indicators := Label.new()
 var forces := preload("res://src/ui/forces_panel.gd").new()
 var resume_button := Button.new()
 var latest := 0
@@ -17,36 +16,28 @@ var resources := GridContainer.new()
 const UI = preload("res://src/ui/command_style.gd")
 var context = preload("res://src/ui/strategic_inspector.gd").new()
 var picker = preload("res://src/ui/campaign_picker.gd").new()
-var legend: Label
-var layer_buttons: Array[Button] = []
-const LAYERS := {
-	"Hybrid":"Relief + borders   /   Gold rings mark campaign capitals",
-	"Political":"Country colors   /   Gold selection",
-	"Terrain":"NASA Blue Marble   /   February 2004",
-	"Provinces":"Administrative borders from 14×   /   Gold selection",
-	"Control":"Cyan control   /   Orange occupation from 14×",
-	"Roads":"Gold roads   /   Blue rivers from 64×",
-	"Economy":"Plants per reporting region   /   Click a marker",
-	"Resources":"Regional output per hour   /   Fe = iron ore   /   Click for details",
-	"Supply":"Formation supply   /   Green available   /   Red low"
-}
+const Dock = preload("res://src/ui/map_dock.gd")
+const LAYERS = Dock.LAYERS
+var dock := Dock.new()
+var chrome := Control.new()
+var bar := preload("res://src/ui/command_bar.gd").new()
+var board := preload("res://src/ui/battle_board.gd").new()
+var pause_menu := preload("res://src/ui/session_menu.gd").new()
+var toast := Timer.new()
 var preferences := ConfigFile.new()
 var main_menu_panel: PanelContainer
 var strategic_panel: PanelContainer
 var economic_panel: PanelContainer
 var settings_panel: PanelContainer
 var slot_panel: PanelContainer
-var date_label: Label
 var status_label: Label
 var slot_title_label: Label
 var slot_status_label: Label
-var pause_button: Button
-var controlled_country_label: Label
 var territory_info_label: Label
 var economy_summary_label: Label
 var economic_industry_layout: VBoxContainer
 var map_view: StrategicMapView
-var speed_buttons: Dictionary[int, Button] = {}
+var speed_buttons := {}
 var country_buttons: Dictionary[String, Button] = {}
 var map_mode_buttons: Dictionary[int, Button] = {}
 var economic_industry_buttons: Dictionary[String, Button] = {}
@@ -57,7 +48,6 @@ var slot_action: String = "load"
 func _ready() -> void:
 	preferences.load("user://display.cfg")
 	_build_ui()
-	var pause_menu = preload("res://src/ui/session_menu.gd").new()
 	pause_menu.setup.call_deferred(null,self,preferences)
 	_connect_signals()
 	game_manager.battle_view_changed.connect(func(active): visible = not active)
@@ -95,10 +85,9 @@ func _build_ui() -> void:
 		"Strategic Command",
 		Vector2(920, 620)
 	)
-	_build_strategic_screen(strategic_panel)
 	add_child(strategic_panel)
 	strategic_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	strategic_panel.offset_bottom = -27
+	_build_strategic_screen(strategic_panel)
 
 	economic_panel = _create_centered_panel(
 		"Economic Management",
@@ -123,17 +112,19 @@ func _build_ui() -> void:
 	_build_slot_panel(slot_panel)
 	add_child(slot_panel)
 
-	status_label = Label.new()
-	status_label.text = ""
-	status_label.add_theme_stylebox_override("normal",UI.box("0a1825",0))
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status_label.clip_text = true
-	add_child(status_label)
-	status_label.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE)
-	status_label.offset_top = -26
-	status_label.add_theme_font_size_override("font_size",13)
-	status_label.modulate = UI.MINT
-	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status_label = UI.label(chrome,"",UI.FONT,UI.MINT)
+	status_label.set_anchors_and_offsets_preset(PRESET_CENTER_TOP)
+	status_label.grow_horizontal = GROW_DIRECTION_BOTH
+	status_label.offset_top = UI.BAR_HEIGHT+UI.PAD
+	status_label.add_theme_stylebox_override("normal",UI.box(UI.SURFACE,7,UI.EDGE))
+	status_label.mouse_filter = MOUSE_FILTER_IGNORE
+	toast.one_shot = true
+	add_child(toast)
+	toast.timeout.connect(status_label.hide)
+	for panel in [forces,foreign,economic_panel]:
+		panel.resized.connect(_layout_commands,CONNECT_DEFERRED)
+	get_viewport().size_changed.connect(_layout_commands)
+	_layout_commands.call_deferred()
 
 
 func _connect_signals() -> void:
@@ -164,91 +155,107 @@ func manage_forces() -> void:
 func _build_strategic_screen(panel: PanelContainer) -> void:
 	var layout: VBoxContainer = panel.get_node("Layout")
 	layout.get_child(0).hide()
-	layout.add_theme_constant_override("separation",0)
 	panel.add_theme_stylebox_override("panel",UI.box("0b1c29",0))
-	var header := UI.row(UI.panel(layout,"0a1825",9),7)
-	UI.badge(header,"meridian",44)
-	UI.label(header,"M E R I D I A N",16)
-	controlled_country_label = UI.label(header,"",16,UI.MINT)
-	UI.expand(controlled_country_label)
-	controlled_country_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header.add_child(indicators)
-	indicators.add_theme_font_size_override("font_size",13)
-	indicators.add_theme_color_override("font_color",UI.MUTED)
-	UI.expand(indicators)
-	date_label = UI.label(header,"",15,UI.GOLD)
-	pause_button = UI.button(header,"Pause",_on_pause_pressed,"Space   /   Toggle simulation")
-	for multiplier in SPEED_MULTIPLIERS:
-		var speed_button := UI.button(header,"%dx" % multiplier,_on_speed_pressed.bind(multiplier),"%d strategic minutes per second" % multiplier)
-		speed_button.toggle_mode = true
-		speed_buttons[multiplier] = speed_button
-
-	var action_layout := UI.row(UI.panel(layout,"102331",6))
-	UI.button(action_layout,"Country",func():
-		if context.visible and not context.area:
-			context.hide()
-		else:
-			context.open_nation(),"National statistics and reporting regions")
-	UI.button(action_layout,"Economy",_on_economy_pressed,"E   /   Inventories, production and construction")
-	UI.button(action_layout,"Forces",manage_forces,"M   /   Deployment, logistics and organization")
-	UI.button(action_layout,"Diplomacy",open_foreign,"D   /   Treaties and relations")
 	map_view = StrategicMapView.new()
-	map_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	map_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	map_view.territory_selected.connect(_on_territory_selected)
 	map_view.earth_inspected.connect(_inspect_earth)
 	map_view.region_selected.connect(_on_region_selected)
 	map_view.subdivision_selected.connect(_on_subdivision_selected)
 	layout.add_child(map_view)
-	territory_info_label = Label.new()
-	territory_info_label.clip_text = true
+	# The map occupies the original canvas. Only the sibling controls scale.
+	chrome.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(chrome)
+	chrome.size = size
+	chrome.add_child(bar)
+	bar.set_anchors_and_offsets_preset(PRESET_TOP_WIDE)
+	bar.build()
+	bar.command.connect(_command)
+	speed_buttons = bar.speeds
+	chrome.add_child(dock)
+	dock.build()
+	dock.selected.connect(_layer_selected)
+	dock.world.connect(_on_world_pressed)
+	for key in LAYERS:
+		overlay.add_item(key)
+	overlay.hide()
+	chrome.add_child(overlay)
+	overlay.item_selected.connect(_layer_selected)
+	territory_info_label = UI.label(chrome,"",UI.SMALL)
+	territory_info_label.set_anchors_and_offsets_preset(PRESET_BOTTOM_RIGHT)
+	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	territory_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	territory_info_label.grow_vertical = GROW_DIRECTION_BEGIN
+	territory_info_label.offset_right = -UI.PAD
+	territory_info_label.offset_bottom = -UI.PAD
+	territory_info_label.add_theme_constant_override("outline_size",5)
+	territory_info_label.add_theme_color_override("font_outline_color",UI.INK)
+	territory_info_label.mouse_filter = MOUSE_FILTER_IGNORE
 	map_view.operations = preload("res://src/ui/formation_layer.gd").new()
 	map_view.operations.setup(map_view,game_manager,territory_info_label)
+	map_view.operations.card.reparent(chrome,false)
+	map_view.operations.card.position = Vector2(chrome.size.x-338,UI.BAR_HEIGHT+UI.PAD)
 	context.setup(self)
-	UI.button(action_layout,"Cycle group",map_view.operations.cycle,"Cycle through formations. Right-click to move or Shift-right-click to halt.")
-	var battle := UI.button(action_layout,"Intercept",func():
-		if map_view.operations.battle_key!="":
-			game_manager.enter_battle(map_view.operations.battle_key)
-		else:
-			_update_status(game_manager.intercept_order(map_view.operations.selected)))
-	map_view.operations.intercept_button = battle
-	battle.disabled = true
+	map_view.operations.intercept_button = bar.buttons.Intercept
+	bar.buttons.Intercept.disabled = true
 	map_view.operations.organize.connect(func():
 		_show_panel(forces)
 		forces.open()
 		forces.switch(true)
 		forces.command.select_ids(map_view.operations.picked))
-	var board := preload("res://src/ui/battle_board.gd").new()
 	board.name = "BattleBoard"
 	add_child(board)
 	board.setup(game_manager,map_view)
-	var battles := UI.button(action_layout,"Battles",board.show_board)
 	game_manager.battle_view_changed.connect(func(_active):
 		map_view.operations.update_status()
-		battles.text = "Battles (%d)" % game_manager.game_state.battles.size())
-	UI.expand(UI.label(action_layout,""))
-	UI.button(action_layout,"Save game",_on_save_game_pressed)
-	UI.button(action_layout,"Main menu",_on_main_menu_pressed)
-	var bar := UI.row(UI.panel(layout,"0d2030",7),5)
-	UI.label(bar,"LAYERS  ",12,UI.MUTED)
-	for key in LAYERS:
-		var index := overlay.item_count
-		overlay.add_item(key)
-		var b := UI.button(bar,key,_layer_selected.bind(index),LAYERS[key])
-		b.toggle_mode = true
-		b.add_theme_font_size_override("font_size",14)
-		layer_buttons.append(b)
-	overlay.hide()
-	bar.add_child(overlay)
-	overlay.item_selected.connect(_layer_selected)
-	UI.expand(UI.label(bar,""))
-	UI.button(bar,"World",_on_world_pressed,"Reset zoom and geographic center")
-	var footer := UI.row(UI.panel(layout,"071521",7),16)
-	legend = UI.label(footer,LAYERS.Hybrid,13,UI.GOLD)
-	footer.add_child(territory_info_label)
-	territory_info_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	territory_info_label.add_theme_font_size_override("font_size",13)
-	UI.expand(territory_info_label)
+		_update_controlled_country_label())
+
+func _command(key: String) -> void:
+	match key:
+		"Country":
+			if context.visible and not context.area:
+				context.hide()
+			else:
+				_show_panel(strategic_panel)
+				context.open_nation()
+		"Economy": _on_economy_pressed()
+		"Forces": manage_forces()
+		"Diplomacy": open_foreign()
+		"Cycle": map_view.operations.cycle()
+		"Intercept":
+			if map_view.operations.battle_key!="":
+				game_manager.enter_battle(map_view.operations.battle_key)
+			else:
+				_update_status(game_manager.intercept_order(map_view.operations.selected))
+		"Battles": board.show_board()
+		"Save": _on_save_game_pressed()
+		"Settings": pause_menu.open(true)
+		"Menu": pause_menu.open()
+		"Play": _on_pause_pressed()
+		_: _on_speed_pressed(int(key))
+
+func set_ui_scale(value: int) -> void:
+	if value not in UI.SCALES:
+		return
+	preferences.set_value("display","strategic_scale",value)
+	if preferences.save("user://display.cfg")!=OK:
+		push_warning("Could not save strategic scale")
+	_layout_commands()
+
+func _layout_commands() -> void:
+	if not is_node_ready() or size.x<=0:
+		return
+	UI.fit_surface(chrome,self,UI.scale_percent(preferences))
+	var factor := chrome.scale.x
+	bar.adapt()
+	territory_info_label.offset_left = -minf(740.,chrome.size.x-610.)
+	context.size.y = minf(690.,chrome.size.y-UI.BAR_HEIGHT-3*UI.PAD-52)
+	for panel in [forces,foreign,economic_panel]:
+		# Fit existing fixed-size management windows at 720p / 125%.
+		var top := (UI.BAR_HEIGHT+UI.PAD)*factor
+		panel.position = Vector2(UI.PAD*factor,top)
+		var bounds: Vector2 = panel.size.max(panel.get_combined_minimum_size()).max(Vector2.ONE)
+		panel.scale = Vector2.ONE*minf(factor,minf((size.x-24)/bounds.x,(size.y-top-6)/bounds.y))
 
 func _on_world_pressed() -> void:
 	context.hide()
@@ -317,6 +324,7 @@ func _build_settings(panel: PanelContainer) -> void:
 		mute.set_pressed_no_signal(preferences.get_value("display","mute",false)))
 	mute.button_pressed = preferences.get_value("display","mute",false)
 	layout.add_child(mute)
+	UI.scale_menu(layout,preferences,set_ui_scale)
 	var pace := OptionButton.new()
 	for speed in SPEED_MULTIPLIERS:
 		pace.add_item("New campaign speed   /   %dx" % speed,speed)
@@ -403,14 +411,15 @@ func _create_button(text: String) -> Button:
 func open_foreign() -> void:
 	_show_panel(strategic_panel)
 	context.hide()
+	dock.hide()
 	foreign.open()
 
 func _show_panel(panel: PanelContainer) -> void:
 	foreign.hide()
 	forces.visible = panel==forces
 	main_menu_panel.visible = panel == main_menu_panel
-	status_label.visible = not main_menu_panel.visible
 	if main_menu_panel.visible:
+		status_label.hide()
 		latest = 0
 		var stamp := ""
 		for slot in range(1,4):
@@ -421,6 +430,8 @@ func _show_panel(panel: PanelContainer) -> void:
 		resume_button.disabled = latest==0
 		resume_button.text = "Continue   /   Slot %d" % latest if latest else "Continue   /   No saves"
 	strategic_panel.visible = panel in [strategic_panel,economic_panel,forces]
+	chrome.visible = strategic_panel.visible
+	dock.visible = panel==strategic_panel
 	if panel!=strategic_panel:
 		context.hide()
 	economic_panel.visible = panel == economic_panel
@@ -447,7 +458,7 @@ func _open_slot_panel(action: String) -> void:
 
 func _update_date_label() -> void:
 	var datetime: Dictionary = game_manager.get_simulation_datetime()
-	date_label.text = "%04d-%02d-%02d %02d:%02d" % [
+	bar.date.text = "%04d-%02d-%02d %02d:%02d" % [
 		datetime["year"],
 		datetime["month"],
 		datetime["day"],
@@ -493,20 +504,16 @@ func _on_subdivision_selected(region_id: String) -> void:
 func _update_controlled_country_label() -> void:
 	var country: Dictionary = game_manager.get_selected_country_definition()
 	if country.is_empty():
-		controlled_country_label.text = "Controlled country: None"
-	else:
-		var state := game_manager.game_state
-		var e: Dictionary = state.economic_state[country.id]
-		var ready := 0
-		var total := 0
-		for g in state.formations.values():
-			if g.owner==country.id and g.personnel>0:
-				ready += GameState.Forces.resources(g,state.simulation_unix_time).y
-				total += 1
-		indicators.text = "%.1fM   /   Ready %d%%   /   %d battle%s" % [e.population/1e6,ready/(100.0*maxi(total,1)),state.battles.size(),"" if state.battles.size()==1 else "s"]
-		indicators.tooltip_text = "Population, mean formation readiness and ongoing engagements. D opens diplomacy."
-		controlled_country_label.text = country["name"] + "   /   $"+UI.number(e.treasury)
-
+		return
+	var state := game_manager.game_state
+	var e: Dictionary = state.economic_state[country.id]
+	var ready := 0
+	var total := 0
+	for g in state.formations.values():
+		if g.owner==country.id and g.personnel>0:
+			ready += GameState.Forces.resources(g,state.simulation_unix_time).y
+			total += 1
+	bar.set_nation(country.id,country.name,e.treasury,int(ready/(100.0*maxi(total,1))),e.population,state.battles.size())
 
 func _update_map_mode_controls() -> void:
 	var active_mode: StrategicMapView.MapMode = map_view.get_map_mode()
@@ -515,7 +522,7 @@ func _update_map_mode_controls() -> void:
 
 
 func _configure_map() -> void:
-	territory_info_label.text = "Click land to inspect   |   Forces manages reserves   |   Right-click to move"
+	territory_info_label.text = ""
 	context.hide()
 	map_view.configure(
 		game_manager.get_world_simulation(),
@@ -532,6 +539,9 @@ func _on_subdivision_map_pressed() -> void:
 
 func _update_status(message: String) -> void:
 	status_label.text = message
+	if strategic_panel.visible and not message.is_empty():
+		status_label.show()
+		toast.start(3.0)
 
 
 func _update_economy_summary() -> void:
@@ -602,10 +612,7 @@ func _update_economy_summary() -> void:
 
 
 func _update_speed_controls() -> void:
-	var active_speed: int = game_manager.get_speed_multiplier()
-	for multiplier in speed_buttons.keys():
-		speed_buttons[multiplier].button_pressed = multiplier == active_speed and not game_manager.is_paused()
-	pause_button.text = "Play %dx" % active_speed if game_manager.is_paused() else "Pause"
+	bar.clock(game_manager.is_paused(),game_manager.get_speed_multiplier())
 
 
 func _on_new_game_pressed() -> void:
@@ -821,12 +828,8 @@ func _on_region_selected(region_id: String) -> void:
 
 func _layer_selected(index: int) -> void:
 	overlay.select(index)
-	for i in layer_buttons.size():
-		layer_buttons[i].set_pressed_no_signal(index==i)
-	var key: String = overlay.get_item_text(index)
-	map_view.set_overlay(key)
-	legend.text = LAYERS[key]
-	_update_status("Tab cycles layers    /    Scroll to zoom    /    Drag to pan    /    Click land to inspect")
+	dock.activate(index)
+	map_view.set_overlay(overlay.get_item_text(index))
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not visible or not strategic_panel.visible or not event is InputEventKey or not event.pressed or event.echo:
