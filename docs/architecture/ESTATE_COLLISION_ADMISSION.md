@@ -1,0 +1,34 @@
+# Estate cottage collision admission survey
+
+California Campaign seed 1735689600, lot GeneratedBuilding_69, estate facade.
+Run the read-only survey on Godot 4.4.1 with isolated user data:
+
+    godot --headless --script res://tests/estate_collision_preflight_test.gd
+
+This is the actual generated lot, not the cutaway room fixture. The displayed
+single mesh blocks 98/98 samples over the two door openings; 98/98 adjacent
+solid-wall and all nine central base controls also hit. The paired leaves and
+dark backing are baked into the mesh. The fixed entrance geometry was sampled
+again without reaching that backing. At the current site scale the lower of
+the two measured center clearances (1 cm sampling) is 1.91 m above the visible
+plinth, while the live standing infantry capsule reaches 2.30 m above its
+motion origin. Raw catalog width before jamb deductions is 1.50 m.
+The current estate remains stock; no artificial walkthrough or empty view
+was installed. To qualify a real variant, separate the door geometry, author
+a fitting header/threshold and floor, and test a normal actor on surveyed grade.
+
+The reusable standing-clearance check admits one upright centered capsule
+only. It uses its actual width, height and offset, with a 2 cm jamb/header
+margin. Grade C calls it before registering the actor's collision exception,
+not on each tick after entry. It is a conservative preflight, not proof of
+door swing, terrain fit, or route clearance.
+
+## Compact wall benchmark
+
+A separate headless Godot 4.4.1 microbenchmark used 96 paired synthetic shells,
+with open centered doors and stacked windows. The old horizontal partition
+produced 2,208 shapes; the compact partition produced 1,824 (17.4% fewer).
+Solid coverage matched across 1,001 volume cells and the 20,736 synthetic
+ray checks per pass had identical hit/miss results. Eight balanced passes gave
+32.54 ms old and 32.59 ms compact median, within run-to-run noise. This shows
+fewer physics shapes in the fixture, not more FPS or a verified load-time win.

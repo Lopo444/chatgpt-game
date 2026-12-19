@@ -2,6 +2,7 @@ extends RefCounted
 ## Narrow live trial. The stock body stays canonical for routing, garrison and ray checks.
 const FIXTURE := preload("res://src/tactical/generation/cottage_walkin_fixture.gd")
 const GRADE := preload("res://src/tactical/generation/cottage_live_grade.gd")
+const CLEARANCE := preload("res://src/tactical/generation/structure_access_clearance.gd")
 const PROFILE := preload("res://src/tactical/generation/structure_collision_profile.gd")
 const PANEL_QUERY := preload("res://src/tactical/generation/structure_panel_obstruction.gd")
 const LEAF_SPLIT := preload("res://src/tactical/generation/grade_c_door_split.gd")
@@ -125,7 +126,7 @@ func prepare(field, source := GLB) -> bool:
                 art.add_child(leaf)
                 feedback=Callable(field.direct,"hint")
     var floor_top: float = fitted.floor_top
-    var door := {"id":"grade_c_front","face":"front","kind":"door","rect":Rect2(-.775,0.,1.55,2.48)}
+    var door := {"id":"grade_c_front","face":"front","kind":"door","rect":GRADE.entry_rect(0.)}
     var window := {"id":"kitchen_window","face":"left","kind":"window","rect":Rect2(-1.53,1.205,1.14,1.02)}
     optical_plan = PROFILE.compile(Vector3(LOT.x,LOT.y-floor_top,LOT.z),.24,[door,window])
     if optical_plan.is_empty():

@@ -10,10 +10,13 @@ const ROWS := 13
 const COLS := 10
 const LIMIT := .20
 
+static func entry_rect(center: float) -> Rect2:
+    return Rect2(center-.775,0.,1.55,2.48)
+
 static func prepare(original: StaticBody3D, terrain: StaticBody3D, data: Dictionary, enabled: bool, furniture_digest := "") -> Dictionary:
     if not enabled or not is_instance_valid(original) or not is_instance_valid(terrain)         or not original.is_inside_tree() or original.collision_layer!=1         or not data.get("size") is Vector3 or not data.get("door_x") is float:
         return {}
-    var openings := [{"id":"grade_c_front","kind":"door","face":"front","rect":Rect2(-.775+data.door_x,0.,1.55,2.48)}]
+    var openings := [{"id":"grade_c_front","kind":"door","face":"front","rect":entry_rect(data.door_x)}]
     # The reviewed side aperture stays glass-solid; do not compile it as a passage.
     var plan := PROFILE.compile(data.size,.24,openings)
     var shell := PROFILE.build(plan,1,0,false)
