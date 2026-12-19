@@ -95,3 +95,6 @@ EfficiencyV2Backup_*/
 # Godot derives the brick field house atlas from the embedded GLB image.
 /assets/models/buildings/bld_brick_field_house_v01.glb.import
 /assets/models/buildings/bld_brick_field_house_v01_brick_field_house_atlas.png*
+
+# Godot derives importer metadata from the opaque forest Crown GLB.
+/assets/models/terrain/ter_crown_opaque_v01.glb.import

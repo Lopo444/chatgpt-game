@@ -1305,7 +1305,7 @@ func _create_forest_multimesh() -> void:
     #
     # Canopies
     #
-    var crown := preload("res://assets/models/terrain/ter_crown_v01.glb").instantiate()
+    var crown := preload("res://assets/models/terrain/ter_crown_opaque_v01.glb").instantiate()
     var foliage: MeshInstance3D = crown.find_child("Crown",true,false)
     var canopy_mesh := foliage.mesh
     crown.free()
@@ -1418,7 +1418,7 @@ func _create_spruce_visuals(transforms: Array[Transform3D]) -> bool:
             near_mesh.surface_set_material(surface, material)
     asset.free()
 
-    var far_asset := preload("res://assets/models/terrain/ter_crown_v01.glb").instantiate()
+    var far_asset := preload("res://assets/models/terrain/ter_crown_opaque_v01.glb").instantiate()
     var far_crown_instance := far_asset.find_child("Crown", true, false) as MeshInstance3D
     var far_crown := far_crown_instance.mesh if far_crown_instance else null
     far_asset.free()
