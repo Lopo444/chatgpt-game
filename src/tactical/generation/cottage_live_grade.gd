@@ -3,13 +3,14 @@ extends RefCounted
 ## No exception or heightfield mutation; the outer apron edge is sewn to native heights.
 
 const PROFILE := preload("res://src/tactical/generation/structure_collision_profile.gd")
+const FURNITURE := preload("res://src/tactical/generation/grade_c_furniture_profile.gd")
 const HALF_WIDTH := 1.25
 const REACH := 3.25
 const ROWS := 13
 const COLS := 10
 const LIMIT := .20
 
-static func prepare(original: StaticBody3D, terrain: StaticBody3D, data: Dictionary, enabled: bool) -> Dictionary:
+static func prepare(original: StaticBody3D, terrain: StaticBody3D, data: Dictionary, enabled: bool, furniture_digest := "") -> Dictionary:
     if not enabled or not is_instance_valid(original) or not is_instance_valid(terrain)         or not original.is_inside_tree() or original.collision_layer!=1         or not data.get("size") is Vector3 or not data.get("door_x") is float:
         return {}
     var openings := [{"id":"grade_c_front","kind":"door","face":"front","rect":Rect2(-.775+data.door_x,0.,1.55,2.48)}]
@@ -34,6 +35,14 @@ static func prepare(original: StaticBody3D, terrain: StaticBody3D, data: Diction
     if not is_finite(floor_top) or absf(floor_top)>LIMIT:
         shell.free()
         return {}
+    if furniture_digest!="":
+        var props := FURNITURE.descriptors(data.size,furniture_digest,floor_top)
+        if not props.is_empty():
+            var with_props := PROFILE.build(PROFILE.compile(data.size,.24,openings,.24,0.,props),1,0,false)
+            if with_props:
+                shell.free()
+                shell = with_props
+                shell.set_meta("grade_c_furniture_collision",true)
     var points := PackedVector3Array()
     var max_join_error := 0.0
     for j in ROWS+1:
@@ -71,7 +80,7 @@ static func prepare(original: StaticBody3D, terrain: StaticBody3D, data: Diction
     collision.name = "TerrainJoinedApron"
     shell.add_child(collision)
     for child: CollisionShape3D in shell.get_children():
-        if child.get_meta("role","")=="floor":
+        if child.get_meta("role","") in ["floor","prop"]:
             child.position.y += floor_top
     return {"shell":shell,"floor_top":floor_top,"native_join_error":max_join_error,
         "survey_vertices":points.size()}

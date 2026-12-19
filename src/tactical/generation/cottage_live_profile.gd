@@ -71,7 +71,8 @@ func prepare(field, source := GLB) -> bool:
     if not authored or terrain.size()!=1:
         return false
     var data := FIXTURE.profile(SEED,NAME,LOT,door_x,0.)
-    var fitted := GRADE.prepare(body,terrain[0],data,true)
+    var furniture_digest := DIGEST if GRADE.FURNITURE.requested() else ""
+    var fitted := GRADE.prepare(body,terrain[0],data,true,furniture_digest)
     if fitted.is_empty():
         return false
     var candidate: StaticBody3D = fitted.shell
