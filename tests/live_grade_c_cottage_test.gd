@@ -53,6 +53,7 @@ func exercise(field, source: Dictionary) -> void:
         var wall_effect: Dictionary = field.ballistics.trace(field,wall_origin,forward*field.ballistics.rules.rounds.ball.speed,2.6,virtual_shot,[item])
         field.field_step=steps
         check(open_effect.wall==-1 and wall_effect.wall==field.obstacles.find(item),"Game obstruction caller uses actual opening and one canonical wall hit")
+        check_window_boundary(field,trial,item)
     var invalid := LIVE.new()
     check(not invalid.prepare(field,"res://unavailable_grade_c_fixture.glb"),"Missing proof fails closed")
     for unit: TacticalUnit in field.units:
@@ -143,6 +144,61 @@ func exercise(field, source: Dictionary) -> void:
         and not trial.overlaps_stock(actor) and actor.collision_mask==mask,
         "Occupied retirement recovers actor and removes extra profile without touching canonical collider")
     field.orders.leave()
+
+
+# Compare the authored reveal to the same in-game trace used by the indexed
+# battlefield. These are synthetic segment probes against fictional geometry.
+# A window stays open for this query; infantry still hits its solid pane.
+func check_window_boundary(field, trial, canonical: Dictionary) -> void:
+    var pose: Transform3D = trial.optical_pose
+    var wall_x := -LIVE.LOT.x*.5
+    var z_mid := -.96
+    var y_mid := 1.715
+    var delta := .005
+    var probes := [
+        ["header aperture", z_mid, 2.225-delta, false],
+        ["wall above header", z_mid, 2.225+delta, true],
+        ["sill aperture", z_mid, 1.205+delta, false],
+        ["wall below sill", z_mid, 1.205-delta, true],
+        ["far jamb aperture", -1.53+delta, y_mid, false],
+        ["wall beside far jamb", -1.53-delta, y_mid, true],
+        ["near jamb aperture", -.39-delta, y_mid, false],
+        ["wall beside near jamb", -.39+delta, y_mid, true],
+        ["corner aperture", -.39-delta, 2.225-delta, false],
+        ["wall at outside corner", -.39+delta, 2.225+delta, true],
+    ]
+    var index: int = field.obstacles.find(canonical)
+    check(index>=0,"The aperture belongs to one indexed canonical obstacle")
+    var old_step: int = field.field_step
+    var shot := {"team":0,"type":"ball","seed":.5,"accuracy":1.,"damage":10.,"power":3.,"seat":-1,"breach":0}
+    for probe: Array in probes:
+        var outside := pose * Vector3(wall_x-.28,probe[2],probe[1])
+        var inside := pose * Vector3(wall_x+.55,probe[2],probe[1])
+        for from_outside: bool in [true,false]:
+            var from: Vector3 = outside if from_outside else inside
+            var to: Vector3 = inside if from_outside else outside
+            var solid: bool = probe[3]
+            var geometry: Dictionary = trial.obstruction_for(canonical,from,to)
+            check(geometry.state==(2 if solid else 1), "5 mm window boundary: " + probe[0])
+            for indexed: bool in [false,true]:
+                field.field_step = 1 if indexed else 0
+                var velocity: Vector3 = from.direction_to(to)*field.ballistics.rules.rounds.ball.speed
+                var result: Dictionary = field.ballistics.trace(field,from,velocity,from.distance_to(to),shot,[canonical])
+                check(result.wall==(index if solid else -1),
+                    "%s, canonical hit (indexed=%s, from outdoors=%s)" % [probe[0],indexed,from_outside])
+    field.field_step = old_step
+    # A diagonal that enters the reveal but runs into the jamb before reaching
+    # the room must be blocked; testing the center plane alone misses that.
+    var slant_from: Vector3 = pose * Vector3(wall_x-.12,y_mid,-.56)
+    var slant_to: Vector3 = pose * Vector3(wall_x+.45,y_mid,-.26)
+    var mid_fraction := .24/.57
+    var mid_local := pose.affine_inverse() * slant_from.lerp(slant_to,mid_fraction)
+    check(mid_local.z> -1.53 and mid_local.z< -.39,"The midplane alone predicts a clear opening")
+    var slant: Dictionary = trial.obstruction_for(canonical,slant_from,slant_to)
+    check(slant.get("state")==2 and slant.get("role")=="wall",
+        "Oblique segment clips the thick jamb despite entering through the outer opening")
+    print("Generated Grade C window calibration: 20 boundary and 40 game-trace checks, 5 mm offsets")
+
 
 func drive_live(field, trial, axis: Vector2, desired: float, steps := 320) -> Dictionary:
     var result := {"reached":false,"max_step":0.,"saw_support":false}
