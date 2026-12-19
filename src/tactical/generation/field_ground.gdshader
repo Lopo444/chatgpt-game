@@ -192,6 +192,12 @@ void fragment() {
         float networks = smoothstep(-network_fade,0.,boundary);
         vec4 zone = texture(atlas,ground/span+.5);
         bool crop = zone.a>.27 && zone.a<.45;
+        // Off-road B explicitly tags the authored access raster. On-road B
+        // is center paint with much larger R, so those signals stay disjoint.
+        // Bilinear filtering supplies the verge from the same atlas fetch.
+        bool graded_access = !arid && climate_surface==0 && snow<.1;
+        float access_signal = graded_access ? max(0.,zone.b-2.*zone.r) : 0.;
+        float typed_verge = smoothstep(.012,.34,access_signal)*smoothstep(.48,.535,zone.a);
         if (battle_crop>=0 && crop) {
             // Land IDs are discrete. A filtered blend between grass, yard and
             // water can otherwise resemble another crop at the boundary.
@@ -215,7 +221,7 @@ void fragment() {
         float road_edge = zone.r*6.-1.4 + (field-.52)*.53;
         float ground_lod = (1.-smoothstep(.065,.33,ground_footprint))
             *(1.-smoothstep(30.,67.,view_distance))*(1.-smoothstep(14.,38.,camera_height));
-        if (near_surfaces && snow<.1 && ground_lod>.01 && zone.a<.96 && zone.r<.20 && (zone.a<.63 || zone.a>.70)) {
+        if (near_surfaces && snow<.1 && ground_lod>.01 && zone.a<.96 && zone.r<.20 && (zone.a<.63 || zone.a>.70 || access_signal>.015)) {
             scan_weight = ground_lod*(1.-smoothstep(-1.32,-.69,road_edge))*networks;
             if (scan_weight>.01) {
                 // Isotropic world-metre tiles. The rotation follows crop direction
@@ -252,6 +258,7 @@ void fragment() {
                     // Reference mean of the bundled sparse-grass scan in each
                     // renderer's color space, with no second texture lookup.
                     float meadow = smoothstep(.49,.535,zone.a)*(1.-smoothstep(.567,.62,zone.a));
+                    meadow = max(meadow,typed_verge);
                     float photo_luma = dot(scan,vec3(.2126,.7152,.0722));
                     float photo_mean = OUTPUT_IS_SRGB ? .245 : .048;
                     float clumps = clamp((photo_luma/photo_mean-1.)*.61,-.33,.37);
@@ -291,7 +298,16 @@ void fragment() {
             if(OUTPUT_IS_SRGB) lawn = sqrt(lawn);
             ALBEDO = mix(ALBEDO,lawn,.49*land_blend);
         }
-        if(zone.a>.635 && zone.a<.698){ ALBEDO = mix(ALBEDO,vec3(.22,.195,.151)*(.78+.32*field)+grain*.044,.53*land_blend); }
+        if (access_signal>.015) {
+            float edge_breakup = (field-.50)*.11+grain*.13;
+            float worn = smoothstep(.14,.90,access_signal+edge_breakup)*land_blend;
+            vec3 tread = vec3(.32,.285,.213);
+            if (!OUTPUT_IS_SRGB) { tread *= tread; }
+            tread *= .80+.36*field+grain*.12;
+            ALBEDO = mix(ALBEDO,tread,worn*.74);
+        } else if (!graded_access && zone.a>.635 && zone.a<.698) {
+            ALBEDO = mix(ALBEDO,vec3(.22,.195,.151)*(.78+.32*field)+grain*.044,.53*land_blend);
+        }
         float near_water_detail = 1.-smoothstep(19.,47.,camera_height);
         if (has_water_atlas && (zone.a>.56 || near_water_detail>.07)) {
             // This R8 band is rasterized from signed distance to the actual

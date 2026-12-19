@@ -108,8 +108,12 @@ public portable installation. This is visual QA, not a frame-rate benchmark.
 - Ordinary meadow: the existing near grass photo contributes bounded luminance
   texture without replacing the region's base hue. At the matched shed camera
   the sampled near brown grass became green; distant control grass values
-  matched byte-for-byte. Crops, climate surfaces, road/water and access-path
-  masks were not changed. The abrupt path verge is a separate art task.
+  matched byte-for-byte. Crops, climate surfaces and road/water are unchanged.
+- Building access paths: a spare off-road atlas channel marks the existing
+  path footprint. Filtering feathers temperate, non-snowy edges into the
+  same meadow with a warmer worn center. Clear and overcast native review
+  retained the original route and grass away from the verge. The shader
+  reuses the atlas fetch and the existing close-range material sample.
 - Interior prototype: the walk-in, nearest reachable slot and right-click
   diagnostics are not a live building feature and do not alter normal saves,
   possession, garrison or unit orders.

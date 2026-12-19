@@ -520,6 +520,9 @@ func access(center: Vector2, heading: float, depth: float) -> void:
                 var c := raster.get_pixelv(key)
                 if c.r==0 and c.a<.96:
                     c.a = .67
+                    # B is otherwise road paint; off-road B tags only
+                    # the existing access pixels for a visual edge fade.
+                    c.b = 1.
                     raster.set_pixelv(key,c)
 
 func ensure_render_water() -> void:
