@@ -8,9 +8,11 @@ const Fieldstone = preload("res://assets/models/terrain/ter_fieldstone_weathered
 const Farmhouse = preload("res://assets/models/buildings/bld_farmhouse_plaster_v01.tscn")
 const MatureSpruce = preload("res://assets/models/terrain/ter_spruce_mature_v01.glb")
 const TimberBarn = preload("res://assets/models/buildings/bld_barn_timber_v01.tscn")
+const RuralBridge = preload("res://assets/models/terrain/ter_rural_bridge_v01.glb")
 var farmhouse_mesh: Mesh
 var barn_mesh: Mesh
 static var barn_paint: ShaderMaterial
+static var rural_bridge_mesh: Mesh
 const SIZE_HALF := {"small":70.0,"medium":100.0,"large":160.0,"huge":240.0,"local":500.0,"sector":1000.0,"region":2000.0,"theater":4000.0,"bavaria":1000.0,"ukraine":1000.0}
 var rng:=RandomNumberGenerator.new()
 var root:Node3D
@@ -678,35 +680,33 @@ func _create_bridge(
     var visual := MeshInstance3D.new()
     visual.name = "BridgeDeck"
 
-    var bridge_mesh := BoxMesh.new()
-
-    bridge_mesh.size = Vector3(
-        size.x,
-        0.70,
-        size.y
-    )
-
-    visual.mesh = bridge_mesh
-
-    var material := StandardMaterial3D.new()
-
-    material.albedo_color = Color(
-        0.32,
-        0.30,
-        0.27
-    )
-
-    material.roughness = 0.88
-
-    visual.material_override = material
+    # The authored curb and piers are visual only. Keep the old flat
+    # collider and crossing bounds exactly where the map placed them.
+    var deck_size := Vector3(size.x, 0.70, size.y)
+    if rural_bridge_mesh == null:
+        var asset := RuralBridge.instantiate()
+        var source := asset.find_child("RuralBridge", true, false) as MeshInstance3D
+        if source:
+            rural_bridge_mesh = source.mesh
+        asset.free()
+    if rural_bridge_mesh:
+        visual.mesh = rural_bridge_mesh
+        visual.scale = Vector3(size.x / 24.0, 1.0, size.y / 7.0)
+        visual.set_meta("authored_rural_bridge", true)
+    else:
+        var fallback := BoxMesh.new()
+        fallback.size = deck_size
+        visual.mesh = fallback
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color(.32, .30, .27)
+        material.roughness = .88
+        visual.material_override = material
     body.add_child(visual)
 
     var collision := CollisionShape3D.new()
     var shape := BoxShape3D.new()
-
-    shape.size = bridge_mesh.size
+    shape.size = deck_size
     collision.shape = shape
-
     body.add_child(collision)
 
     terrain_services.register_bridge(

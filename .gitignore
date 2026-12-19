@@ -79,3 +79,7 @@ EfficiencyV2Backup_*/
 # Godot generates this texture from the embedded village trim atlas.
 /assets/models/buildings/bld_village_trim_v01.glb.import
 /assets/models/buildings/bld_village_trim_v01_village_trim_atlas.png*
+
+# Godot derives the bridge atlas from the embedded GLB image.
+/assets/models/terrain/ter_rural_bridge_v01.glb.import
+/assets/models/terrain/ter_rural_bridge_v01_rural_bridge_atlas.png*
