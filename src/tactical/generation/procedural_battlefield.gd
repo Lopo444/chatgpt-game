@@ -287,7 +287,7 @@ func _create_heightfield() -> void:
             lot.position.y = terrain_services.surface_height(lot.position)
             lot.node.position = lot.position
             terrain_services.cover_features[i].position = lot.position
-    if district and landscape.detailed:
+    if district:
         for lot in obstacles:
             if lot.has("garrison"):
                 var shell = lot.node.get_node_or_null("RegionalShell")
@@ -313,11 +313,11 @@ func _create_heightfield() -> void:
         if surface:
             surface.set_shader_parameter("atlas",district.texture())
             surface.set_shader_parameter("span",half_extent*2)
-            var asphalt := Surfaces.texture("asphalt_02_color.jpg")
-            if asphalt and not landscape.detailed:
-                surface.set_shader_parameter("pavement",asphalt)
-                surface.set_shader_parameter("shoulder",Surfaces.texture("gravel_stones_color.jpg"))
-                surface.set_shader_parameter("paving_data",Surfaces.texture("asphalt_02_data.png"))
+            var water_atlas := district.water_texture()
+            if water_atlas:
+                surface.set_shader_parameter("water_atlas",water_atlas)
+                surface.set_shader_parameter("has_water_atlas",true)
+    landscape.log_material_coverage()
     terrain_body.add_child(terrain_visual)
     # District roads are painted in the ground shader. Legacy roads use a
     # separate pass and must not inherit it on the scenery mesh.
@@ -584,24 +584,9 @@ func _create_water_and_bridges() -> void:
 
     water.rotation.y = water_rotation
 
-    var water_material := StandardMaterial3D.new()
-
-    water_material.albedo_color = Color(
-        0.04,
-        0.22,
-        0.34,
-        0.68
-    )
-
-    water_material.transparency = (
-        BaseMaterial3D.TRANSPARENCY_ALPHA
-    )
-
-    water_material.roughness = 0.18
-    water_material.metallic = 0.10
-    water_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-
-    water.material_override = water_material
+    water.material_override = preload("res://src/tactical/generation/field_water.gd").material_for(
+        water_size,landscape.wet,landscape.preset=="performance")
+    water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     root.add_child(water)
 
     terrain_services.register_water(
@@ -843,7 +828,10 @@ func _structure(
     # Compact maps retain authored entrance/opening markers underneath
     # the regional shell. Larger village lots use their original kit.
     if cottage and half_extent>=500:
-        var home := preload("res://src/tactical/generation/village_house.gd").new().make(index%4)
+        var home := preload("res://src/tactical/generation/village_house.gd").new().make(index%4,false)
+        var finish := recipe if recipe in ["brick","farm"] else ("brick" if index%4==2 else "farm")
+        home.material_override = landscape.cottage_material(finish,index%4)
+        body.set_meta("visual_architecture",finish)
         home.scale = size/Vector3(8,6.4,8)
         body.add_child(home)
     elif structure_scenes.has(chosen):
@@ -975,7 +963,7 @@ func _structure(
 
     body.add_child(collision)
 
-    if landscape.detailed and district:
+    if district and landscape.keep_private_shell_layout:
         # Keep original socket hierarchies, dimensions and garrison IDs.
         var variant := absi(hash([seed_value,position]))
         var style := (variant>>5)%4
@@ -989,14 +977,16 @@ func _structure(
             kind = recipe
         if biome=="desert":
             kind = "apartments" if index%4 else "works"
-        for part in body.get_children():
-            if part is Node3D and not part is CollisionShape3D:
-                part.hide()
-        var cover := preload("res://src/tactical/generation/village_house.gd").new().regional(kind,style,landscape)
-        cover.name = "RegionalShell"
-        cover.scale = size/Vector3(8.,6.4,8.)
-        body.add_child(cover)
-        body.set_meta("architecture",kind)
+        var assets: Array = landscape.catalog.shells[kind]
+        if assets.all(func(key):return not landscape.optional_pair(key).is_empty()):
+            var cover := preload("res://src/tactical/generation/village_house.gd").new().regional(kind,style,landscape)
+            for part in body.get_children():
+                if part is Node3D and not part is CollisionShape3D:
+                    part.hide()
+            cover.name = "RegionalShell"
+            cover.scale = size/Vector3(8.,6.4,8.)
+            body.add_child(cover)
+            body.set_meta("architecture",kind)
     var radius: float = (
         maxf(size.x, size.z)
         * 0.63
@@ -1387,7 +1377,7 @@ func _create_rocks()->void:
         var visual:=MeshInstance3D.new()
         visual.mesh=rock_mesh
         Surfaces.structure(visual,"rock")
-        if landscape.detailed and visual.material_override is ShaderMaterial:
+        if visual.material_override is ShaderMaterial:
             var key := "mossy_rock" if biome=="forest" else "rock_08"
             landscape.bind(visual.material_override,[key,key])
         visual.position.y = terrain_services.surface_height(pos)-pos.y

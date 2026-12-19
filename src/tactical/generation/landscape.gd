@@ -1,5 +1,6 @@
 extends Node3D
 ## Presentation only. A field can be reconstructed from its established site and seed.
+const FIELD_MATERIALS := preload("res://src/tactical/generation/field_materials.gd")
 const ROOT := "res://assets/local_detail/land/"
 const RAIN_BED := preload("res://assets/audio/sfx/sfx_rain_bed_v01.ogg")
 const FARM_ALBEDO := preload("res://assets/textures/ground/farm_soil_diff_2k.jpg")
@@ -14,7 +15,11 @@ const COVERED_CUTOFF := 650.
 const COVER_SAMPLE_SECONDS := .10
 const WORLD_MASK := 1
 static var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/landscape.json"))
-var detailed := false
+var optional_art := true
+var keep_private_shell_layout := false
+var terrain_material_source := "procedural"
+var road_material_source := "bundled"
+var material_pairs := {}
 var sky_state := "clear"
 var wet := 0.
 var snow := 0.
@@ -102,13 +107,8 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     snow = 1. if climate=="snow" or sky_state=="snow" else 0.
     breeze = roll.randf_range(.38,.93)+wet*.65
     wind = Vector2.from_angle(roll.randf_range(-PI,PI))
-    detailed = OS.get_environment("FIELD_PORTABLE")!="1"
-    var required := ["asphalt_06","brick_gravel","mossy_rock"]
-    for pair in catalog.shells.values()+catalog.terrain.values():
-        required.append_array(pair)
-    for key in required:
-        if detailed and (not ResourceLoader.exists(ROOT+key+".jpg") or not ResourceLoader.exists(ROOT+key+"_mask.png")):
-            detailed = false
+    optional_art = OS.get_environment("FIELD_PORTABLE")!="1"
+    keep_private_shell_layout = optional_art and private_shell_layout_available()
     var day := sin((sun_hour-6.)*PI/13.)
     var latitude: float = g.metadata.latitude
     var cloud := sky_state!="clear"
@@ -124,7 +124,7 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     env.fog_sky_affect = .67 if cloud else .24
     configure_indirect_and_shafts(sun,env,cloud)
     env.background_energy_multiplier = .66 if cloud else .88
-    if detailed and not cloud:
+    if not cloud and env.sky.sky_material is ProceduralSkyMaterial:
         var daylight := ProceduralSkyMaterial.new()
         daylight.sky_top_color = Color("386998").lerp(Color("315777"),1.-day)
         daylight.sky_horizon_color = env.fog_light_color.lightened(.12)
@@ -132,7 +132,7 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
         daylight.ground_bottom_color = Color("595345")
         daylight.sun_angle_max = 9.
         env.sky.sky_material = daylight
-    if detailed and snow>0 and ResourceLoader.exists(ROOT+"winter.hdr"):
+    if optional_art and snow>0 and ResourceLoader.exists(ROOT+"winter.hdr"):
         var panorama := PanoramaSkyMaterial.new()
         panorama.panorama = load(ROOT+"winter.hdr")
         panorama.energy_multiplier = .42
@@ -176,14 +176,64 @@ func configure_indirect_and_shafts(sun: DirectionalLight3D, env: Environment, cl
         add_child(sun_shafts)
 
 
-func bind(mat: ShaderMaterial, names: Array) -> void:
-    for i in names.size():
-        mat.set_shader_parameter("base"+str(i),load(ROOT+names[i]+".jpg"))
-        mat.set_shader_parameter("data"+str(i),load(ROOT+names[i]+"_mask.png"))
+func private_shell_layout_available() -> bool:
+    # Only the pre-existing full private kit may swap the authored shell hierarchy.
+    # Shell metadata is read by simulation; never infer it from a cosmetic fallback.
+    var required := ["asphalt_06","brick_gravel","mossy_rock"]
+    for family in catalog.shells.values()+catalog.terrain.values():
+        required.append_array(family)
+    for key in required:
+        if not (ResourceLoader.exists(ROOT+key+".jpg","Texture2D") and ResourceLoader.exists(ROOT+key+"_mask.png","Texture2D")):
+            return false
+    return true
+
+func optional_pair(key: String) -> Array:
+    if not optional_art:
+        return []
+    if not material_pairs.has(key):
+        var color := ROOT+key+".jpg"
+        var data := ROOT+key+"_mask.png"
+        var pair := []
+        if ResourceLoader.exists(color,"Texture2D") and ResourceLoader.exists(data,"Texture2D"):
+            var albedo := load(color) as Texture2D
+            var packed := load(data) as Texture2D
+            if albedo and packed:
+                pair = [albedo,packed]
+        material_pairs[key] = pair
+    return material_pairs[key]
+
+func bind(mat: ShaderMaterial, names: Array) -> bool:
+    var pairs: Array = []
+    for key in names:
+        var pair := optional_pair(key)
+        if pair.is_empty():
+            return false
+        pairs.append(pair)
+    for i in pairs.size():
+        mat.set_shader_parameter("base"+str(i),pairs[i][0])
+        mat.set_shader_parameter("data"+str(i),pairs[i][1])
     mat.set_shader_parameter("regional",true)
     weather_parameters(mat)
+    return true
+
+func cottage_material(kind: String, style: int) -> ShaderMaterial:
+    var mat: ShaderMaterial = FIELD_MATERIALS.cottage(style,kind,optional_pair(
+        "brick_wall_04" if kind=="brick" else "damaged_plaster"),optional_pair("roof_tiles"),
+        preset!="performance")
+    weather_parameters(mat)
+    return mat
+
+func log_material_coverage() -> void:
+    if not "--report-field-materials" in OS.get_cmdline_user_args():
+        return
+    var wall := "brick_wall_04" if not optional_pair("brick_wall_04").is_empty() else "bundled brick"
+    var plaster := "damaged_plaster" if not optional_pair("damaged_plaster").is_empty() else "bundled plaster"
+    var roof := "roof_tiles" if not optional_pair("roof_tiles").is_empty() else "bundled tile"
+    print("Field materials: terrain=",terrain_material_source," road=",road_material_source,
+        " cottage walls=",wall,"/",plaster," roof=",roof," optional_art=",optional_art)
 
 func ground(mat: ShaderMaterial) -> void:
+    terrain_material_source = "procedural"
     weather_parameters(mat)
     mat.set_shader_parameter("row_axis",rows)
     mat.set_shader_parameter("detail_level",0 if preset=="performance" else (2 if preset=="high" and forward else 1))
@@ -195,14 +245,16 @@ func ground(mat: ShaderMaterial) -> void:
         if preset!="performance":
             mat.set_shader_parameter("farm_normal",load("res://assets/textures/ground/farm_soil_nor_gl_1k.jpg"))
             mat.set_shader_parameter("grass_normal",load("res://assets/textures/ground/sparse_grass_nor_gl_1k.jpg"))
-    if not detailed:
-        return
-    bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate))
-    mat.set_shader_parameter("mapped",true)
-    mat.set_shader_parameter("offset",seed_offset)
-    mat.set_shader_parameter("pavement",load(ROOT+"asphalt_06.jpg"))
-    mat.set_shader_parameter("shoulder",load(ROOT+"brick_gravel.jpg"))
-    mat.set_shader_parameter("paving_data",load(ROOT+"asphalt_06_mask.png"))
+    if bind(mat,catalog.terrain.get(climate,catalog.terrain.temperate)):
+        mat.set_shader_parameter("mapped",true)
+        mat.set_shader_parameter("offset",seed_offset)
+        terrain_material_source = "regional"
+    elif mat.get_shader_parameter("mapped") == true:
+        terrain_material_source = "legacy"
+    var asphalt := optional_pair("asphalt_06")
+    var verge := optional_pair("brick_gravel")
+    FIELD_MATERIALS.bind_roads(mat,asphalt,verge,preset!="performance")
+    road_material_source = "bundled" if asphalt.is_empty() else "regional"
 
 # Banks are generated on all renderers, including headless hosts. Only the
 # rendering backend varies. Keep extinction independent of the player camera.

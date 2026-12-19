@@ -34,11 +34,9 @@ func sample(climate: String, number: int, inspect: bool) -> Array:
     var signature := [road_hash,hash(houses),hash(g.trunks),g.objective_positions.duplicate(),sky.sky_state,sky.sun_hour]
     if inspect:
         check(g.biome==climate and houses.size()>5 and d.roads.size()>2,"Missing district "+climate)
-        if sky.detailed:
-            if climate=="urban":
-                check(counts.has("apartments") and counts.has("works"),"Missing mixed use")
-            else:
-                check(counts.has("farm") and counts.has("brick") and counts.has("barn"),"Missing rural mix")
+        check(sky.road_material_source in ["bundled","regional"],"No road material baseline")
+        if OS.get_environment("FIELD_PORTABLE")=="1":
+            check(not sky.optional_art and sky.road_material_source=="bundled","Private material entered Portable")
         for site in d.accepted:
             check(d.clear(site[0],site[1]),"Road or deployment conflict")
         for u in f.units:

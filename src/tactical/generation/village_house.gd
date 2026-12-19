@@ -13,7 +13,7 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0)
         st.set_normal(frame*buffers[Mesh.ARRAY_NORMAL][i])
         st.add_vertex(basis*center+frame*(buffers[Mesh.ARRAY_VERTEX][i]*size))
 
-func make(style: int) -> MeshInstance3D:
+func make(style: int, legacy_finish := true) -> MeshInstance3D:
     var home := MeshInstance3D.new()
     home.name = "Masonry"
     if not designs.has(style):
@@ -54,6 +54,8 @@ func make(style: int) -> MeshInstance3D:
         st.index()
         designs[style] = st.commit()
     home.mesh = designs[style]
+    if not legacy_finish:
+        return home
     var mat := StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo = true
     mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -145,7 +147,7 @@ func entrance(yaw: float, trim: Color, lintel: Color, roof: Color) -> void:
 
 func regional(kind: String, style: int, palette) -> MeshInstance3D:
     var cottage := kind in ["farm","brick"]
-    var shell := make(style) if cottage else block_shell(kind,style)
+    var shell := make(style,false) if cottage else block_shell(kind,style)
     var paint := ShaderMaterial.new()
     paint.shader = preload("res://src/tactical/generation/masonry.gdshader")
     palette.bind(paint,palette.catalog.shells[kind])

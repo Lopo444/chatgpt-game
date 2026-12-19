@@ -14,6 +14,8 @@ The tactical [weather presentation pilot](docs/architecture/WEATHER_PRESENTATION
 
 The tactical [lighting pass](docs/architecture/TACTICAL_LIGHTING.md) adds low-sun shafts in Balanced and screen-space bounced lighting with volumetric shafts in optional Forward+ High.
 
+The tactical [material and creek pass](docs/architecture/TACTICAL_MATERIALS_AND_WATER.md) adds portable road and cottage scans, independent optional material families and animated water with presentation-only bank transitions.
+
 ## Earth and field controls
 
 The layer selector keeps the same latitude, longitude, zoom and selection. Hybrid combines NASA Blue Marble and Natural Earth. Political emphasizes sovereignty. Terrain suppresses border lines. Provinces and Control show boundaries above 18 pixels per degree. Roads shows route-grid roads and rivers above 64 pixels per degree. Economy counts plants by reporting region and Supply displays formation stock bars. World resets the camera. Country toggles the national report.

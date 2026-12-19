@@ -31,7 +31,7 @@ func configure(g) -> void:
     field_noise.seed = seed_id
     field_noise.frequency = .065
     field_noise.fractal_octaves = 3
-    native_foliage = not palette.detailed or not load_authored_plants()
+    native_foliage = not palette.optional_art or not load_authored_plants()
     if native_foliage:
         plants = preload("res://src/tactical/generation/native_ground_cover.gd").build(palette,climate)
     for crop in 3:
@@ -50,7 +50,11 @@ func load_authored_plants() -> bool:
         if not ResourceLoader.exists(path):
             return false
         var source: Node = load(path).instantiate()
-        var model: MeshInstance3D = source.find_children("*","MeshInstance3D",true,false)[0]
+        var models := source.find_children("*","MeshInstance3D",true,false)
+        if models.is_empty() or not models[0].mesh:
+            source.free()
+            return false
+        var model := models[0] as MeshInstance3D
         var mesh: Mesh = model.mesh.duplicate()
         for i in mesh.get_surface_count():
             var label := str(mesh.surface_get_material(i).resource_name).trim_prefix("Plant_").trim_suffix("_dead")

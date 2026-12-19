@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared local metre plan. X east, Z south. Paint is sampled by routing and terrain.
 var extent: float
 var raster: Image
+var render_water: Image
 var scale: float
 var roads: Array[Dictionary] = []
 var bins := {}
@@ -79,6 +80,8 @@ func init(size: float, key: String, seed_id: int, urban: bool) -> void:
 func fill_polygon(poly: PackedVector2Array, value: float) -> void:
     if poly.size()<3:
         return
+    if value>.96:
+        ensure_render_water()
     var bounds := Rect2(poly[0],Vector2.ZERO)
     for v in poly:
         bounds = bounds.expand(v)
@@ -92,7 +95,10 @@ func fill_polygon(poly: PackedVector2Array, value: float) -> void:
             a = b
         cuts.sort()
         for i in range(1,cuts.size(),2):
-            raster.fill_rect(Rect2i(cuts[i-1],y,cuts[i]-cuts[i-1]+1,1),Color(0,0,0,value))
+            var span := Rect2i(cuts[i-1],y,cuts[i]-cuts[i-1]+1,1)
+            raster.fill_rect(span,Color(0,0,0,value))
+            if value>.96:
+                render_water.fill_rect(span,Color.RED)
 
 # The base polygons also fill unmapped space in the optional local extracts.
 # Alpha .30/.35/.41 marks rotations of arable crops, .55 pasture, .85 wood.
@@ -346,6 +352,7 @@ func segment(a: Vector2,b: Vector2,width: float,kind: String) -> void:
     var axis := (b-a)/length
     var record := {"a":a,"b":b,"w":width,"kind":kind}
     if water:
+        ensure_render_water()
         water_lines.append(record)
     else:
         roads.append(record)
@@ -375,6 +382,10 @@ func segment(a: Vector2,b: Vector2,width: float,kind: String) -> void:
                     continue
                 var base := raster.get_pixel(x,y)
                 if water:
+                    # Signed-distance band for visuals only; the navigation raster is unchanged.
+                    var weight := clampf((edge+1.35)*.37,0.,1.)
+                    if weight>render_water.get_pixel(x,y).r:
+                        render_water.set_pixel(x,y,Color(weight,0,0))
                     if edge>=0:
                         base.a = 1
                 elif edge+1.4>base.r*6:
@@ -428,6 +439,17 @@ func access(center: Vector2, heading: float, depth: float) -> void:
                 if c.r==0 and c.a<.96:
                     c.a = .67
                     raster.set_pixelv(key,c)
+
+func ensure_render_water() -> void:
+    if not render_water:
+        render_water = Image.create(raster.get_width(),raster.get_height(),false,Image.FORMAT_R8)
+        render_water.fill(Color.BLACK)
+
+func water_texture() -> Texture2D:
+    if not render_water:
+        return null
+    render_water.generate_mipmaps()
+    return ImageTexture.create_from_image(render_water)
 
 func texture() -> Texture2D:
     var copy := raster.duplicate() as Image

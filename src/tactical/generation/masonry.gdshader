@@ -9,6 +9,9 @@ uniform sampler2D data1 : repeat_enable, filter_linear_mipmap;
 uniform int mode;
 uniform float wall_scale = 1.;
 uniform bool regional = false;
+uniform bool modern_cottage = false;
+uniform bool cottage_normals = true;
+uniform bool slate_roof = false;
 uniform float wet = 0.;
 uniform float snow = 0.;
 uniform float damage = 0.;
@@ -26,6 +29,61 @@ void vertex() {
 void fragment() {
     float edge = breach>0. ? edge_distance(p) : 5.;
     if(edge<0.) discard;
+    if (modern_cottage) {
+        bool roof = COLOR.a>.30 && COLOR.a<.70;
+        bool glass = COLOR.a>.17 && COLOR.a<.28;
+        bool wall = COLOR.a>=.70;
+        vec3 color = COLOR.rgb;
+        vec4 material_data = vec4(.5,.5,.78,1.);
+        if (roof || wall) {
+            vec2 uv = roof ? vec2(p.x,-p.z)*.36 :
+                vec2(abs(n.x)>abs(n.z) ? -sign(n.x)*p.z : sign(n.z)*p.x,-p.y)*(.34*wall_scale);
+            if (roof) {
+                color = texture(base1,uv).rgb;
+                if (cottage_normals) { material_data = texture(data1,uv); }
+                float luma = dot(color,vec3(.28,.56,.16));
+                color = slate_roof ? luma*vec3(.72,.80,.84) : mix(luma*vec3(1.10,.91,.79),color,.52);
+                color *= .93 + .14 * COLOR.g;
+                if (slate_roof) {
+                    vec3 slate_mid = vec3(.24,.27,.29);
+                    if (!OUTPUT_IS_SRGB) { slate_mid *= slate_mid; }
+                    color = mix(color,slate_mid,.26);
+                }
+            } else {
+                color = texture(base0,uv).rgb;
+                if (cottage_normals) { material_data = texture(data0,uv); }
+                // Build up a small, irregular dirt band on exposed plinths.
+                float runoff = sin(dot(p.xz,vec2(1.83,2.61))) * .16 + .11*sin(p.x*3.4+p.z*.59);
+                float dirt = 1.-smoothstep(.12,.89,local.y+runoff);
+                float luma = dot(color,vec3(.25,.57,.18));
+                vec3 wall_mid = OUTPUT_IS_SRGB ? vec3(.40,.365,.32) : vec3(.16,.133,.102);
+                color = mix(mix(luma*vec3(1.035,1.,.942),color,.76),wall_mid,.14);
+                color *= (.70+.30*COLOR.rgb)*(1.-dirt*.20);
+            }
+            vec2 slope = (material_data.rg*2.-1.) * (roof ? .56 : .37);
+            NORMAL_MAP = vec3(slope,sqrt(max(.01,1.-dot(slope,slope))))*.5+.5;
+            AO = .86 + .14*material_data.a;
+            AO_LIGHT_AFFECT = .10;
+        }
+        ROUGHNESS = clamp(material_data.b,.55,.98);
+        SPECULAR = .24;
+        float snow_cover = roof ? snow*smoothstep(.54,.91,n.y)*(.78+.20*material_data.a) : 0.;
+        color = mix(color*(1.-wet*(roof ? .15 : .11)),vec3(.69,.75,.79),snow_cover);
+        ROUGHNESS = mix(ROUGHNESS,.48,wet*(roof ? .64 : .33));
+        ROUGHNESS = mix(ROUGHNESS,.89,snow_cover);
+        if (glass) {
+            vec3 reflection = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+            float skyline = smoothstep(-.34,.35,reflection.y);
+            float pane = fract(sin(dot(floor((local.xz+vec2(.17,1.11))*1.11),vec2(13.7,61.7)))*4739.12);
+            vec3 interior = mix(vec3(.037,.043,.038),vec3(.109,.109,.086),pane*.8);
+            color = mix(interior,vec3(.21,.27,.30),skyline*.43);
+            vec3 glow = mix(vec3(.022,.026,.026),vec3(.058,.086,.102),skyline);
+            EMISSION = OUTPUT_IS_SRGB ? glow : glow*glow*1.7;
+            ROUGHNESS = mix(.43,.28,skyline);
+            SPECULAR = .59;
+        }
+        ALBEDO = color*mix(.26,1.,smoothstep(0.,.64,edge))*(1.-.47*damage);
+    } else {
     vec2 uv = abs(n.y)>.75 ? vec2(p.x,-p.z) : vec2(abs(n.x)>abs(n.z) ? -sign(n.x)*p.z : sign(n.z)*p.x,p.y);
     uv *= vec2(.35,-.35);
     float roof = mode==2 ? step(.4,n.y) : step(5.30,local.y);
@@ -75,5 +133,6 @@ void fragment() {
             ALBEDO *= .63+.53*sky;
             SPECULAR = .72;
         }
+    }
     }
 }
