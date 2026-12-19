@@ -57,3 +57,33 @@ It captures two eye-level views and one overhead view in Godot's user
 folder. Run with `--quality=performance` or `FIELD_PORTABLE=1` to verify
 those display paths. Frame timings are short, paused checks, not campaign
 FPS or a long-session benchmark.
+
+## Viewing the ground at shallow angles
+
+The terrain already sampled its main materials in world metres. Two
+presentation effects made it look stretched: the alternate legacy texture
+was sampled at a larger scale, and the near scan gave way to strongly
+repeating rows as soon as one projection axis grew wide.
+
+The alternate now repeats at the same size with another orientation. Soil
+and grass scans repeat at roughly 1.75 m in both world axes and use explicit
+screen gradients with anisotropic samplers. The transition uses the area
+covered by a screen pixel and caps extremely oblique footprints. The
+shader holds detail farther out by the player but still fades to the map
+palette from overhead. Furrows retain readable rows at RTS heights, without
+dominating the shallow view, and fine normal maps remain near-camera only.
+Performance still skips the scan normal maps. This needs no new texture,
+project-wide filtering setting, generation change, or save migration.
+
+```text
+godot --path . --resolution 1920x1080 --script tools/ground_perspective_capture.gd -- --capture-label=check --weather=clear --hour=10.7 --bench-ground
+```
+
+Repeat on the preceding commit with the same capture script and settings.
+The camera fixture uses a procedural field with foreground crops present
+for one view and hidden for the remaining ground-only comparisons.
+Compatibility/RTX 3070 at 1080p: a short moving camera test was 3.38 ms median
+and 3.93 ms p95 before, versus 3.89–3.90 ms median and 4.05–4.12 ms p95 in two
+final runs. This is a paused-scene rendering probe, not a full-battle FPS
+measurement. The material was also rendered on Vulkan High and in
+Compatibility Performance with optional assets disabled.

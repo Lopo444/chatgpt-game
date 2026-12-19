@@ -59,12 +59,21 @@ void vertex() {
 }
 
 void fragment() {
-    float footprint = length(fwidth(ground));
+    vec2 world_dx = dFdx(ground);
+    vec2 world_dy = dFdy(ground);
+    float footprint = length(abs(world_dx)+abs(world_dy));
+    // A grazing view is mostly stretched in one screen direction. Match the
+    // detail fade to the area a pixel covers, with a bound for shallow views.
+    float major = max(length(world_dx),length(world_dy));
+    float pixel_area = abs(world_dx.x*world_dy.y-world_dx.y*world_dy.x);
+    float ground_footprint = max(sqrt(pixel_area),major*.31);
+    float view_distance = length(VERTEX);
+    float camera_height = abs(CAMERA_POSITION_WORLD.y-relief.x);
     float closeup = 1.-smoothstep(.035,.24,footprint);
     vec2 warped = ground+offset+6.*vec2(patch(ground*.027+offset),patch(ground*.039-offset));
     float forest = patch(warped*.026);
     float field = patch(warped*.087) * .58 + patch(ground*.54) * .29 + patch(ground*2.5)*.13;
-    float grain = (patch(ground*9.)-.5) * (1.-smoothstep(.02,.16,length(fwidth(ground))));
+    float grain = (patch(ground*9.)-.5) * (1.-smoothstep(.02,.16,footprint));
     vec3 straw = vec3(.43,.36,.23);
     float wear = .55*smoothstep(.34,.84,field);
     ALBEDO = mix(soil.rgb*vec3(.92,.83,.78),straw,wear) * (.55 + .53*field + .23*grain);
@@ -85,13 +94,16 @@ void fragment() {
     dirt *= 1.-frost;
     crust = max(crust*.55,slope*.84)*(1.-.95*frost);
     vec3 loam = texture(base0,uv).rgb;
-    // Change the scale and phase over broad patches, preserving texel density
-    // up close. The second normal sample is expressed in ground coordinates.
-    if(detail_level>0){
-        vec2 alt = ground*.173+offset;
-        float blend = smoothstep(.28,.76,patch(warped*.045))*.63;
+    // Use equal metre-scale repeats when breaking up the base map. The
+    // old alternate sample enlarged grass and soil features by ~65%.
+    if (detail_level>0) {
+        mat2 turn = mat2(vec2(.8,.6),vec2(-.6,.8));
+        vec2 alt = turn*ground*.285+vec2(3.1,5.7)+offset;
+        float blend = smoothstep(.27,.73,patch(warped*.045))*.58;
         loam = mix(loam,texture(base0,alt).rgb,blend);
-        a = mix(a,texture(data0,alt),blend);
+        vec4 alt_data = texture(data0,alt);
+        alt_data.rg = (transpose(turn)*(alt_data.rg*2.-1.))*.5+.5;
+        a = mix(a,alt_data,blend);
     }
     vec3 c = mix(loam,texture(base1,extra).rgb,dirt);
     c = mix(c,texture(base2,ground*.236).rgb,crust);
@@ -142,36 +154,50 @@ void fragment() {
         if (near_surfaces && crop && snow<.1) {
             // Keep soil underneath the crops earthy at a walking angle even
             // after the fine scan fades; high RTS views keep their map colors.
-            float low_view = 1.-smoothstep(19.,53.,abs(CAMERA_POSITION_WORLD.y-relief.x));
-            soil_grade = low_view*(1.-smoothstep(45.,150.,length(VERTEX)))*networks;
+            float low_view = 1.-smoothstep(19.,53.,camera_height);
+            soil_grade = low_view*(1.-smoothstep(45.,150.,view_distance))*networks;
             float luma = dot(ALBEDO,vec3(.28,.57,.15));
             ALBEDO = mix(ALBEDO,luma*vec3(1.07,.83,.61),soil_grade*.73);
         }
         float road_edge = zone.r*6.-1.4 + (field-.52)*.53;
-        if (near_surfaces && snow<.1 && footprint<.23 && zone.a<.96 && zone.r<.20 && (zone.a<.63 || zone.a>.70)) {
-            scan_weight = (1.-smoothstep(.046,.23,footprint))*(1.-smoothstep(-1.32,-.69,road_edge))*networks;
+        float ground_lod = (1.-smoothstep(.065,.33,ground_footprint))
+            *(1.-smoothstep(30.,67.,view_distance))*(1.-smoothstep(14.,38.,camera_height));
+        if (near_surfaces && snow<.1 && ground_lod>.01 && zone.a<.96 && zone.r<.20 && (zone.a<.63 || zone.a>.70)) {
+            scan_weight = ground_lod*(1.-smoothstep(-1.32,-.69,road_edge))*networks;
             if (scan_weight>.01) {
-                vec2 turn = vec2(dot(ground,row_axis),dot(ground,vec2(-row_axis.y,row_axis.x)));
-                vec2 detail_uv = (crop ? turn : ground)*.50+vec2(forest,field)*.12;
-                vec3 scan = crop ? texture(farm_albedo,detail_uv).rgb : texture(grass_albedo,detail_uv).rgb;
-                // Color comes from the scan, with enough macro variation to
-                // keep repeating patches from lining up across a whole field.
-                ALBEDO = mix(ALBEDO,scan*(.82+.26*field),scan_weight*.93);
+                // Isotropic world-metre tiles. The rotation follows crop direction
+                // without altering crop rows or stretching along them.
+                vec2 u = crop ? row_axis : vec2(1.,0.);
+                vec2 v = vec2(u.y,-u.x);
+                const float scans_per_metre = .57;
+                // Slow phase variation prevents repeated clumps lining up, without
+                // adding a second albedo fetch to cover the same surface.
+                vec2 uv = vec2(dot(ground,u),dot(ground,v))*scans_per_metre+vec2(forest,field)*.09;
+                vec2 dx = vec2(dot(world_dx,u),dot(world_dx,v))*scans_per_metre;
+                vec2 dy = vec2(dot(world_dy,u),dot(world_dy,v))*scans_per_metre;
+                vec3 scan = crop ? textureGrad(farm_albedo,uv,dx,dy).rgb : textureGrad(grass_albedo,uv,dx,dy).rgb;
+                ALBEDO = mix(ALBEDO,scan*(.80+.23*field+.073*forest),scan_weight*.93);
                 ROUGHNESS = mix(ROUGHNESS,crop ? .88 : .94,scan_weight);
-                if (detail_level>0) {
-                    vec2 xy = (crop ? texture(farm_normal,detail_uv).rg : texture(grass_normal,detail_uv).rg)*2.-1.;
-                    xy *= crop ? .57 : .51;
+                float bump = (1.-smoothstep(.06,.21,ground_footprint))*(1.-smoothstep(24.,42.,view_distance));
+                if (detail_level>0 && bump>.02) {
+                    vec2 xy = (crop ? textureGrad(farm_normal,uv,dx,dy).rg : textureGrad(grass_normal,uv,dx,dy).rg)*2.-1.;
+                    // Convert the rotated UV normal back to terrain tangent space.
+                    vec2 normal_world = u*xy.x+v*xy.y;
+                    xy = vec2(normal_world.x,-normal_world.y)*(crop ? .56 : .50);
                     vec3 combined = vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5;
-                    NORMAL_MAP = mix(NORMAL_MAP,combined,scan_weight*.86);
+                    NORMAL_MAP = mix(NORMAL_MAP,combined,scan_weight*bump*.85);
                 }
             }
         }
         float cross_row = dot(ground,row_axis);
-        float rows = cos(cross_row*4.33323)*(1.-smoothstep(.12,.8,footprint));
-        float tramline = smoothstep(.94,.99,cos(cross_row*.270827))*(1.-smoothstep(.5,3.,footprint));
+        float row_pixel = max(footprint*.53,abs(dot(world_dx,row_axis))+abs(dot(world_dy,row_axis)));
+        float rows = cos(cross_row*4.33323+(field-.5)*.29)*(1.-smoothstep(.12,.68,row_pixel));
+        float tramline = smoothstep(.94,.99,cos(cross_row*.270827))*(1.-smoothstep(.45,2.6,row_pixel));
         if(snow<.1 && !arid && zone.a>.27 && zone.a<.45){
             vec3 harvest = zone.a < .325 ? wheat_tint : (zone.a < .385 ? corn_tint : sunflower_tint);
-            float row_color = mix(.96,.98,scan_weight)+mix(.10,.033,scan_weight)*rows-mix(.13,.095,scan_weight)*tramline;
+            float row_depth = (.48+.40*field+.12*forest)*mix(1.,.75,smoothstep(22.,65.,camera_height));
+            float row_color = mix(.98,1.,scan_weight)+mix(.084,.028,scan_weight)*rows*row_depth
+                -mix(.108,.076,scan_weight)*tramline*row_depth;
             ALBEDO *= mix(vec3(1.),mix(harvest,vec3(1.),max(scan_weight*.74,soil_grade*.56))*row_color,land_blend);
         }else if(snow<.1 && !arid && zone.a>.48 && zone.a<.95){
             ALBEDO *= mix(vec3(1.),zone.a>.7 ? vec3(.59,.72,.53) : vec3(.82,.99,.72),land_blend);
@@ -182,7 +208,6 @@ void fragment() {
             ALBEDO = mix(ALBEDO,lawn,.49*land_blend);
         }
         if(zone.a>.635 && zone.a<.698){ ALBEDO = mix(ALBEDO,vec3(.22,.195,.151)*(.78+.32*field)+grain*.044,.53*land_blend); }
-        float camera_height = abs(CAMERA_POSITION_WORLD.y-relief.x);
         float near_water_detail = 1.-smoothstep(19.,47.,camera_height);
         if (has_water_atlas && (zone.a>.56 || near_water_detail>.07)) {
             // This R8 band is rasterized from signed distance to the actual
