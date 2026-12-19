@@ -59,6 +59,10 @@ func wreck(f,row: Dictionary) -> void:
 
 
 func material_at(f,p: Vector3, surface: String) -> String:
+	if surface=="concrete":
+		for o in f.neighborhood.local_obstacles(p):
+			if o.has("garrison") and o.position.distance_squared_to(p)<pow(o.radius+1.,2):
+				return {"brick":"brick","apartments":"brick","barn":"wood"}.get(o.node.get_meta("architecture",""),surface)
 	if surface not in ["soil","pavement"]:
 		return surface
 	var t = f.terrain_services

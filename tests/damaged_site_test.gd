@@ -35,7 +35,9 @@ func run():
 	assert(not house.pieces.has("Lintel") and house.garrison.blocked==0 and house.has("pile"))
 	var tree = f.obstacles.filter(func(o):return o.get("kind")=="forest_cluster" and not o.destroyed)[0]
 	var tree_id: int = f.obstacles.find(tree)
+	assert(f.intel.concealed(tree))
 	f.damage.fell(f,tree_id)
+	assert(not f.intel.concealed(tree))
 	assert(tree.destroyed and f.obstacles.back().kind=="wood")
 	var key: String = host.key
 	host.focus_battle(false)
@@ -46,6 +48,7 @@ func run():
 	var restored = game.battle_host.field
 	assert(restored!=f and absf(restored.terrain_height_at(p)-height)<.002)
 	assert(restored.obstacles[index].garrison.integrity==19 and restored.obstacles[index].has("pile"))
+	assert(restored.obstacles.any(func(o):return o.get("kind")=="rubble" and o.node.get_child(0).shape is CylinderShape3D))
 	assert(restored.obstacles[tree_id].destroyed and restored.damage.fallen.has(str(tree_id)))
 	restored.damage.crater(restored,p)
 	assert(restored.terrain_height_at(p)<height)

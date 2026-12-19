@@ -14,6 +14,7 @@ var sphere := SphereMesh.new()
 const Fracture = preload("res://src/tactical/structure_damage.gd")
 var chip := Fracture.fragment()
 var flake := Fracture.fragment(true)
+var splinter := Fracture.fragment(false,true)
 var plume := QuadMesh.new()
 var puff: Texture2D
 static var flame: Texture2D
@@ -240,6 +241,9 @@ func shell_hit(at: Vector3, surface: String, back: Vector3, fatal: bool) -> void
         dust = Color(.21,.22,.24,.62)
     if fatal and surface=="armor":
         burst(at,true)
+    var shard := flake if surface in ["asphalt","pavement"] else chip
+    if surface in ["vegetation","wood"]:
+        shard = splinter
     var count := 7 if live.size()<LIMIT-24 else 3
     for i in count:
         var angle := TAU*(i+random.randf_range(-.2,.2))/count
@@ -247,7 +251,7 @@ func shell_hit(at: Vector3, surface: String, back: Vector3, fatal: bool) -> void
         var eject := radial+back*(.15 if soil else .84)
         var spark := metal or i==0
         var color := Color(1.,.68,.21) if spark else dust.darkened(.33)
-        emit_piece(flake if surface in ["asphalt","pavement","concrete"] else chip,at,color,.056 if spark else .19,eject*random.randf_range(3.5,7.),.31 if spark else .64)
+        emit_piece(shard,at,color,.056 if spark else .19,eject*random.randf_range(3.5,7.),.31 if spark else .64)
         if spark:
             emit_piece(plume,at,Color(1.,.68,.25,.94),.14,eject*6.,.24)
         if soil or i%2==0:
@@ -279,7 +283,7 @@ func advance(dt: float) -> void:
             continue
         var node: MeshInstance3D = item.node
         var progress: float = 1.0-item.left/item.life
-        if node.mesh in [chip,flake] or node.mesh==brass:
+        if node.mesh in [chip,flake,splinter] or node.mesh==brass:
             item.velocity.y -= dt*9.8
             node.rotate_x(dt*(23. if node.mesh==brass else 4.))
         if node.mesh==plume:

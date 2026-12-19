@@ -845,7 +845,14 @@ func notify_structure_destroyed(obstacle_index: int, show_effect := true) -> voi
 		shell.get_parent().add_child(debris,true)
 		debris.global_transform = Transform3D(shell.global_basis.scaled(debris.scale),shell.global_position)
 		if not obstacle.has("pile"):
-			damage.barrier(self,shell.global_position,1.4,"rubble",preload("res://src/tactical/structure_damage.gd").scatter())
+			# Direct destruction and reloaded ruins retain the same low obstacle
+			# as a corner that previously collapsed in two stages.
+			var corner: Vector2 = obstacle.get("quadrant",Vector2.ONE)
+			var at := shell.to_global(bounds.size*Vector3(.12*corner.x,0,.46*corner.y))
+			var pile := preload("res://src/tactical/structure_damage.gd").scatter(shell.get_meta("architecture","brick"))
+			pile.scale = Vector3.ONE*1.58
+			pile.rotation.y = shell.global_rotation.y
+			damage.barrier(self,at,1.12,"rubble",pile)
 		else:
 			shell.get_node("Spall").reparent(shell.get_parent(),true)
 		shell.hide()

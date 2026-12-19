@@ -28,7 +28,10 @@ static func apply(entry: Dictionary, fx) -> void:
         shell.set_meta("damage_paints",paints)
     var quadrant: Vector2 = entry.get("quadrant",Vector2.ONE)
     var size: Vector3 = shell.find_children("*","CollisionShape3D",false,false)[0].shape.size
-    var cut := Vector3(-size.x*.08, size.y*(.54 if stage==1 else 2.), -size.z*.06)
+    var regional = shell.get_node_or_null("RegionalShell")
+    var eaves: float = {"brick":3.66,"farm":3.66,"barn":4.5,"apartments":6.,"works":6.}.get(shell.get_meta("architecture",""),6.4)
+    var ceiling := size.y*eaves/6.4
+    var cut := Vector3(-size.x*.08, ceiling*.76 if stage==1 else size.y*2., -size.z*.06)
     var transform := shell.global_transform.affine_inverse()
     transform = Transform3D(Basis.from_scale(Vector3(quadrant.x,1.,quadrant.y)),Vector3.ZERO)*transform
     for paint in shell.get_meta("damage_paints"):
@@ -69,11 +72,19 @@ static func apply(entry: Dictionary, fx) -> void:
         # Cap exposed interiors, inset behind the existing facade.
         var inner := MeshInstance3D.new()
         inner.mesh = BoxMesh.new()
-        inner.mesh.size = box.size-Vector3.ONE*.14
+        var depth := ceiling-box.position.y
+        inner.mesh.size = Vector3(box.size.x-.2,depth-.08,box.size.z-.2)
+        inner.position.y = (depth-box.size.y)*.5
         var plaster := StandardMaterial3D.new()
         plaster.albedo_color = Color("554739")
         plaster.roughness = 1.
-        inner.material_override = plaster
+        if regional:
+            var finish = regional.material_override.duplicate()
+            finish.set_shader_parameter("breach",0.)
+            finish.set_shader_parameter("damage",.87)
+            inner.material_override = finish
+        else:
+            inner.material_override = plaster
         proxy.add_child(inner)
     var fragments = shell.get_node_or_null("Spall")
     if not fragments:
@@ -108,7 +119,7 @@ static func occupies(entry: Dictionary,p: Vector3,clearance: float) -> bool:
             return true
     return false
 
-static func fragment(flat := false) -> ArrayMesh:
+static func fragment(flat := false, splinter := false) -> ArrayMesh:
     var st := SurfaceTool.new()
     st.begin(Mesh.PRIMITIVE_TRIANGLES)
     var top := Vector3(-.21,.38,.16)
@@ -119,7 +130,7 @@ static func fragment(flat := false) -> ArrayMesh:
             var a: float = TAU*k/7.
             pair.append(Vector3(cos(a)*(.52+.19*cos(3.*a)),sin(5.*a)*.1,sin(a)*.51))
         for p in [top,pair[0],pair[1],foot,pair[1],pair[0]]:
-            st.add_vertex(p*Vector3(1.,.31 if flat else 1.,.88))
+            st.add_vertex(p*(Vector3(2.8,.23,.23) if splinter else Vector3(1.,.31 if flat else 1.,.88)))
     st.generate_normals()
     return st.commit()
 
@@ -128,7 +139,7 @@ static func scatter(kind := "brick") -> MultiMeshInstance3D:
     var batch := MultiMesh.new()
     batch.transform_format = MultiMesh.TRANSFORM_3D
     batch.use_colors = true
-    var brick := fragment()
+    var brick := fragment(false,kind=="barn")
     var mat := StandardMaterial3D.new()
     mat.vertex_color_use_as_albedo = true
     mat.roughness = .96
@@ -141,9 +152,9 @@ static func scatter(kind := "brick") -> MultiMeshInstance3D:
     for i in 64:
         var d := pow(float(i)/64.0,1.3)
         var a := i*2.39996
-        var scale_factor := .16+.2*absf(sin(i*9.3))
+        var scale_factor := .23+.31*absf(sin(i*9.3))
         var b := Basis.from_euler(Vector3(sin(a),a,cos(a))).scaled(Vector3(1,.54,.85)*scale_factor)
-        var pos := Vector3(cos(a)*d*1.55,.085+.36*pow(1.-d,4),sin(a)*d*1.1)
+        var pos := Vector3(cos(a)*d*1.55,.092+.46*pow(1.-d,3),sin(a)*d*1.1)
         batch.set_instance_transform(i,Transform3D(b,pos))
         batch.set_instance_color(i,color.darkened(.5*absf(cos(a))))
     chunks.visibility_range_end = 155.

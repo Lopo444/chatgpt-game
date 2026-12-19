@@ -8,6 +8,10 @@ const PROFILES := {
 	"sand":[3.06,.85,.23,.085], "asphalt":[2.05,.69,.22,.16],
 	"concrete":[1.55,.35,.12,.18], "rock":[1.26,.21,.085,.19]
 }
+# Encode actual exposed colour rather than interpolating material IDs across seams.
+const TONES := {"soil":Color(.32,.235,.155),"mud":Color(.17,.12,.084),
+	"sand":Color(.58,.44,.27),"asphalt":Color(.19,.185,.18),
+	"concrete":Color(.34,.32,.29),"rock":Color(.28,.259,.225)}
 var body_node: StaticBody3D
 var terrain
 var parts := {}
@@ -135,6 +139,7 @@ func refine(key: Vector2i) -> void:
 	var count := stride*stride
 	points.resize(count)
 	colors.resize(count)
+	colors.fill(Color.BLACK)
 	normals.resize(count)
 	var step := pitch/divisions
 	for j in stride:
@@ -150,7 +155,7 @@ func refine(key: Vector2i) -> void:
 		var axis := Vector2.from_angle(angle)
 		var r: float = profile[0]*row.scale
 		var phase: float = row.phase
-		var index := PROFILES.keys().find(row.material)
+		var tone: Color = TONES[row.material]
 		var local := (center+Vector2.ONE*half-Vector2(key)*pitch)/step
 		var ext := Vector2.ONE*(r*1.76/step+1.)
 		var lo := Vector2i((local-ext).floor()).clampi(0,divisions)
@@ -172,10 +177,12 @@ func refine(key: Vector2i) -> void:
 				p.y += change
 				points[k] = p
 				var weight := 1.-smoothstep(.91,1.3,d)
-				if weight>colors[k].r:
-					colors[k] = Color(weight,index*.18,lip,1.)
+				if weight>1.-colors[k].a:
+					var shade := tone*weight*(.86+lip*.24+grain*.08)
+					shade.a = 1.-weight
+					colors[k] = shade
 	for k in count:
-		if colors[k].r>0.:
+		if colors[k].a<1.:
 			var base: float = terrain.base_surface(points[k])
 			points[k].y = clampf(points[k].y,base-2.25,base+.68)
 	for j in stride:
@@ -199,6 +206,7 @@ func rebuild(tile: Vector2i) -> void:
 			verts.append(original[Mesh.ARRAY_VERTEX][k])
 			norms.append(original[Mesh.ARRAY_NORMAL][k])
 	shades.resize(verts.size())
+	shades.fill(Color.BLACK)
 	for z in range(tile.y,end.y):
 		for x in range(tile.x,end.x):
 			var key := Vector2i(x,z)

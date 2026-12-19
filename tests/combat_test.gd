@@ -59,8 +59,12 @@ func run() -> void:
 	f.orders.toggle()
 	f.orders.command(KEY_I)
 	check(not u.visible and f.orders.first_person,"eye view")
-	f.orders.look(Vector2(25,400))
-	check(f.orders.pitch>=-0.85,"bounded camera")
+	var previous_pitch: float = f.orders.pitch
+	f.orders.look(Vector2(25,10000))
+	var limit: float = f.orders.pitch
+	f.orders.look(Vector2(0,-10000))
+	check(is_equal_approx(absf(limit),1.4) and is_equal_approx(f.orders.pitch,-limit),"bounded camera")
+	f.orders.pitch = previous_pitch
 	u.cooldown_left = 0
 	f.orders.drive(Vector2.ZERO,Vector2(-500,-500),true)
 	u.tick(0.016,[u],f.navigation.grids.infantry,[],f.battlefield_half,f)

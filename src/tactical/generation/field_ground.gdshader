@@ -107,16 +107,16 @@ void fragment() {
             }
         }
     }
-    if(COLOR.r>.001 && COLOR.g<.98){
-        float aggregate = patch(ground*7.)*.4+patch(ground*21.)*.33+.27*field;
-        vec3 cut = vec3(.21,.113,.059);
-        if(COLOR.g>.09) cut=vec3(.104,.062,.039);
-        if(COLOR.g>.27) cut=vec3(.53,.386,.201);
-        if(COLOR.g>.45) cut=mix(vec3(.094,.088,.079),vec3(.27,.23,.18),smoothstep(.35,.64,aggregate));
-        if(COLOR.g>.63) cut=vec3(.30,.27,.23);
-        float scar = smoothstep(.05,.68,COLOR.r+grain*.3);
-        ALBEDO=mix(ALBEDO,cut*(.44+.96*aggregate+COLOR.b*.32+grain*.29),scar);
-        ROUGHNESS=mix(ROUGHNESS,.92,scar);
+    if(COLOR.a<.995) {
+        float weight = 1.-COLOR.a;
+        vec3 cut = COLOR.rgb/weight;
+        float granules = patch(ground*7.)*.4+patch(ground*23.)*.33+.27*field;
+        float scar = smoothstep(.07,.85,weight+grain*.33);
+        vec3 grit = mapped ? texture(shoulder,ground*.73).rgb : vec3(.32);
+        cut *= .62+.54*granules+.28*grain+.58*grit;
+        if(!OUTPUT_IS_SRGB) cut = pow(max(cut,vec3(.001)),vec3(2.));
+        ALBEDO = mix(ALBEDO,cut,scar);
+        ROUGHNESS = mix(ROUGHNESS,.94,scar);
     }
     if (wet>0. && ROUGHNESS>.3) {
         float damp = wet*smoothstep(.13,.7,forest*.45+field*.55-relief.y*1.75);

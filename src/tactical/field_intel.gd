@@ -30,6 +30,9 @@ func optical(f,u,enemy) -> bool:
 	var light: float = f.battlefield_generator.landscape.transmittance(a,b)
 	return distance<=range_for(u)*minf(1.,sqrt(light)*1.045)
 
+func concealed(o: Dictionary) -> bool:
+	return not o.get("destroyed",false) and o.get("kind") in ["vegetation","tree","forest_cluster"]
+
 func detect(f, u, enemy, obstacles: Array) -> bool:
 	if u.team==enemy.team or not u.deployed() or not enemy.deployed():
 		return false
@@ -54,7 +57,7 @@ func detect(f, u, enemy, obstacles: Array) -> bool:
 		if enemy.kind=="infantry":
 			reach *= [1.,.83,.66][enemy.kit.posture]
 			for o in f.neighborhood.local_obstacles(enemy.position):
-				if not o.get("destroyed",false) and o.get("kind") in ["vegetation","tree","forest_cluster"]:
+				if concealed(o):
 					reach *= .74
 					break
 			if d>reach*reach:
