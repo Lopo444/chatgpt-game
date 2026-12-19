@@ -369,56 +369,64 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             pending_motion = dt
             return
         dt += carry
+    var at := global_position
     var goal := move_goal
     if path_index < path.size():
         goal = path[path_index]
-        if Vector2(global_position.x-goal.x,global_position.z-goal.z).length() < 2.3:
+        if Vector2(at.x-goal.x,at.z-goal.z).length() < 2.3:
             path_index += 1
             goal = path[path_index] if path_index < path.size() else move_goal
-    var direction := goal - global_position
+    var direction := goal-at
     direction.y = 0.0
-    if direction.length() < arrival_tolerance:
+    var remaining_distance := direction.length()
+    if remaining_distance < arrival_tolerance:
         stuck_seconds = 0.0
-        last_position = global_position
+        last_position = at
         velocity = Vector3.ZERO
         return
     var move_start := Time.get_ticks_usec() if profile else 0
-    var remaining_distance := direction.length()
     direction = direction.normalized()
     var close: bool = vicinity==null or frame_dt>0.02 or vicinity.bridges.has(vicinity.key(position))
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
         close = true
         if item.get("destroyed", false):
             continue
+        var offset: Vector3 = at-item["position"]
+        offset.y = 0.0
+        var limit: float = float(item["radius"])+(1.7 if kind=="vehicle" else 0.8)
+        var distance := offset.length()
+        if not (distance>0.1 and distance<limit+3.):
+            continue
         if item.has("pieces") and not preload("res://src/tactical/structure_damage.gd").occupies(item,position+direction*1.6,.65):
             continue
-        var offset: Vector3 = global_position - item["position"]
-        offset.y = 0.0
-        var limit: float = float(item["radius"]) + (1.7 if kind == "vehicle" else 0.8)
-        if offset.length() > 0.1 and offset.length() < limit + 3.0:
-            if bounds<1000:
-                direction += offset.normalized() * 1.4
-            elif direction.dot(offset)<0:
-                var outward := offset.normalized()
-                var tangent := outward.cross(Vector3.UP)
-                if tangent.dot(direction)<0:
-                    tangent = -tangent
-                var weight := clampf((limit+3.-offset.length())/3.,0.,1.)
-                direction += (outward+tangent)*weight
+        if bounds<1000:
+            direction += offset.normalized()*1.4
+        elif direction.dot(offset)<0:
+            var outward := offset.normalized()
+            var tangent := outward.cross(Vector3.UP)
+            if tangent.dot(direction)<0:
+                tangent = -tangent
+            var weight := clampf((limit+3.-distance)/3.,0.,1.)
+            direction += (outward+tangent)*weight
     # Priority/yield: same-team units temporarily yield to the nearer unit's progress.
     # Collision remains enabled for both teams. No permanent collision-mask changes.
     var neighbor_pressure := 0
     var gap_limit := 4.2 if kind=="vehicle" else (3.2 if bounds>=1000 else 2.5)
     var here := position
+    var gap_sq := gap_limit*gap_limit
+    var body_radius := 1.4 if kind=="vehicle" else 0.55
     for other: TacticalUnit in (neighborhood.candidates(here,gap_limit,neighborhood.nearby) if neighborhood else enemies):
-        if other==self or not other.deployed():
+        if other==self:
             continue
         var gap := here.distance_squared_to(other.position)
-        # Capsules have radii .55 and 1.4. Retain a full step of clearance.
-        var reach := (1.4 if kind=="vehicle" else 0.55)+(1.4 if other.kind=="vehicle" else 0.55)+0.51
+        # Both possible swept-contact radii are below gap_limit. Reject
+        # distant occupants of the coarse bucket before reading their state.
+        if gap>gap_sq or not other.deployed():
+            continue
+        var reach := body_radius+(1.4 if other.kind=="vehicle" else 0.55)+0.51
         if gap<=reach*reach:
             close = true
-        if other.team==team and gap<gap_limit*gap_limit:
+        if other.team==team and gap<gap_sq:
             neighbor_pressure += 1
             # An occupied waypoint can be valid on the terrain grid. Steer
             # around a stopped ally instead of replanning into the same cell.
@@ -434,13 +442,14 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     var slowdown := 0.35 if yield_seconds > 0.0 else 1.0
     if neighbor_pressure >= 3:
         slowdown = minf(slowdown, 0.55)
-    var terrain_speed: float = float(battle.call("terrain_movement_multiplier", global_position, kind))
+    var terrain_speed: float = battle.terrain_movement_multiplier(at,kind)
     var pace: float = [1.0,0.64,0.31][kit.posture]
     var turning := 0.
     if kind=="vehicle":
         var desired := atan2(-direction.x,-direction.z)
         var ahead := position+direction.normalized()*2.
-        var grade: float = (battle.terrain_height_at(ahead)-battle.terrain_height_at(position))*.5
+        var ground_before: float = battle.terrain_height_at(position)
+        var grade: float = (battle.terrain_height_at(ahead)-ground_before)*.5
         var old: float = kit.facing
         var limit: float = speed*slowdown*terrain_speed*(1.-suppression*.35)*kit.package.get("pace",1.)
         if kit.drive_fault:
@@ -454,12 +463,12 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         var probe := position+velocity*dt
         if absf(turning)>.0001 and absf(actual)>.001:
             var course := position+direction*signf(actual)*2.
-            grade = (battle.terrain_height_at(course)-battle.terrain_height_at(position))*.5
+            grade = (battle.terrain_height_at(course)-ground_before)*.5
         var cut := false
         if battle.damage.craters and battle.terrain_services.relief.samples.has(battle.terrain_services.relief.cell(probe)):
             var slope: float = battle.terrain_services.relief.grade(probe,direction,kit.vehicle.spec.half_gauge)
             cut = slope>kit.vehicle.spec.grade*(1.25 if kit.vehicle.tracked else 1.)
-        if cut or absf(grade)>kit.vehicle.spec.grade or battle.terrain_movement_multiplier(probe,kind)<=0.:
+        if cut or absf(grade)>kit.vehicle.spec.grade or battle.terrain_services.blocks_movement(probe):
             velocity = Vector3.ZERO
             kit.vehicle.speed = 0.
             stuck_seconds += dt
@@ -475,7 +484,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Swept bounds are clear only on the canonical indexed field. Resolve all
     # potential contacts (including opponents and buildings) with Godot.
     var stride := velocity.length_squared()*dt*dt
-    if kind=="vehicle" and (close or stride>0.25):
+    var sweep := close or stride>0.25
+    if kind=="vehicle" and sweep:
         # Use the simulation step even during replay or a multi-step frame.
         var hit := move_and_collide(velocity*dt)
         if hit:
@@ -484,7 +494,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 move_and_collide(slide)
             if not possessed and stride>.00001 and position.distance_squared_to(here)<stride*.09:
                 retry_motion = .09+.015*(tactical_id%5)
-    elif close or stride>0.25:
+    elif sweep:
         # Godot integrates velocity over one physics delta. Sweep the entire
         # accumulated displacement, then restore velocity in units per second.
         var step_scale := dt/maxf(frame_dt,0.000001)
@@ -503,23 +513,24 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             # Yield a short staggered interval on a blocked slide. Combat, timers
             # and path recovery still run. Direct input and orders bypass this.
             retry_motion = 0.09+0.015*(tactical_id%5)
-    else:
-        position += velocity*dt
     if profile:
         collision_us += Time.get_ticks_usec()-collision_start
 
-    var terrain_y: float = float(
-        battle.call(
-            "terrain_height_at",
-            global_position
-        )
-    )
+    var next := position
+    var world: Vector3
+    if sweep:
+        world = global_position
+    else:
+        # The clear lane needs no intermediate native transform update.
+        # Sample the unsnapped destination exactly as the old two writes did.
+        next += velocity*dt
+        var parent := get_parent_node_3d()
+        world = parent.to_global(next) if parent and not top_level else next
+    var terrain_y: float = battle.terrain_height_at(world)
 
     # CharacterBody3D origin represents the unit's feet.
     # Keep the unit slightly above the generated heightfield.
-    var ground_clearance: float = 0.08
-
-    var next := position
+    var ground_clearance := 0.08
     next.y = terrain_y+ground_clearance
     next.x = clampf(next.x,2.0-bounds,bounds-2.0)
     next.z = clampf(next.z,2.0-bounds,bounds-2.0)
@@ -533,13 +544,9 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
 
     if profile:
         movement_us += Time.get_ticks_usec()-move_start
-    var moved_distance: float = global_position.distance_to(
-        last_position
-    )
-
-    var has_active_destination: bool = (
-        global_position.distance_to(goal) > 3.0
-    )
+    var arrived := global_position
+    var moved_distance := arrived.distance_to(last_position)
+    var has_active_destination := arrived.distance_to(goal)>3.0
 
     if has_active_destination and (retry_motion>0 or (stride>0.00001 and moved_distance*moved_distance<stride*0.16)):
         stuck_seconds += dt
@@ -549,7 +556,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             stuck_seconds - dt * 1.5
         )
 
-    last_position = global_position
+    last_position = arrived
 
     if (
         stuck_seconds > 2.0
@@ -561,7 +568,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
 
         var route_result: Variant = battle.call(
             "replan_unit_route",
-            global_position,
+            arrived,
             move_goal,
             kind,
             tactical_id,

@@ -102,6 +102,14 @@ func clear_corridor(p: Vector3) -> bool:
             return false
     return true
 
+# The binary vehicle probe does not need the four elevation samples for
+# slope-dependent speed. Maintain the same road / bridge precedence.
+func blocks_movement(position: Vector3) -> bool:
+    if plan:
+        var hit: Color = plan.sample(position)
+        return hit.r<=.23 and hit.a>.96
+    return not _inside_any(position,bridge_features) and _inside_any(position,water_segments)
+
 func movement_multiplier(position: Vector3, unit_kind: String) -> float:
     if plan:
         var hit: Color = plan.sample(position)

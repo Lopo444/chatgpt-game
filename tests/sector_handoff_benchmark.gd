@@ -7,6 +7,8 @@ var count := 150
 var failed := false
 var sample_seconds := 3
 var render_probe := false
+var actor_probe := false
+var no_close_cover := false
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -32,6 +34,10 @@ func run() -> void:
 			sample_seconds = clampi(int(arg.get_slice("=",1)),3,30)
 		elif arg == "--render-probe":
 			render_probe = true
+		elif arg == "--actor-probe":
+			actor_probe = true
+		elif arg == "--no-close-cover":
+			no_close_cover = true
 	if not require(count in [72,150,300],"Use --units=72, 150 or 300"):
 		quit(1)
 		return
@@ -61,6 +67,8 @@ func run() -> void:
 		field.free()
 		quit(1)
 		return
+	for actor in field.units:
+		actor.profile = actor_probe
 	var friends: Array = field.units.filter(func(u): return u.kind=="infantry" and u.team==0)
 	var lead = friends[0]
 	var group: Array = friends.slice(0,4)
@@ -79,6 +87,9 @@ func run() -> void:
 		field.set_physics_process(true)
 		await sample("rts")
 		await RenderingServer.frame_post_draw
+	if graphics and no_close_cover:
+		# Diagnostic only, identical simulation and graphics preset. No player setting is written.
+		field.battlefield_generator.ground_cover.hide()
 	var before: Transform3D = field.camera.global_transform
 	var staged: Node3D = field.orders.staged_view
 	var switch_start := Time.get_ticks_usec()
@@ -129,6 +140,7 @@ func sample(mode: String) -> void:
 	var draw_gpu := PackedFloat64Array()
 	var draws := PackedFloat64Array()
 	var animation_before: int = field.animation_us
+	var script_before := script_breakdown() if actor_probe else PackedInt64Array()
 	var ticks_before: int = field.field_step
 	var physics_before: int = field.tick_us
 	var start := Time.get_ticks_usec()
@@ -154,6 +166,22 @@ func sample(mode: String) -> void:
 		draw_gpu.sort()
 		draws.sort()
 		print("PROFILE view=%s render_cpu_ms=%.3f render_gpu_ms=%.3f draw_calls=%.0f animation_ms_per_step=%.3f" % [mode,percentile(draw_cpu,.5),percentile(draw_gpu,.5),percentile(draws,.5),(field.animation_us-animation_before)*.001/maxi(1,steps)])
+
+	if actor_probe:
+		var script_after := script_breakdown()
+		var stats := PackedStringArray()
+		var names := ["tactics","routing","intel","scan","movement","collision","reservation","hud"]
+		for i in names.size():
+			stats.append("%s=%.3f" % [names[i],(script_after[i]-script_before[i])*.001/maxi(1,steps)])
+		print("SCRIPT view=",mode," ms_per_step ", " ".join(stats))
+
+func script_breakdown() -> PackedInt64Array:
+	var sums := PackedInt64Array([field.tactics.elapsed_us,field.tactics.navigation_us,field.intel.elapsed_us,0,0,0,field.reservation_us,field.hud_us])
+	for actor in field.units:
+		sums[3] += actor.scans_us
+		sums[4] += actor.movement_us
+		sums[5] += actor.collision_us
+	return sums
 
 func percentile(samples: PackedFloat64Array, fraction: float) -> float:
 	return samples[clampi(ceili(samples.size()*fraction)-1,0,samples.size()-1)]
