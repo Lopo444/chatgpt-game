@@ -16,6 +16,8 @@ static var requested_sector := ""
 @export var map_seed: int = 442217
 @export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
 var campaign := {}
+const LiveCottage := preload("res://src/tactical/generation/cottage_live_profile.gd")
+var live_cottage: RefCounted
 var boarding := false
 var feedback := ""
 var control_cue: AudioStreamPlayer
@@ -166,6 +168,16 @@ func _ready() -> void:
 	_create_operations_systems()
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
+	if LiveCottage.use_for(self):
+		_stage_live_cottage.call_deferred()
+
+func _stage_live_cottage() -> void:
+	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
+	var trial := LiveCottage.new()
+	if trial.prepare(self):
+		live_cottage = trial
 
 func set_local_presentation_active(active: bool) -> void:
 	battlefield_generator.landscape.set_weather_active(active)
@@ -842,6 +854,8 @@ func damage_structure(index: int, amount: int, show_effect := true, hit := Vecto
 	if index<0 or index>=obstacles.size() or not obstacles[index].has("garrison"):
 		return []
 	var item: Dictionary = obstacles[index]
+	if amount>0 and live_cottage:
+		live_cottage.retire(item.node)
 	if not item.has("quadrant") and hit.is_finite():
 		var local: Vector3 = item.node.to_local(hit)
 		item.quadrant = Vector2(-1 if local.x<0 else 1,-1 if local.z<0 else 1)
@@ -870,6 +884,8 @@ func notify_structure_destroyed(obstacle_index: int, show_effect := true) -> voi
 	if obstacle.get("destroyed",false):
 		return
 	obstacle.destroyed = true
+	if live_cottage:
+		live_cottage.retire(obstacle.node)
 	if obstacle.has("garrison"):
 		for id in obstacle.garrison.damage(100):
 			_leave(id)
@@ -1034,7 +1050,8 @@ func snapshot_field() -> Dictionary:
 		for i in range(u.path_index,u.path.size()):
 			var p: Vector3 = u.path[i]
 			path.append([p.x,p.y,p.z])
-		snap.units.append({"identity":u.identity,"medical":u.medical.duplicate(),"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[u.position.x,u.position.y,u.position.z],"hp":u.hp,
+		var saved_pos: Vector3 = live_cottage.snapshot_position(u) if live_cottage else u.position
+		snap.units.append({"identity":u.identity,"medical":u.medical.duplicate(),"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[saved_pos.x,saved_pos.y,saved_pos.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,

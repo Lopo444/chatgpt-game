@@ -379,6 +379,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     var direction := goal-at
     direction.y = 0.0
     var remaining_distance := direction.length()
+    var live_profile = battle.live_cottage if possessed else null
+    var cottage_floor: bool = live_profile!=null and live_profile.mobility(self)
     if remaining_distance < arrival_tolerance:
         stuck_seconds = 0.0
         last_position = at
@@ -389,6 +391,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     var close: bool = vicinity==null or frame_dt>0.02 or vicinity.bridges.has(vicinity.key(position))
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
         close = true
+        if cottage_floor and item.get("node")==live_profile.stock:
+            continue
         if item.get("destroyed", false):
             continue
         var offset: Vector3 = at-item["position"]
@@ -484,7 +488,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # Swept bounds are clear only on the canonical indexed field. Resolve all
     # potential contacts (including opponents and buildings) with Godot.
     var stride := velocity.length_squared()*dt*dt
-    var sweep := close or stride>0.25
+    var sweep := cottage_floor or close or stride>0.25
     if kind=="vehicle" and sweep:
         # Use the simulation step even during replay or a multi-step frame.
         var hit := move_and_collide(velocity*dt)
@@ -494,6 +498,10 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 move_and_collide(slide)
             if not possessed and stride>.00001 and position.distance_squared_to(here)<stride*.09:
                 retry_motion = .09+.015*(tactical_id%5)
+    elif cottage_floor:
+        # Native heightfield and dedicated fixture both support the ordinary capsule.
+        velocity.y = -1.5
+        move_and_slide()
     elif sweep:
         # Godot integrates velocity over one physics delta. Sweep the entire
         # accumulated displacement, then restore velocity in units per second.
@@ -531,7 +539,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     # CharacterBody3D origin represents the unit's feet.
     # Keep the unit slightly above the generated heightfield.
     var ground_clearance := 0.08
-    next.y = terrain_y+ground_clearance
+    if not cottage_floor:
+        next.y = terrain_y+ground_clearance
     next.x = clampf(next.x,2.0-bounds,bounds-2.0)
     next.z = clampf(next.z,2.0-bounds,bounds-2.0)
     position = next

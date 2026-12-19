@@ -65,6 +65,8 @@ func take_view() -> Node3D:
 func leave(play_cue := false) -> void:
 	if not actor:
 		return
+	if field.live_cottage:
+		field.live_cottage.leave(actor)
 	field.direct.clear_input()
 	field.direct.tool = ""
 	field.direct.message = ""

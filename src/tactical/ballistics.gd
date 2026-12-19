@@ -119,10 +119,20 @@ func trace(field, origin: Vector3, velocity: Vector3, length: float, shot: Dicti
 			limit = entry
 			contact = other
 			hit_point = origin+ray*along
+	var live_profile = field.get("live_cottage")
 	var layers := []
 	for item in (field.neighborhood.between(origin,end) if field.field_step>0 else obstacles):
 		if item.get("destroyed",false) or (shot.seat>=0 and item.has("garrison") and item.garrison.occupants.has(shot.seat)):
 			continue
+		# One opt-in building may use its actual opening geometry without
+		# creating another obstacle or another impact/damage event.
+		if live_profile and not item.has("pieces") and item.get("node")==live_profile.stock:
+			var obstruction: Dictionary = live_profile.obstruction_for(item,origin,origin+ray*limit)
+			if obstruction.get("state",0)!=0:
+				var sheltered_target:bool=contact!=null and contact.seated and item.has("garrison") and item.garrison.occupants.has(contact.tactical_id-1) and shot.seed<shot.accuracy
+				if not sheltered_target and obstruction.state==2 and obstruction.distance<limit:
+					layers.append([obstruction.distance,item,1.])
+				continue
 		if item.has("pieces"):
 			var distance := preload("res://src/tactical/structure_damage.gd").segment(item,origin,origin+ray*limit)
 			if distance<limit:

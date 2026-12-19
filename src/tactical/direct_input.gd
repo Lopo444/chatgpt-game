@@ -130,6 +130,8 @@ func handle(event: InputEvent) -> bool:
 				sync()
 			elif key==KEY_V:
 				field.orders.leave(true)
+			elif key==KEY_E and captured and field.live_cottage and field.live_cottage.request_door(u):
+				pass
 			elif captured:
 				field.orders.command(key)
 		return true
