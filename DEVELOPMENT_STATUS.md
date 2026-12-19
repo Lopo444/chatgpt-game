@@ -16,7 +16,7 @@ The tactical [lighting pass](docs/architecture/TACTICAL_LIGHTING.md) adds low-su
 
 The tactical [material and creek pass](docs/architecture/TACTICAL_MATERIALS_AND_WATER.md) adds portable road and cottage scans, independent optional material families and animated water with presentation-only bank transitions.
 
-New procedural fields use [district layout v3](docs/architecture/PROCEDURAL_DISTRICTS.md) for varied seeded networks, clustered settlements and broader scenic terrain. Existing battle layouts retain their saved version.
+New procedural fields use [district layout v4](docs/architecture/PROCEDURAL_DISTRICTS.md) for varied seeded networks, clustered settlements, larger crop parcels and grass buffers around homes. Existing battle layouts retain their saved version.
 
 ## Earth and field controls
 

@@ -20,6 +20,7 @@ var region: Region
 var metadata: BattlefieldMetadata
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
 var field_angle := 0.
+var parcel_pitch := Vector2.ZERO
 var belts: Array[Vector2] = []
 var gardens: Array[Vector2] = []
 var hubs: Array[Vector2] = []
@@ -120,6 +121,12 @@ func fields() -> void:
     var pitch := Vector2(width,width*1.24)
     if steppe:
         pitch *= Vector2(2.4,1.43)
+    if generation_version>=4:
+        # Small maps still need more than one field. Extend the large maps
+        # further while keeping the already-wide steppe fields in proportion.
+        var expansion := lerpf(1.16,1.40,smoothstep(112.,500.,extent))
+        pitch *= minf(1.24,expansion) if steppe else expansion
+    parcel_pitch = pitch
     field_angle = rand.randf_range(-.36,.36)
     var skew := .043 if steppe else .19
     var warp: FastNoiseLite
@@ -158,7 +165,16 @@ func fields() -> void:
                 use = .85
             elif region.name=="desert" or (not steppe and crop>.69):
                 use = .55
-            fill_polygon(PackedVector2Array([a,b,p,line[-2]]),use)
+            var parcel := PackedVector2Array([a,b,p,line[-2]])
+            if generation_version>=4 and is_arable(use):
+                # A narrow uncultivated headland prevents adjoining fields
+                # of the same crop from reading as one uninterrupted texture.
+                fill_polygon(parcel,.55)
+                var middle := (a+b+p+line[-2])*.25
+                var skirt := clampf(1.75/scale,1.4,3.0)
+                for i in parcel.size():
+                    parcel[i] = parcel[i].move_toward(middle,skirt)
+            fill_polygon(parcel,use)
             if region.name in ["desert","urban"] or rand.randf()>(.83 if steppe else .36):
                 continue
             var n := ceili(a.distance_to(b)/(4.6 if steppe else 7.5))
@@ -268,6 +284,34 @@ func network(urban: bool) -> void:
                 parcels.append([lot,facing,width,depth,workshop,kind,distance+rand.randf()*21.])
     parcels.sort_custom(func(a,b):return a[6]<b[6])
     sites = parcels
+
+static func is_arable(use: float) -> bool:
+    return use>.27 and use<.45
+
+func field_buffer_width() -> float:
+    return lerpf(8.,12.,smoothstep(95.,430.,extent))
+
+func set_back_crops() -> void:
+    if generation_version<4 or not region:
+        return
+    for lot in accepted:
+        var center: Vector2 = lot[0]
+        var radius: float = lot[1]+field_buffer_width()+.75/scale
+        var low := pixel(center-Vector2.ONE*radius)
+        var high := pixel(center+Vector2.ONE*radius)
+        var rr := radius*radius
+        for y in range(low.y,high.y+1):
+            var dy := (float(y)+.5)/scale-extent-center.y
+            var half_span := sqrt(maxf(0.,rr-dy*dy))
+            var first := maxi(low.x,ceili((center.x-half_span+extent)*scale-.5))
+            var last := mini(high.x,floori((center.x+half_span+extent)*scale-.5))
+            for x in range(first,last+1):
+                var mark := raster.get_pixel(x,y)
+                if is_arable(mark.a):
+                    # Road channels, water, lawns, and access strips stay put.
+                    # Pasture has the same movement cost as cultivated soil.
+                    mark.a = .55
+                    raster.set_pixel(x,y,mark)
 
 func yard(center: Vector2, heading: float, width: float, depth: float) -> void:
     # Preserve road/marking channels, access paths and water. Small orchards

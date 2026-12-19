@@ -34,7 +34,7 @@ const CropFields = preload("res://src/tactical/generation/crop_fields.gd")
 var crop_date := 0
 var crop_month := 8
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
-const DISTRICT_VERSION := 3
+const DISTRICT_VERSION := 4
 var district_version := DISTRICT_VERSION
 var saved_profile := ""
 var coordinated := true
@@ -758,6 +758,7 @@ func _district_sites() -> void:
         if half_extent>=500:
             district.access(p,row[1],dimensions.z)
         district.accepted.append([p,radius])
+    district.set_back_crops()
     report.increment("rejected_sites",district.rejected)
     for target in [Vector2(-.49,-.19),Vector2(.07,.04),Vector2(.48,.21)]:
         var best := INF

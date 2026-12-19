@@ -25,3 +25,35 @@ The optional Bavaria and Ukraine geographic extracts still use their supplied ro
 ```
 
 One 1080p RTX 3070 visual check found the local temperate seed 442217 changed from 131 accepted lots and 40 road segments to 91 accepted lots and 32 road segments. This is an example of more concentrated development, not a fixed density target or a frame-rate result.
+
+## Version 4: larger farm parcels and grass buffers
+
+New battles use district version 4. On the same standard local map, the
+nominal generated parcel changes from 110 × 136.4 m to 154 × 191 m:
+roughly 40% wider and longer, or close to twice the planted area before
+edge clipping. Compact maps get a smaller increase, and the already
+wide steppe parcels gain at most 24% in either direction. Boundaries
+are still seeded and irregular. Thin grass margins distinguish adjacent
+parcels even when they grow the same crop.
+
+After homes, driveways and roads are placed, crop cells within 8–12 m
+of the estimated building footprint become pasture. This leaves grass
+between yards and standing crops. Road channels, water markings, lawns,
+driveway codes, planting seasons and map geometry are unchanged. Both
+the ground shader and 3D crop rows read the same updated land-use mask.
+Optional geographic extracts keep the outlines of their authored
+parcels, with the same local crop setback around accepted homes in v4.
+
+The version is stored for new engagements because field masks also
+influence seeded trees. Old v0–v3 saves keep their previous generation.
+On a matched v3/v4 local test seed, roads, house lots, terrain vertices
+and objective positions match exactly. No new assets are required.
+
+```powershell
+& $Godot --headless --path . --script res://tests/farm_parcel_test.gd
+& $Godot --path . --resolution 1920x1080 --script res://tests/farm_parcel_test.gd -- --capture-fields --weather=clear --hour=11.3 --crop-month=8
+```
+
+The fixture also checks that conversion to pasture leaves the road,
+water and driveway channels intact. It verifies larger parcels and the
+setback against every accepted house on the representative test seed.

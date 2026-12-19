@@ -53,7 +53,7 @@ func sample(region: String, number: int, version := Generator.DISTRICT_VERSION) 
     var next := Generator.new()
     next.restore_layout({},marks)
     check(next.district_version==version and next.saved_profile==region,"Lost generation after withdrawal")
-    if version==3:
+    if version>=3:
         var wrong_profile: Dictionary = marks.duplicate(true)
         wrong_profile.profile = "missing"
         check(not f.damage.valid(wrong_profile),"Unknown v3 terrain profile accepted")
@@ -120,6 +120,8 @@ func run() -> void:
     # Captured on a94a51f before the new planner. Gameplay edges and object IDs
     # from existing saves must still agree, including height and objective anchors.
     check(prior.slice(0,4)==[2819999035,1795469412,2307381954,981215841],"v2 reference moved")
+    var prior_v3 := sample("bavaria",442217,3)
+    check(prior_v3.slice(0,4)==[3301237519,4190469061,4053864174,1557810047],"v3 reference moved")
     for region in ["forest","snow","desert"]:
         sample(region,64402)
     old_site()
