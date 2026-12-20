@@ -68,5 +68,17 @@ func check_estate_hits(field, trial, opened: bool) -> void:
 	if not allocation.assigned.is_empty():
 		check(occupancy.release(1) and not occupancy.reserve(99,provisioned,capsule.radius).is_empty(),
 			"Leaving the estate makes room on a certified path")
+	var waiting_feet := PackedVector3Array()
+	for waiting_id in allocation.waiting:
+		var spot: Vector3 = trial.find_yard(actor,waiting_feet,true)
+		if not spot.is_finite():
+			continue
+		var stage_local: Vector3 = trial.stock.to_local(spot)
+		check(absf(stage_local.x)>1.26 and stage_local.z>front+2.8,"Overflow waits away from the shared door aisle")
+		waiting_feet.append(spot)
+	check(waiting_feet.size()==allocation.waiting.size(),"Overflow has independently clear outdoor standing positions")
+	if waiting_feet.size()>1:
+		check(waiting_feet[0].distance_to(waiting_feet[1])>1.13,"Outdoor waiting positions do not overlap")
+	print("Estate safe overflow stages=",waiting_feet.size())
 	print("Estate squad room fit: assigned=",allocation.assigned.size()," queued=",allocation.waiting.size(),
 		" from ",provisioned.size()," preflighted routes")

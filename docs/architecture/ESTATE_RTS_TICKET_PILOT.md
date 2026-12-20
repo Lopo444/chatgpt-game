@@ -69,3 +69,11 @@ order, malformed batches make no new claims, and a freed hold can be
 claimed on a later attempt. This proves the group geometry and ownership
 policy only. The user-facing paused controller still walks one real pawn
 at a time and has no stock battle group-entry command.
+
+Queued-outside actors can be assigned independently checked ground
+positions instead of stacking on a single available yard point. The
+preview proof finds physical ground and checks real capsule space,
+planned separation, and minimum offset from the shared walkway. In the
+five-request fixture, three safe inside positions and two separate
+outside waiting spots pass. This is a staging certificate, not a live
+squad order. Existing single-unit yard callers keep their prior defaults.

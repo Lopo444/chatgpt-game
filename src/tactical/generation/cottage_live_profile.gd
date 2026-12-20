@@ -231,7 +231,7 @@ func overlaps_stock(unit: CharacterBody3D) -> bool:
     var dimensions := profile_size()
     return absf(p.x)<dimensions.x*.5+.57 and absf(p.z)<dimensions.z*.5+.57
 
-func find_yard(unit: CharacterBody3D) -> Vector3:
+func find_yard(unit: CharacterBody3D, reserved_feet := PackedVector3Array(), keep_center_clear := false) -> Vector3:
     if not is_instance_valid(stock) or not unit.is_inside_tree():
         return Vector3.INF
     var world := unit.get_world_3d().direct_space_state
@@ -239,9 +239,22 @@ func find_yard(unit: CharacterBody3D) -> Vector3:
     if shapes.size()!=1 or not shapes[0].shape is CapsuleShape3D:
         return Vector3.INF
     var front: float = profile_size().z*.5
+    var radius: float = shapes[0].shape.radius
+    var gap_sq := pow(radius*2.+.07,2.)
     for offset: float in [0.,-.84,.84,-1.65,1.65,-2.5,2.5]:
+        if keep_center_clear and absf(offset)<profile_entry().size.x*.5+radius+.06:
+            continue
         for distance: float in [2.9,3.4,4.05,4.8]:
             var spot := stock.to_global(Vector3(offset,0.,front+distance))
+            var reserved := false
+            for prior in reserved_feet:
+                if not prior.is_finite():
+                    return Vector3.INF
+                if Vector2(prior.x,prior.z).distance_squared_to(Vector2(spot.x,spot.z))<gap_sq:
+                    reserved = true
+                    break
+            if reserved:
+                continue
             var hit := world.intersect_ray(PhysicsRayQueryParameters3D.create(spot+Vector3.UP,spot-Vector3.UP,1,[unit.get_rid(),stock.get_rid()]))
             if hit.is_empty() or hit.collider.name!="HeightfieldTerrain" or hit.normal.y<.93:
                 continue
