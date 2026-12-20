@@ -843,36 +843,71 @@ func doorway_point(item: Dictionary, door: int) -> Vector3:
 	p.y = terrain_height_at(p)
 	return p
 
+const IngressClearance := preload("res://src/tactical/native_garrison_clearance.gd")
+
 func enter_building(index: int, id: int) -> bool:
-	if ended or id<0 or id>=units.size() or not reserve_slot(index,id,0):
+	if ended or id<0 or id>=units.size() or index<0 or index>=obstacles.size():
 		return false
 	var u: TacticalUnit = units[id]
 	var item: Dictionary = obstacles[index]
+	if not item.has("garrison") or item.destroyed or not u.deployed() or u.possessed or u.kind!="infantry" or u.shelter>=0:
+		return false
+	var garrison = item.garrison
+	if garrison.occupants.size()>=garrison.capacity or (not garrison.occupants.is_empty() and not garrison.occupants.values().has(u.team)):
+		return false
 	var best := INF
+	var selected_door := -1
 	var route: Array[Vector3] = []
-	for door in item.garrison.entrances.size():
+	var probe := IngressClearance.probe_for(u)
+	if probe==null:
+		return false
+	var world := get_world_3d().direct_space_state
+	for door in garrison.entrances.size():
+		if door==garrison.blocked:
+			continue
 		var p := doorway_point(item,door)
-		if maxf(absf(p.x),absf(p.z))>battlefield_half-2 or u.position.distance_to(p)>=best:
+		var distance := u.position.distance_to(p)
+		if maxf(absf(p.x),absf(p.z))>battlefield_half-2 or distance>=best:
 			continue
 		var path: Array[Vector3] = navigation.route(u.position,p,u.kind)
-		if path.is_empty() and u.position.distance_to(p)>4:
+		if path.is_empty() and distance>4.:
 			continue
-		best = u.position.distance_to(p)
-		u.doorway = door
+		# Keep the route grid for long distance; prove only its final
+		# short approach against real geometry before buying capacity.
+		var tail: Vector3 = u.position if path.is_empty() else path.back()
+		tail.y=terrain_height_at(tail)+.08
+		if not IngressClearance.clear_static(world,probe,tail,p+Vector3.UP*.08):
+			continue
+		best = distance
+		selected_door = door
 		route = path
 		route.append(p)
-	if route.is_empty():
-		release_slot(id)
+	if selected_door<0 or not reserve_slot(index,id,selected_door):
 		return false
+	u.doorway = selected_door
 	u.shelter = index
 	u.order_move(route,false)
 	return true
 
 func _check_entry(u: TacticalUnit) -> void:
+	if u.shelter<0 or u.shelter>=obstacles.size():
+		return
 	var item: Dictionary = obstacles[u.shelter]
-	if u.position.distance_to(doorway_point(item,u.doorway))>3.5 or u.suppression>0.8:
+	if not item.has("garrison"):
+		_leave(u.tactical_id-1)
 		return
 	var slot: int = item.garrison.occupants.keys().find(u.tactical_id-1)
+	if slot<0 or item.destroyed or u.doorway==item.garrison.blocked or u.doorway<0 \
+			or u.doorway>=item.garrison.entrances.size() or item.garrison.openings.is_empty():
+		item.garrison.release(u.tactical_id-1)
+		_leave(u.tactical_id-1)
+		return
+	var anchor := doorway_point(item,u.doorway)
+	if u.position.distance_to(anchor)>3.5 or u.suppression>0.8:
+		return
+	var probe := IngressClearance.probe_for(u)
+	if not IngressClearance.clear_static(get_world_3d().direct_space_state,probe,u.position,anchor+Vector3.UP*.08):
+		return
 	u.seated = true
 	if u.presentation:
 		u.presentation.position.y = -1.38
