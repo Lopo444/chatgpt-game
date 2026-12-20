@@ -130,7 +130,9 @@ func correct_body(clip: String) -> void:
 
 var view_node: Node3D
 static var fabrics := {}
+const FabricFinish := preload("res://src/tactical/operator_fabric_finish.gd")
 func bind_fabric(view: Node3D) -> void:
+    var use_finish := FabricFinish.FLAG in OS.get_cmdline_user_args()
     for part in view.find_children("*","MeshInstance3D",true,false):
         if not part.skin or not part.mesh:
             continue
@@ -138,6 +140,11 @@ func bind_fabric(view: Node3D) -> void:
             var mat = part.get_active_material(i)
             if not mat is StandardMaterial3D or not mat.normal_enabled:
                 continue
+            if use_finish:
+                var pilot := FabricFinish.from_source(mat)
+                if pilot:
+                    part.set_surface_override_material(i,pilot)
+                    continue
             if not fabrics.has(mat):
                 var finish: StandardMaterial3D = mat.duplicate()
                 var helmet: bool = mat.resource_name.begins_with("HeadGear")
