@@ -4,6 +4,7 @@ extends "res://tests/walkin_handoff_diagnostic.gd"
 const CATALOG := preload("res://src/tactical/generation/rural_facade_catalog.gd")
 const FIT := preload("res://src/tactical/generation/structure_access_clearance.gd")
 const VILLAGE := preload("res://src/tactical/generation/village_house.gd")
+const APPROACH := preload("res://src/tactical/generation/structure_approach_survey.gd")
 const LOT_NAME := "GeneratedBuilding_69"
 const SEED := 1735689600
 
@@ -129,7 +130,97 @@ func exercise(field, _first_lot: Dictionary) -> void:
         print("SECOND_LOT detached_variant width_m=%.2f headroom_m=%.2f; height guard passes, not enabled" %
             [width,headroom])
         taller.shell.free()
+    var sample := func(point: Vector3) -> float:
+        return field.terrain_height_at(stock.to_global(point))-stock.global_position.y
+    var tested := 0
+    var front_plan: Dictionary = {}
+    for face: int in [-1,1]:
+        var accepted_plan: Dictionary = {}
+        for length: float in [1.30,1.55,1.80,2.05,2.30,2.55,2.80,3.05,3.30]:
+            var ramp := APPROACH.plan(face*(z_face+.11),face,floor_height,1.40,length,sample)
+            if not ramp.is_empty():
+                accepted_plan = ramp
+                break
+        if not accepted_plan.is_empty():
+            tested += 1
+            if face==1:
+                front_plan = accepted_plan
+            print("SECOND_LOT detached_yard_approach face=%d length=%.2fm slope=%.1f%% toe_join=%.3fm intrusion=%.3fm" %
+                [face,accepted_plan.length,100.*accepted_plan.slope,accepted_plan.tie_in,accepted_plan.intrusion])
+        else:
+            print("SECOND_LOT no straight approach satisfies budget for face=",face)
+    check(tested>0,"At least one side can support a simple surveyed apron; physics remains unverified")
+    var unlevel := func(point: Vector3) -> float: return point.x*.1
+    var obstruction := func(point: Vector3) -> float: return .6 if absf(point.z-1.)<.16 else 0.
+    check(APPROACH.plan(0.,1,.35,1.4,2.,unlevel).is_empty(),"Cross-sloping toe is not a valid straight join")
+    check(APPROACH.plan(0.,1,.35,1.4,2.,obstruction).is_empty(),"Buried ramp is refused")
+    check(APPROACH.plan(0.,1,.35,1.4,.70,func(_p: Vector3) -> float: return 0.).is_empty(),
+        "Floor needing a steep ramp is refused")
+    if not front_plan.is_empty():
+        await verify_approach(stock,front_plan,actor_capsule,actor_body_offset)
     check(field.live_cottage==null,"Survey does not activate stock colliders or the other cottage")
+
+func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleShape3D,
+        offset_y: float) -> void:
+    const REVIEW_LAYER := 1<<20
+    var apron := APPROACH.build_detached(q,REVIEW_LAYER)
+    check(apron!=null and apron.get_child_count()==1,"The test approach instantiates one convex shape")
+    if not apron:
+        return
+    stock.add_sibling(apron)
+    apron.global_transform = stock.global_transform
+    var deck := StaticBody3D.new()
+    deck.collision_layer = REVIEW_LAYER
+    deck.collision_mask = 0
+    apron.add_child(deck)
+    var deck_shape := CollisionShape3D.new()
+    var slab := BoxShape3D.new()
+    slab.size = Vector3(2.3,.20,2.8)
+    deck_shape.shape = slab
+    var direction := signf(q.toe_z-q.threshold_z)
+    deck_shape.position = Vector3(0.,q.floor_y-.10,q.threshold_z-direction*1.4)
+    deck.add_child(deck_shape)
+
+    # Disposable capsule, native terrain and exact generated coordinates.
+    # Only the diagnostic actor ignores the obstruction; production actors,
+    # geometry, ambience and saves are untouched.
+    var walker := CharacterBody3D.new()
+    walker.collision_layer = 0
+    walker.collision_mask = 1|REVIEW_LAYER
+    walker.floor_snap_length = .22
+    walker.floor_constant_speed = true
+    var cc := CollisionShape3D.new()
+    cc.shape = made_capsule
+    cc.position.y = offset_y
+    walker.add_child(cc)
+    apron.add_child(walker)
+    walker.add_collision_exception_with(stock)
+    walker.position = Vector3(0.,q.toe_y+.28,q.toe_z+direction*.72)
+    var forward := stock.global_basis.z*direction
+    var saw_apron := false
+    var saw_floor := false
+    var largest_step := 0.
+    for i in 150:
+        await physics_frame
+        var prior := walker.position.y
+        var speed := 0. if i<20 else -2.6
+        walker.velocity = forward*speed + Vector3.UP*(walker.velocity.y-9.8/60.)
+        walker.move_and_slide()
+        if i>=20:
+            largest_step = maxf(largest_step,absf(walker.position.y-prior))
+        for j in walker.get_slide_collision_count():
+            var collision := walker.get_slide_collision(j)
+            saw_apron = saw_apron or (collision.get_collider()==apron and collision.get_normal().y>.8)
+            saw_floor = saw_floor or (collision.get_collider()==deck and collision.get_normal().y>.9)
+        if (q.threshold_z-walker.position.z)*direction>.65 and saw_floor:
+            break
+    var reached: bool = (q.threshold_z-walker.position.z)*direction>.65
+    check(reached and saw_apron and saw_floor and largest_step<.10,
+        "Production-sized capsule moves from native grade onto the ramp and the isolated raised deck")
+    print("SECOND_LOT disposable approach movement: reached=",reached,
+        " apron=",saw_apron," floor=",saw_floor," max_step=",largest_step)
+    apron.free()
+
 
 func center_headroom(faces: PackedVector3Array, floor_height: float,
         mesh_origin_y: float, mesh_scale_y: float) -> float:

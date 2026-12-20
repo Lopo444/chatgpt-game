@@ -32,3 +32,20 @@ Solid coverage matched across 1,001 volume cells and the 20,736 synthetic
 ray checks per pass had identical hit/miss results. Eight balanced passes gave
 32.54 ms old and 32.59 ms compact median, within run-to-run noise. This shows
 fewer physics shapes in the fixture, not more FPS or a verified load-time win.
+
+## Detached approach survey and movement
+
+Lot #69's front can accept a 1.80 m long, 1.40 m wide approach under the
+straight-ramp survey limits, with a 13.2% slope, 31 mm maximum variation at
+the toe and no sampled terrain intrusion. The rear surveys at 1.30 m and
+28.5% slope; no rear traversal was tested. The bounded sampler rejects
+excess slope, uneven joins, nonfinite samples and terrain protrusions.
+The builder uses one simple convex collision hull.
+
+A disposable character body using the actual deployed infantry shape and
+offset moved from the native heightfield up the front ramp onto a detached
+deck. It touched both ramp and deck; the largest sampled vertical movement
+per physics step after settling was 7.6 mm. Only the disposable capsule
+ignored the stock whole-building collider. The original building's visual,
+door and collider stayed unchanged. This verifies the approach, not a
+production walk-in estate or acceptance of the complete doorway swing.
