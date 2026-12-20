@@ -65,6 +65,58 @@ func exercise(field, _source: Dictionary) -> void:
 			blocker.global_position = from
 			await physics_frame
 			await physics_frame
+	var ui = preload("res://src/tactical/generation/estate_rts_review_button.gd").install(field)
+	check((ui!=null)==(STAGING.FLAG in OS.get_cmdline_user_args()),"Review HUD button only exists under explicit flag")
+	if ui:
+		ui.action.pressed.emit()
+		field.hud.select_group([])
+		for i in 3:
+			await physics_frame
+		check(ui.bridge.ticket.is_empty() and ui.notice.text.begins_with("Entry not staged"),
+			"Selection changes between press and physics cannot retarget")
+		field.hud.select_all(actor)
+		ui.action.pressed.emit()
+		check(ui.bridge.ticket.is_empty(),"Pressed signal only queues until physics")
+		for i in 3:
+			await physics_frame
+		check(not ui.bridge.ticket.is_empty() and ui.bridge.ticket.actor_id==actor.tactical_id
+			and ui.notice.text.begins_with("Entry ticket ready") and actor.global_transform==pose_before_staging
+			and actor.collision_mask==mask_before_staging and not actor.possessed,
+			"Actual review button stages one selected real unit without moving or binding")
+		if ui.walk:
+			field.paused=false
+			ui.walk.pressed.emit()
+			for i in 3:
+				await physics_frame
+			check(not ui.running and not field.has_meta(ui.LOCK),"Walk button refuses a running review")
+			review_manager.set_paused(true)
+			field.paused=true
+			ui.walk.pressed.emit()
+			for i in 3:
+				await physics_frame
+			check(ui.running==actor and field.has_meta(ui.LOCK) and not field.is_physics_processing()
+				and not review_manager.save_game(3) and not review_manager.load_game(3),
+				"Paused walk owns motion exclusively and blocks actual save/load")
+			var complete := false
+			for i in 650:
+				await physics_frame
+				if not ui.running:
+					complete=true
+					break
+			check(complete and ui.saw_inside and not trial.overlaps_stock(actor)
+				and not field.has_meta(ui.LOCK) and actor.collision_mask==mask_before_staging
+				and not actor.get_collision_exceptions().has(trial.stock)
+				and ui.notice.text=="Review walk complete. Unit returned outside.",
+				"Actual UI walks into the fitted estate then restores outside")
+			print("Estate paused UI round trip=",complete," interior=",ui.saw_inside)
+			ui.free()
+			return
+		ui.action.pressed.emit()
+		for i in 3:
+			await physics_frame
+		check(ui.bridge.ticket.is_empty() and ui.notice.text=="Entry ticket cancelled.",
+			"Actual review button cancels staged-only ticket on physics")
+		ui.free()
 	var staged: bool = staging.stage(field)
 	check(staged == (STAGING.FLAG in OS.get_cmdline_user_args()),"Real estate staging flag and selected unpossessed actor")
 	if staged:

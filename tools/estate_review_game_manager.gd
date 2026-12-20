@@ -15,9 +15,18 @@ static func indoors(field) -> bool:
 func save_game(slot: int) -> bool:
     for key in battle_hosts:
         var host = battle_hosts[key]
-        if is_instance_valid(host) and indoors(host.field):
+        if is_instance_valid(host) and (indoors(host.field) or host.field.has_meta(&"estate_review_rts_motion")):
             # Stop before vanilla snapshots/playback are mutated; never
             # serialize an unchecked indoor-to-outdoor position while paused.
             game_error.emit(SAVE_PROMPT)
             return false
     return super.save_game(slot)
+
+
+func load_game(slot: int) -> bool:
+    for key in battle_hosts:
+        var host = battle_hosts[key]
+        if is_instance_valid(host) and host.field.has_meta(&"estate_review_rts_motion"):
+            game_error.emit(SAVE_PROMPT)
+            return false
+    return super.load_game(slot)

@@ -27,3 +27,20 @@ Existing control and field behaviors remain in place with the flag absent.
 A future real player order must own field tick, cancellation, forced
 retirement / invalidation, and save deferral for an active crossing before
 this can be exposed beyond the diagnostic.
+
+## Paused user walkthrough
+
+The isolated review can expose **Stage estate entry** and **Walk in and
+out (paused)**. Start with `--estate-walkthrough --live-estate-entry
+--estate-generated-furnishings --estate-furnished-glazing
+--estate-rts-entry-staging --estate-review-walk-ticket`. Open the front
+doors while controlling a friendly infantry with V and E. Leave the pawn
+centered just outside the open doors, return to RTS with V and pause with
+Space. Stage the selected pawn, then use the walk button.
+
+The walk is in the paused review only. It uses a single motion writer.
+The review locks save/load and other motion controls in the crossing.
+A deliberate interruption from a blocked route holds the pawn and allows
+a retry rather than releasing collision authority in the doorway.
+Do not transfer this to ordinary live battles until all unplanned
+retirement and actor-replacement paths have been addressed.

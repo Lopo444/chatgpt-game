@@ -58,6 +58,7 @@ func run() -> void:
         fail("Unexpected generated lot; the ordinary map is unchanged.")
         return
     field.orders = REVIEW_HANDOFF.new(field)
+    preload("res://src/tactical/generation/estate_rts_review_button.gd").install(field)
     var actor: TacticalUnit
     for unit: TacticalUnit in field.units:
         if unit.team==0 and unit.kind=="infantry" and unit.deployed() and unit.shelter<0:
