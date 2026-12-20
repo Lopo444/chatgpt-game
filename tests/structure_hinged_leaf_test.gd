@@ -108,9 +108,77 @@ func run() -> void:
     frame.free()
     await verify_half_turn(mesh)
     await verify_grade_c_leaf()
+    await verify_estate_pair()
     print("Hinged leaf failures=",failures,"; real actor sweep, open/closed physics, visual and collider share pivot")
     quit(int(failures>0))
 
+
+
+func verify_estate_pair() -> void:
+    const VILLAGE := preload("res://src/tactical/generation/village_house.gd")
+    const ESTATE_SCALE := Vector3(.926491,.923943,.807072)
+    var bundle := VILLAGE.new().make_paired_door_preview(6,3.12)
+    expect(not bundle.is_empty(),"Estate paired source exports both front leaves")
+    if bundle.is_empty():
+        return
+    var frame := Node3D.new()
+    root.add_child(frame)
+    frame.position = Vector3(13.05,-2.679,146.45)
+    frame.rotation.y = 1.075
+    var leaves: Array[StaticBody3D] = []
+    var meshes: Array[Mesh] = []
+    for row: Dictionary in bundle.parts:
+        if row.face!="front" or row.role=="backing":
+            continue
+        var geometry: Array = row.mesh.surface_get_arrays(0)
+        var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+        for i in vertices.size():
+            vertices[i]=(vertices[i]-row.pivot)*ESTATE_SCALE
+        geometry[Mesh.ARRAY_VERTEX]=vertices
+        var door_mesh := ArrayMesh.new()
+        door_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,geometry)
+        var swivel := PI*.5 if row.role=="leaf_left" else -PI*.5
+        var leaf := LEAF.build(door_mesh,row.pivot*ESTATE_SCALE,swivel,0.,1<<20)
+        if leaf:
+            frame.add_child(leaf)
+            leaves.append(leaf)
+            meshes.append(door_mesh)
+    bundle.shell.free()
+    expect(leaves.size()==2,"Both detached estate leaves provide one valid box collider each")
+    if leaves.size()!=2:
+        frame.free()
+        return
+    var a = leaves[0]
+    var b = leaves[1]
+    var a_open: Transform3D = a.transform
+    var b_open: Transform3D = b.transform
+    var blocker := actor_at(frame,b.position+Vector3(-.29,-1.,-.27),2)
+    await physics_frame
+    await physics_frame
+    expect(a._inspect_toggle(6)==LEAF.Toggle.CLOSED and b._inspect_toggle(6)==LEAF.Toggle.BLOCKED,
+        "Control isolates an occupant in only the right leaf sweep")
+    expect(LEAF.try_toggle_pair(a,b)==LEAF.Toggle.BLOCKED and a.transform==a_open and b.transform==b_open,
+        "A blocker in one side keeps both leaves open; no partial commit")
+    expect(LEAF.try_toggle_pair(a,a)==LEAF.Toggle.INVALID,"A leaf cannot be paired with itself")
+    blocker.free()
+    await physics_frame
+    await physics_frame
+    expect(LEAF.try_toggle_pair(a,b)==LEAF.Toggle.CLOSED and not a.is_open and not b.is_open,
+        "Both leaves close together after the occupant leaves")
+    expect(match_pair(a,meshes[0]) and match_pair(b,meshes[1]),"Each pose uses its own synchronized mesh and collider")
+    await physics_frame
+    var space := frame.get_world_3d().direct_space_state
+    for leaf: StaticBody3D in leaves:
+        var p: Vector3 = leaf.get_node("LeafCollider").position+leaf.position
+        var query := PhysicsRayQueryParameters3D.create(frame.to_global(p+Vector3.BACK*.4),
+            frame.to_global(p+Vector3.FORWARD*.4),1<<20)
+        expect(space.intersect_ray(query).get("collider")==leaf,"Both closed leaves physically block their side")
+    expect(LEAF.try_toggle_pair(b,a)==LEAF.Toggle.OPENED and a.is_open and b.is_open,
+        "Reversed sibling order reopens both leaves")
+    await physics_frame
+    expect(a.transform.is_equal_approx(a_open) and b.transform.is_equal_approx(b_open),
+        "Pair returns to exact original open pose")
+    frame.free()
 
 
 func verify_half_turn(mesh: Mesh) -> void:

@@ -66,6 +66,32 @@ static func build(leaf_mesh: Mesh, hinge: Vector3, open_yaw: float, closed_yaw: 
 ## Call from physics only. Blocked/invalid preserve both pose and is_open.
 ## Queries are limited to the stock character layers, never the building/floor.
 func try_toggle(occupied_layers: int = CHARACTER_LAYERS) -> Toggle:
+    var result := _inspect_toggle(occupied_layers)
+    if result in [Toggle.OPENED,Toggle.CLOSED]:
+        _commit_toggle()
+    return result
+
+
+## Validate both sweeps before changing either sibling. No await or user
+## callback is allowed between the checks and the shared state change.
+static func try_toggle_pair(a: StaticBody3D, b: StaticBody3D,
+        occupied_layers: int = CHARACTER_LAYERS) -> Toggle:
+    if not is_instance_valid(a) or not is_instance_valid(b) or a==b             or not a.is_inside_tree() or not b.is_inside_tree()             or a.get_parent()!=b.get_parent() or a.collision_layer!=b.collision_layer             or not a.get_script() or not b.get_script()             or a.get_script().resource_path!="res://src/tactical/generation/structure_hinged_leaf.gd"             or b.get_script()!=a.get_script() or a.is_open!=b.is_open:
+        return Toggle.INVALID
+    var first: int = a._inspect_toggle(occupied_layers)
+    var second: int = b._inspect_toggle(occupied_layers)
+    if first==Toggle.INVALID or second==Toggle.INVALID:
+        return Toggle.INVALID
+    if first==Toggle.BLOCKED or second==Toggle.BLOCKED:
+        return Toggle.BLOCKED
+    if first!=second:
+        return Toggle.INVALID
+    a._commit_toggle()
+    b._commit_toggle()
+    return first as Toggle
+
+
+func _inspect_toggle(occupied_layers: int) -> Toggle:
     if not Engine.is_in_physics_frame() or not is_inside_tree() or is_queued_for_deletion()         or occupied_layers<=0 or (occupied_layers&CHARACTER_LAYERS)!=occupied_layers         or collision_layer!=_leaf_layer or not _valid_layer(_leaf_layer) or not _valid_leaf_pose():
         return Toggle.INVALID
     var parent := get_parent_node_3d()
@@ -73,7 +99,6 @@ func try_toggle(occupied_layers: int = CHARACTER_LAYERS) -> Toggle:
     if not _rigid(frame):
         return Toggle.INVALID
     var begin := _open_yaw if is_open else _closed_yaw
-    var target := _closed_yaw if is_open else _open_yaw
     # Reverse exactly the authored route, especially signed half turns.
     var arc := _authored_arc if is_open else -_authored_arc
     var steps := maxi(1,ceili(absf(arc)*_radius/SAMPLE_TRAVEL))
@@ -97,10 +122,13 @@ func try_toggle(occupied_layers: int = CHARACTER_LAYERS) -> Toggle:
         query.transform = transform_at.translated_local(_mesh_bounds.get_center())
         if not space.intersect_shape(query,1).is_empty():
             return Toggle.BLOCKED
+    return Toggle.CLOSED if is_open else Toggle.OPENED
+
+
+func _commit_toggle() -> void:
     # A single node transform changes leaf visual and plate together.
-    basis = Basis(Vector3.UP,target)
+    basis = Basis(Vector3.UP,_closed_yaw if is_open else _open_yaw)
     is_open = not is_open
-    return Toggle.OPENED if is_open else Toggle.CLOSED
 
 func _valid_leaf_pose() -> bool:
     if not is_instance_valid(_visual) or not is_instance_valid(_collider) or _collider.disabled         or _visual.get_parent()!=self or _collider.get_parent()!=self         or not is_instance_valid(_visual.mesh) or not _visual.mesh.get_aabb().is_equal_approx(_mesh_bounds)         or not _visual.transform.is_equal_approx(Transform3D.IDENTITY)         or not _collider.transform.is_equal_approx(Transform3D(Basis.IDENTITY,_mesh_bounds.get_center()))         or not position.is_finite() or not _collider.shape is BoxShape3D:
