@@ -58,18 +58,19 @@ func run() -> void:
 			for i in range(80,ACTORS):
 				units[i].presentation.advance(Vector3.ZERO,DT)
 		hidden.append(Time.get_ticks_usec()-started)
-	var state: Array=[]
-	for u in units:
-		var visual=u.presentation
-		var motion=visual.motion
-		var bones: Array[String]=[]
-		for bone in motion.rig.get_bone_count():
-			bones.append(str(motion.rig.get_bone_global_pose(bone)))
-		state.append([str(visual.player.current_animation),roundi(visual.player.current_animation_position*100000.),
-			str(visual.rotation), str(u.position), str(u.move_goal), motion.feet.samples,
-			roundi(motion.feet.influence*100000.),motion.gait_state.tier,
-			bones])
-	var signature:=JSON.stringify(state).sha256_text()
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	write_pose(digest,units)
+	# Exercise teardown and re-entry after timing, including a near/far jump.
+	for tick in 36:
+		field.camera.global_position = Vector3(0.,3.,0.) if tick%12 < 6 else Vector3(130.,20.,-100.)
+		for i in 12:
+			var u := units[i]
+			u.presentation.player.active = (tick+i)%7!=0
+			u.kit.posture = (tick/12)%3
+			u.presentation.advance(Vector3.FORWARD*1.7,DT)
+		write_pose(digest,units.slice(0,12))
+	var signature := digest.finish().hex_encode()
 	active.sort()
 	hidden.sort()
 	print("Operator presentation CPU proof actors=",units.size()," ticks=",TICKS," active_batch_p50_us=",active[ROUNDS/2],
@@ -78,3 +79,15 @@ func run() -> void:
 	field.free()
 	await process_frame
 	quit()
+
+func write_pose(digest: HashingContext, units: Array) -> void:
+	for u in units:
+		var v = u.presentation
+		var m = v.motion
+		var bones: Array[Transform3D] = []
+		for bone in m.rig.get_bone_count():
+			bones.append(m.rig.get_bone_global_pose(bone))
+		digest.update(var_to_bytes([v.player.current_animation,v.player.current_animation_position,
+			v.transform,u.position,u.move_goal,m.feet.samples,m.feet.influence,m.gait_state.tier,
+			v.pose_clock.visible_last,v.pose_clock.reentry,m.close_arm!=null,m.weapon.layers,
+			m.weapon.transform,m.port.transform,bones]))

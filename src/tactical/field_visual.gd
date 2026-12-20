@@ -147,12 +147,12 @@ func advance(velocity: Vector3, dt: float) -> void:
         if sample_time>0.:
             if pose_clock.reentry:
                 motion.resume_pose(get_parent())
-            motion.face(self,get_parent(),velocity,sample_time)
+            var speed := motion.face(self,get_parent(),velocity,sample_time)
             motion.close_pose = distance<=1600
             motion.foot_weight = 1.-smoothstep(14.,23.,sqrt(distance))
             if not motion.close_pose and motion.feet.influence>0.:
                 motion.feet.release()
-            motion.step(get_parent(),velocity.length(),sample_time)
+            motion.step(get_parent(),speed,sample_time)
             # The detailed mixer owns one procedural solve per sample.
             motion.sample(sample_time)
         return

@@ -37,7 +37,7 @@ const Limbs = preload("res://src/tactical/limb_pose.gd")
 const Finish = preload("res://src/tactical/arm_finish.gd")
 var feet: Limbs
 var frame_dt := 0.
-var velocity := Vector3.ZERO
+var _sample_speed := 0.
 var direction := Vector3.BACK
 var twist := 0.
 var pivot_yaw_delta := 0.
@@ -47,6 +47,10 @@ var flinch := 0.
 var travel := 0.
 var draw := 0.
 var profile: Dictionary
+var _grip_socket := Vector3.ZERO
+var _brace_socket := Vector3.ZERO
+var _reach_socket := Vector3.ZERO
+var _mount_socket := Vector3.ZERO
 var handgun := false
 var falling := false
 var foot_weight := 0.
@@ -57,9 +61,9 @@ var gait_state := Continuity.new()
 var upper_action := 0.
 var wound := 0.
 
-func face(view: Node3D, unit, motion: Vector3, dt: float) -> void:
-    velocity = motion
+func face(view: Node3D, unit, motion: Vector3, dt: float) -> float:
     var speed := motion.length()
+    _sample_speed = speed
     target_point = Vector3.INF
     var contact = unit.target if is_instance_valid(unit.target) else unit.tracked
     if unit.possessed and unit.aim_point.is_finite():
@@ -95,6 +99,7 @@ func face(view: Node3D, unit, motion: Vector3, dt: float) -> void:
     wound = lerpf(wound,1. if unit.medical.state=="wounded" else 0.,gain)
     flinch *= exp(-dt*9.)
     draw = maxf(0.,draw-dt)
+    return speed
 
 func correct_body(clip: String) -> void:
     if falling or posture<0 or not close_pose or frame_dt<=0.:
@@ -105,10 +110,10 @@ func correct_body(clip: String) -> void:
     var transitional := clip in ["ops/down","ops/up"]
     var grounded: bool = posture!=2 and not transitional and not unit.seated
     if foot_weight>0. or feet.influence>.01:
-        feet.plant(field,dt,velocity.length(),foot_weight if grounded else 0.,direction.x,direction.z,pivot_yaw_delta,posture==0)
+        feet.plant(field,dt,_sample_speed,foot_weight if grounded else 0.,direction.x,direction.z,pivot_yaw_delta,posture==0)
     var amount := (1.-smoothstep(.0,.2,draw)) if draw>0. else 1.
     var active := not transitional and not reload_active and clip!="ops/hit"
-    var mask := intent*amount if active and posture==0 and velocity.length()>.1 else 0.
+    var mask := intent*amount if active and posture==0 and _sample_speed>.1 else 0.
     upper_action = lerpf(upper_action,mask,1.-exp(-dt*19.))
     if upper_action>.01 and active:
         var aim := player.get_animation("ops/aim")
@@ -216,6 +221,10 @@ func equip(kit) -> void:
     var rule: Dictionary = kit.handling()
     var family: Dictionary = Finish.library[rule.family]
     profile = family.pose
+    _grip_socket = Parts.socket(profile.grip)
+    _brace_socket = Parts.socket(profile.brace)
+    _reach_socket = Parts.socket(profile.reach)
+    _mount_socket = Parts.socket(profile.mount)
     handgun = family.source=="pistol"
     draw = profile.draw
     weapon.mesh = Parts.mesh("sidearm") if handgun else original
@@ -260,7 +269,7 @@ func detail_step(unit, squared: float, dt: float) -> void:
         weapon.add_child(close_arm)
         close_arm.build(unit)
         close_arm.rotation.y = PI
-        close_arm.position = Parts.socket(profile.mount)
+        close_arm.position = _mount_socket
         weapon.layers = 0
         weapon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
         if optic:
@@ -281,10 +290,11 @@ func clear_elbows() -> void:
         var upper := rig.get_bone_global_pose(pair.x)
         var elbow := rig.get_bone_global_pose(pair.y).origin
         var radial := elbow-Geometry3D.get_closest_point_to_segment(elbow,low,chest)
-        if radial.length()>=0.165:
+        var radius := radial.length()
+        if radius>=0.165:
             continue
         var outward := (upper.origin-chest).normalized()
-        var goal := elbow+(radial.normalized()+outward).normalized()*(0.165-radial.length())
+        var goal := elbow+(radial.normalized()+outward).normalized()*(0.165-radius)
         var q := Quaternion((elbow-upper.origin).normalized(),(goal-upper.origin).normalized())
         upper.basis = Basis(Quaternion.IDENTITY.slerp(q,minf(1.0,0.36/maxf(0.001,q.get_angle()))))*upper.basis
         Limbs.orient(rig,pair.x,upper.basis)
@@ -315,11 +325,12 @@ func align_weapon() -> void:
         axis = Vector3(0,-.08,1)
     var working := not falling and posture>=0 and clip not in ["ops/hit","ops/up","ops/down"]
     var detailed := working and close_pose and arms.size()==2
-    var shoulder := rig.get_bone_global_pose(arms[1].x).origin if detailed else a
     var aim := maxf(intent,1. if clip in ["ops/aim","ops/fire","ops/flat_fire"] else 0.)
     var low := smoothstep(0.,.28,draw)
-    var fraction := player.current_animation_position/maxf(.001,player.current_animation_length)
-    var reload := smoothstep(0.,.2,fraction)*(1.-smoothstep(.78,1.,fraction)) if reload_active else 0.
+    var reload := 0.
+    if reload_active:
+        var fraction := player.current_animation_position/maxf(.001,player.current_animation_length)
+        reload = smoothstep(0.,.2,fraction)*(1.-smoothstep(.78,1.,fraction))
     var pitch := elevation+lift-lerpf(float(profile.rest),0.,aim)-low*.67-reload*.24
     if working:
         var swing := twist if close_pose else 0.
@@ -327,7 +338,8 @@ func align_weapon() -> void:
         var follow := 1. if handgun else lerpf(.56,1.,aim)
         axis = axis.normalized().lerp(direction_basis.z,maxf(follow,maxf(reload,low)))
         if detailed and (handgun or aim>.01) and clip not in ["ops/crawl","ops/dash"]:
-            var reach := Parts.socket(profile.reach)
+            var shoulder := rig.get_bone_global_pose(arms[1].x).origin
+            var reach := _reach_socket
             reach.z -= low*.10+reload*.12
             reach.y -= low*.13
             var anchor := shoulder+direction_basis*reach
@@ -339,10 +351,10 @@ func align_weapon() -> void:
             a = rig.get_bone_global_pose(grip).origin
             Limbs.orient(rig,grip,hand.basis)
     var basis := Basis.looking_at(-axis.normalized(),Vector3.UP)
-    var handle := Parts.socket(profile.grip)
+    var handle := _grip_socket
     weapon.transform = Transform3D(basis,a-basis*handle)
     if detailed and clip!="ops/crawl":
-        var anchor := a+basis*Parts.socket(profile.brace)
+        var anchor := a+basis*_brace_socket
         var strength := (1.-reload)*(1.-low) if not handgun else (1.-reload)*(1.-low*.7)
         var hand := rig.get_bone_global_pose(support)
         var goal := b.lerp(anchor,strength)
@@ -401,7 +413,7 @@ func resume_pose(unit) -> void:
 
 func hit() -> void:
     flinch = 1.
-    if posture==0 and not reload_active and velocity.length()<.15:
+    if posture==0 and not reload_active and _sample_speed<.15:
         action = "hit"
         hold = 0.31
         start(action,1.15,0.055,true)

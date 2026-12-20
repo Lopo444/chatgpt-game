@@ -78,11 +78,13 @@ func terrain(field, p: Vector3, basis: Basis, state) -> void:
     if not near:
         return
     var center: float = field.terrain_height_at(p)
+    var sin_pitch := sin(slope.x)
+    var sin_roll := sin(slope.y)
+    var limit := .037 if state.tracked else .112
     for i in centers.size():
         var c: Vector3 = centers[i]
         var ground: float = field.terrain_height_at(p+basis*Vector3(c.x,0,c.z))-center
-        var offset := ground+c.z*sin(slope.x)-c.x*sin(slope.y)
-        var limit := .037 if state.tracked else .112
+        var offset := ground+c.z*sin_pitch-c.x*sin_roll
         supports[i] = clampf(offset,-limit,limit)
 
 func advance(view, velocity: Vector3, dt: float) -> void:
@@ -138,14 +140,18 @@ func advance(view, velocity: Vector3, dt: float) -> void:
         settle = 0.
     if near and settle<.85:
         settle += dt
+        var steers: bool = not state.tracked and absf(speed)>=.01
+        var straight := Basis(Vector3.UP,0.)
+        var strong := Basis(Vector3.UP,float(state.steering)) if steers else straight
+        var mild := Basis(Vector3.UP,float(state.steering)*.64) if steers else straight
         for i in wheels.size():
             var wheel: MeshInstance3D = wheels[i]
             var c: Vector3 = centers[i]
             var flat: bool = state.wheel==i
             var side := 0 if c.x<0 else 1
             var roll := 0. if flat else -float(travel[side])/float(radii[i])
-            var steer := 0. if state.tracked or c.z>0 or absf(speed)<.01 else float(state.steering)*(.64 if c.z> -1. else 1.)
-            wheel.basis = Basis(Vector3.UP,steer)*Basis(Vector3.RIGHT,roll)
+            var steer_basis := straight if c.z>0 else (mild if c.z> -1. else strong)
+            wheel.basis = steer_basis*Basis(Vector3.RIGHT,roll)
             if flat:
                 wheel.basis = Basis(Vector3.FORWARD,.115)*wheel.basis
             wheel.position.y = lerpf(wheel.position.y,c.y+supports[i]-(.014 if flat else 0.),rate)
