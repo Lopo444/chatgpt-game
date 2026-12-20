@@ -105,7 +105,7 @@ func restore_objectives(rows: Variant, max_squads: int, point_count: int) -> voi
 			continue
 		var numeric := true
 		for value in row:
-			if (not value is int and not value is float) or not is_finite(float(value)) or floorf(float(value))!=float(value):
+			if (not value is int and not value is float) or not is_finite(float(value)) or float(value)<0. or float(value)>2147483647. or floorf(float(value))!=float(value):
 				numeric = false
 				break
 		if numeric and int(row[0]) in [0,1] and int(row[1])>=0 and int(row[2])>=0 and int(row[2])<point_count:
