@@ -123,7 +123,8 @@ func coordinate(field) -> void:
 		if not plans.has(key):
 			plans[key] = {"lead":u,"threat":null,"pressure":0.0,"count":0,"available":0,"ready":0,"free_lead":null,"goal":Vector3.INF}
 		var plan: Dictionary = plans[key]
-		if not u.possessed and u.shelter<0 and not u.intent.is_finite() and (u.team==1 or u.autonomy==2):
+		var following_player: bool = u.team==0 and field.orders.actor!=null and field.orders.follow and u.kit.squad==field.orders.actor.kit.squad
+		if not following_player and not u.possessed and u.shelter<0 and not u.intent.is_finite() and (u.team==1 or u.autonomy==2):
 			if plan.free_lead==null or u.tactical_id<plan.free_lead.tactical_id:
 				plan.free_lead = u
 		if u.autonomy==2 and not u.possessed and u.shelter<0:

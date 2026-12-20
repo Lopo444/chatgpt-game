@@ -111,6 +111,19 @@ func run() -> void:
 		for i in 4:
 			f.tactics.advance(f)
 		check(actor.intent==command,"Automatic dispatch overrode possessed actor")
+		var blue: Array = f.units.filter(func(u): return u.team==0 and u.kind=="infantry")
+		var commander: TacticalUnit = blue[0]
+		var follow_key := Vector2i(0,commander.kit.squad)
+		for u in blue:
+			if u.kit.squad==commander.kit.squad:
+				u.autonomy = 2
+		f.tactics.coordinate(f)
+		check(f.tactics.objective_claims.has(follow_key),"Autonomous blue squad should get a claim")
+		f.orders.actor = commander
+		f.orders.follow = true
+		f.tactics.coordinate(f)
+		check(not f.tactics.objective_claims.has(follow_key),"Following the player must suspend the squad's own claim")
+		f.orders.actor = null
 		print("OBJECTIVE_LIVE seed=",seed," native_movement=",moved,"/",movers.size())
 		f.queue_free()
 		await process_frame
