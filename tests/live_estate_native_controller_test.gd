@@ -125,6 +125,46 @@ func check_estate_hits(field, trial, opened: bool) -> void:
     var address: int = field.obstacles.find(canonical)
     check(event.wall==(-1 if opened else address) and wall.wall==address,
         "Ordinary indexed game event uses a single canonical door or wall result")
+    if opened and ESTATE.ESTATE_WINDOW_HIT_FLAG in OS.get_cmdline_user_args():
+        check_window_paths(field,trial,canonical,address,virtual,speed)
+
+
+func check_window_paths(field, trial, canonical: Dictionary, address: int,
+        virtual: Dictionary, speed: float) -> void:
+    var window := Rect2()
+    for row: Dictionary in trial._window_plan.get("openings",[]):
+        if row.id=="estate_front_0":
+            window = row.rect
+            break
+    check(window.has_area(),"A real furnished front window is bound to the hit profile")
+    if not window.has_area():
+        return
+    var front: float = trial.profile_size().z*.5
+    var x := window.get_center().x-window.size.x*.22
+    var samples := [
+        [x,window.end.y-.005,false],[x,window.end.y+.005,true],
+        [x,window.position.y+.005,false],[x,window.position.y-.005,true],
+        [window.position.x+.005,window.get_center().y,false],
+        [window.position.x-.005,window.get_center().y,true],
+    ]
+    var before: int = field.field_step
+    field.field_step = 1
+    for row: Array in samples:
+        var a: Vector3 = trial.optical_pose*Vector3(row[0],row[1],front+.35)
+        var b: Vector3 = trial.optical_pose*Vector3(row[0],row[1],front-.45)
+        var glass: bool = not row[2]
+        var hit: Dictionary = trial.obstruction_for(canonical,a,b)
+        check(hit.state==(1 if glass else 2),"Estate window pixels agree with the bounded 5 mm side controls")
+        var event: Dictionary = field.ballistics.trace(field,a,a.direction_to(b)*speed,a.distance_to(b),virtual,[canonical])
+        check(event.wall==(-1 if glass else address),"Estate window respects the same single indexed game hit")
+    var v := window.get_center()
+    var outer: Vector3 = trial.optical_pose*Vector3(v.x,v.y,front+.35)
+    var inner: Vector3 = trial.optical_pose*Vector3(v.x,v.y,front-.45)
+    var q := PhysicsRayQueryParameters3D.create(outer,inner,ESTATE.LAYER)
+    check(trial.shell.get_world_3d().direct_space_state.intersect_ray(q).get("collider")==trial.shell,
+        "Physical movement glass remains solid even while the in-game detection sees the open reveal")
+    field.field_step = before
+    print("Estate window calibration: six exact 5 mm boundary samples using the canonical indexed caller")
 
 func check_generated_furnishing(trial) -> void:
     var art := trial.shell.get_node_or_null("GeneratedEstateFurnishings") as MeshInstance3D

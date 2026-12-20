@@ -5,6 +5,7 @@ const ESTATE_FLAG := "--live-estate-entry"
 const ESTATE_HIT_FLAG := "--estate-profile-hits"
 const ESTATE_FURNISH_FLAG := "--estate-generated-furnishings"
 const ESTATE_GLASS_FLAG := "--estate-furnished-glazing"
+const ESTATE_WINDOW_HIT_FLAG := "--estate-window-hit-calibration"
 const ESTATE_NAME := "GeneratedBuilding_69"
 const ESTATE_SIZE := Vector3(7.411929,5.913237,6.456579)
 const ESTATE_CENTER := Vector3(13.04759,-2.678726,146.4474)
@@ -21,6 +22,7 @@ const FURNITURE_COLLISION := preload("res://src/tactical/generation/rural_room_f
 const FURNITURE_ART := preload("res://src/tactical/generation/estate_furnishing_art.gd")
 var _profile_hits := false
 var _hit_bounds: AABB
+var _window_plan: Dictionary = {}
 var _leaves: Array[StaticBody3D] = []
 var _backing: StaticBody3D
 
@@ -97,6 +99,7 @@ func prepare_estate(field) -> bool:
     var openings := [{"id":"estate_front","face":"front","kind":"door","rect":ESTATE_ENTRY}]
     var plan := PROFILE.compile(ESTATE_SIZE,.20,openings)
     var furniture_visual: MeshInstance3D
+    var furniture_boxes: Array[Dictionary] = []
     if ESTATE_FURNISH_FLAG in OS.get_cmdline_user_args():
         var layout := ROOM.furnish(Vector2(ESTATE_SIZE.x,ESTATE_SIZE.z),SEED,Vector2(body.position.x,body.position.z))
         var props := FURNITURE_COLLISION.compile(layout)
@@ -106,6 +109,7 @@ func prepare_estate(field) -> bool:
                 furniture_visual = FURNITURE_ART.build(layout,floor_y)
                 if furniture_visual:
                     plan = furnished
+                    furniture_boxes = props
                     furniture_visual.set_meta("validated_plan",layout.id)
     var compound := PROFILE.build(plan,LAYER,0,false)
     var ramp := ESTATE_APPROACH.build_detached(survey,LAYER)
@@ -154,6 +158,18 @@ func prepare_estate(field) -> bool:
             compound.free()
             return _skip("verified furnished window batch could not be built")
         compound.add_child(panes)
+        if ESTATE_WINDOW_HIT_FLAG in OS.get_cmdline_user_args()                 and ESTATE_HIT_FLAG in OS.get_cmdline_user_args():
+            var apertures: Array = openings.duplicate(true)
+            for window: Dictionary in windows:
+                var face: String = "back" if window.face=="rear" else window.face
+                var window_rect: Rect2 = window.rect
+                window_rect.position.y -= floor_y
+                apertures.append({"id":window.id,"face":face,"kind":"window","rect":window_rect})
+            _window_plan = PROFILE.compile(ESTATE_SIZE,.20,apertures,.24,0.,furniture_boxes)
+            if _window_plan.is_empty():
+                compound.free()
+                return _skip("visual window apertures did not compile for the experimental profile")
+            optical_pose = body.global_transform.translated_local(Vector3.UP*floor_y)
     var leaves: Array[StaticBody3D] = []
     leaves.assign(built.leaves)
     if PAIRED_BACKING.try_toggle(leaves[0],leaves[1],built.backing)!=LEAF.Toggle.CLOSED:
@@ -219,4 +235,42 @@ func obstruction_for(item: Dictionary, origin: Vector3, finish: Vector3) -> Dict
     # interaction still use the unmodified canonical stock obstacle.
     if not _profile_hits or retired or not is_instance_valid(stock) or not is_instance_valid(shell)             or shell.collision_layer!=LAYER or stock.collision_layer!=1             or not stock.global_transform.is_equal_approx(certified_transform)             or item.get("node")!=stock or item.get("destroyed",false)             or item.has("pieces") or not item.has("garrison") or item.garrison.integrity!=100:
         return {"state":0}
+    if not _window_plan.is_empty():
+        return _window_aware_obstruction(origin,finish)
     return LIVE_SEGMENT.query(shell,certified_transform,_hit_bounds,LAYER,origin,finish)
+
+
+func _window_aware_obstruction(origin: Vector3, finish: Vector3) -> Dictionary:
+    # This authored aperture check is separate from solid movement glass.
+    # Return one closest result for the owning lot; no new obstacle records.
+    if not Engine.is_in_physics_frame():
+        return {"state":0}
+    if not origin.is_finite() or not finish.is_finite() or origin.is_equal_approx(finish):
+        return {"state":0}
+    var pose_inv := certified_transform.affine_inverse()
+    var a := pose_inv*origin
+    var b := pose_inv*finish
+    if not _hit_bounds.has_point(a) and not _hit_bounds.has_point(b)             and _hit_bounds.intersects_segment(a,b)==null:
+        return {"state":1}
+    var result := PANEL_QUERY.query(_window_plan,origin,finish,optical_pose,true)
+    if result.state==0:
+        return result
+    if _leaves.size()!=2 or not is_instance_valid(_backing):
+        return {"state":0}
+    var pieces: Array[StaticBody3D] = _leaves.duplicate()
+    if _backing.visible:
+        pieces.append(_backing)
+    for piece: StaticBody3D in pieces:
+        if not is_instance_valid(piece) or piece.collision_layer!=LAYER or not shell.is_ancestor_of(piece):
+            return {"state":0}
+        var collider := piece.get_node_or_null("BackingCollider" if piece==_backing else "LeafCollider") as CollisionShape3D
+        if not collider or collider.disabled or not collider.shape is BoxShape3D:
+            return {"state":0}
+        var hit := PANEL_QUERY.query({"boxes":[{"id":String(piece.name),
+            "role":"door","center":Vector3.ZERO,"size":collider.shape.size}]},
+            origin,finish,collider.global_transform)
+        if hit.state==0:
+            return hit
+        if hit.state==2 and (result.state==1 or hit.distance<result.distance):
+            result = hit
+    return result

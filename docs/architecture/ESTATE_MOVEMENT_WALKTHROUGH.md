@@ -72,3 +72,17 @@ opaque panes are not removed. The real game window hit rules are unchanged.
 Godot headless verified the ten non-mullion opening samples from both
 directions and the ordinary controller through the furnished estate. This
 is geometry/physics verification, not a native rendered-lighting claim.
+
+### Additional experimental window hit calibration
+
+`--estate-window-hit-calibration` additionally requires the fitted furnished
+glass review and `--estate-profile-hits`. It is not part of either ordinary
+launcher. This mode uses the same compiled static panels and authored
+aperture numbers, then checks the two moving leaves and their closed backing
+as part of the same canonical game event. Its broad bounds avoid a detailed
+query for unrelated paths. The glass remains solid for character movement.
+
+The actual indexed estate test covers just inside and outside the top,
+bottom and one jamb at 5 mm offsets, plus closed/open center door and fixed
+header controls. Ordinary damage rules, visual effects, rooms outside the
+pilot, and normal gameplay are not adjusted. No FPS improvement is claimed.
