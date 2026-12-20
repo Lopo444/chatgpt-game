@@ -23,6 +23,11 @@ var pace := 0.
 var drift := Vector2.ZERO
 var prior := Vector3.INF
 var posture_dip := 0.
+# The viewmodel's pouch anchor is camera-local, not bolted to the moving prop.
+const POUCH := Vector3(-.139,-.151,-.31)
+var pouch: Node3D
+var replacement := {}
+var reload_reveal := 0.
 
 static func available() -> bool:
     if OS.get_environment("FIELD_SIMPLE_VIEW")=="1":
@@ -48,6 +53,9 @@ func equip(unit) -> void:
     assembly = Node3D.new()
     add_child(assembly)
     parts.clear()
+    replacement.clear()
+    if pouch:
+        pouch.hide()
     var kit = unit.kit
     slot = kit.slot
     family = Finish.library[kit.handling().family]
@@ -57,6 +65,7 @@ func equip(unit) -> void:
     Finish.populate(assembly,family.source,parts,config)
     if not world:
         Finish.populate(assembly,"hands",parts,config)
+        prepare_reload_props()
     if config.get("aperture",false):
         aperture()
     muzzle.position = socket(config.get("muzzle",family.muzzle))
@@ -156,6 +165,7 @@ func update_pose(unit,dt: float) -> void:
 
     if stride:
         rotation+=stride.cant(settle)
+    animate_rig_reload(progress)
 
 func cycle_parts(kit, slide: float, remove: float, progress: float) -> void:
     var extract := socket(pose.extract)*remove
@@ -172,12 +182,81 @@ func cycle_parts(kit, slide: float, remove: float, progress: float) -> void:
     if world:
         return
     parts.Right.position = socket(family.strong)
+
+func prepare_reload_props() -> void:
+    if not pouch:
+        pouch = Node3D.new()
+        pouch.name = "ViewRigPouch"
+        add_child(pouch)
+        var fabric := Color("434735")
+        var binding := Color("60604c")
+        pouch_piece(Vector3(.072,.079,.028),Vector3(0.,-.038,0.),fabric)
+        pouch_piece(Vector3(.081,.012,.039),Vector3(0.,.002,0.),binding)
+        pouch_piece(Vector3(.012,.064,.008),Vector3(-.023,-.03,-.017),binding)
+        pouch_piece(Vector3(.012,.064,.008),Vector3(.023,-.03,-.017),binding)
+        pouch.hide()
+    for key in family.magazine:
+        if key in ["Bullet","Case"]:
+            continue
+        var original: MeshInstance3D = parts[key]
+        var spare := original.duplicate(0) as MeshInstance3D
+        original.get_parent().add_child(spare)
+        spare.name = "Pouch_" + key
+        spare.hide()
+        replacement[key]=spare
+
+func pouch_piece(dimensions: Vector3, center: Vector3, paint: Color) -> void:
+    var mesh := BoxMesh.new()
+    mesh.size=dimensions
+    var piece := MeshInstance3D.new()
+    piece.mesh=mesh
+    piece.material_override=Finish.surface("polymer",paint)
+    piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    pouch.add_child(piece)
+    piece.position=center
+
+func animate_rig_reload(progress: float) -> void:
     var support := socket(family.support)
-    var reach := smoothstep(.02,.20,progress)*(1.-smoothstep(.78,.98,progress))
     var grab := socket(pose.grab)
-    parts.Left.position = support.lerp(grab,reach)+extract*reach
-    parts.Left.position.x -= .058*sin(reach*PI)
-    # Keep the gloved palm on the moving magazine during extraction.
-    var sweep := sin(reach*PI)
-    parts.Left.rotation.z = -.11*sweep
-    parts.Left.rotation.x = .14*sweep
+    var extract := socket(pose.extract)
+    var p := clampf(progress,0.,1.)
+    reload_reveal=smoothstep(.20,.39,p)*(1.-smoothstep(.68,.90,p))
+    var inverse := transform.affine_inverse()
+    var pocket_cam := POUCH+Vector3(0.,-.15*(1.-reload_reveal),0.)
+    pouch.transform=inverse*Transform3D(Basis.IDENTITY,pocket_cam)
+    pouch.visible=reload_reveal>.01
+    var pocket_grip := inverse*(pocket_cam+Vector3(0.,.035,0.))
+    var discard := inverse*Vector3(-.095,-.4,-.32)
+    var seat := grab+extract*.43
+    var hand := support
+    var mag := Vector3.ZERO
+    if p<.19:
+        hand=support.lerp(grab,smoothstep(0.,.19,p))
+    elif p<.33:
+        var lower := grab+extract
+        hand=grab.lerp(lower,smoothstep(.19,.27,p)).lerp(discard,smoothstep(.27,.33,p))
+        mag=hand-grab
+    elif p<.50:
+        hand=discard.lerp(pocket_grip,smoothstep(.33,.50,p))
+    elif p<.72:
+        var carry := smoothstep(.50,.72,p)
+        hand=pocket_grip.lerp(seat,carry)+Vector3.UP*.022*sin(PI*carry)
+    elif p<.80:
+        hand=seat.lerp(grab,smoothstep(.72,.80,p))
+    else:
+        hand=grab.lerp(support,smoothstep(.80,.98,p))
+    parts.Left.position=hand
+    var flex := smoothstep(.03,.23,p)*(1.-smoothstep(.77,.97,p))
+    parts.Left.rotation.z=-.18*flex
+    parts.Left.rotation.x=.16*flex
+    var seated := p<.33 or p>=.80
+    for key in family.magazine:
+        parts[key].position=mag
+        if key in ["Bullet","Case"]:
+            parts[key].visible=parts[key].visible and seated
+        else:
+            parts[key].visible=seated
+        if replacement.has(key):
+            var spare: MeshInstance3D = replacement[key]
+            spare.position=(pocket_grip if p<.50 else hand)-grab
+            spare.visible=p>=.33 and p<.80
