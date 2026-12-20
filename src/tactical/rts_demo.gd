@@ -17,6 +17,7 @@ static var requested_sector := ""
 @export_file("*.json") var strategic_region_metadata: String = "res://data/tactical/strategic_region.json" # BATTLEFIELD_SYSTEMS_V2
 var campaign := {}
 const LiveCottage := preload("res://src/tactical/generation/cottage_live_profile.gd")
+const EstateEntry := preload("res://src/tactical/generation/estate_live_entry.gd")
 var live_cottage: RefCounted
 var boarding := false
 var feedback := ""
@@ -168,12 +169,17 @@ func _ready() -> void:
 	_create_operations_systems()
 	if not campaign.is_empty() and not campaign.snapshot.is_empty():
 		restore_field(campaign.snapshot)
-	if LiveCottage.use_for(self):
+	if LiveCottage.use_for(self) or EstateEntry.estate_eligible(self):
 		_stage_live_cottage.call_deferred()
 
 func _stage_live_cottage() -> void:
 	await get_tree().physics_frame
 	if not is_inside_tree():
+		return
+	if EstateEntry.estate_eligible(self):
+		var entry := EstateEntry.new()
+		if entry.prepare_estate(self):
+			live_cottage = entry
 		return
 	var trial := LiveCottage.new()
 	if trial.prepare(self):

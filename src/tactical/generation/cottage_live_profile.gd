@@ -160,12 +160,23 @@ func obstruction_for(item: Dictionary, origin: Vector3, finish: Vector3) -> Dict
     return PANEL_QUERY.query(optical_plan,origin,finish,optical_pose,
         not is_instance_valid(fitted_leaf) or fitted_leaf.is_open)
 
+# Separate candidate types may use the same actor-ledger implementation
+# without sharing a lot size or opening specification.
+func profile_size() -> Vector3:
+    return LOT
+
+func profile_entry() -> Rect2:
+    return GRADE.entry_rect(0.)
+
+func profile_reach() -> float:
+    return GRADE.REACH
+
 func request_door(unit: CharacterBody3D) -> bool:
     if retired or not is_instance_valid(fitted_leaf) or not is_instance_valid(stock) \
             or not is_instance_valid(unit) or unit!=actor or not unit.possessed:
         return false
     var p := stock.to_local(unit.global_position)
-    if absf(p.x)>2.2 or absf(p.z-LOT.z*.5)>2.2 or absf(p.y)>.8:
+    if absf(p.x)>2.2 or absf(p.z-profile_size().z*.5)>2.2 or absf(p.y)>.8:
         return false
     pending_door_actor=unit
     return true
@@ -189,7 +200,8 @@ func mobility(unit: CharacterBody3D) -> bool:
     if not is_instance_valid(unit) or not unit.possessed or unit.kind!="infantry" or unit.team!=0 or unit.shelter>=0:
         return false
     var p := stock.to_local(unit.global_position)
-    var near := absf(p.x)<LOT.x*.5+1.2 and p.z>=-LOT.z*.5-1.2 and p.z<=LOT.z*.5+GRADE.REACH+.55
+    var dimensions := profile_size()
+    var near := absf(p.x)<dimensions.x*.5+1.2 and p.z>=-dimensions.z*.5-1.2 and p.z<=dimensions.z*.5+profile_reach()+.55
     if not near:
         if actor==unit:
             detach()
@@ -216,7 +228,8 @@ func overlaps_stock(unit: CharacterBody3D) -> bool:
     if not is_instance_valid(stock):
         return false
     var p := stock.to_local(unit.global_position)
-    return absf(p.x)<LOT.x*.5+.57 and absf(p.z)<LOT.z*.5+.57
+    var dimensions := profile_size()
+    return absf(p.x)<dimensions.x*.5+.57 and absf(p.z)<dimensions.z*.5+.57
 
 func find_yard(unit: CharacterBody3D) -> Vector3:
     if not is_instance_valid(stock) or not unit.is_inside_tree():
@@ -225,9 +238,10 @@ func find_yard(unit: CharacterBody3D) -> Vector3:
     var shapes := unit.find_children("*","CollisionShape3D",false,false)
     if shapes.size()!=1 or not shapes[0].shape is CapsuleShape3D:
         return Vector3.INF
+    var front: float = profile_size().z*.5
     for offset: float in [0.,-.84,.84,-1.65,1.65,-2.5,2.5]:
         for distance: float in [2.9,3.4,4.05,4.8]:
-            var spot := stock.to_global(Vector3(offset,0.,LOT.z*.5+distance))
+            var spot := stock.to_global(Vector3(offset,0.,front+distance))
             var hit := world.intersect_ray(PhysicsRayQueryParameters3D.create(spot+Vector3.UP,spot-Vector3.UP,1,[unit.get_rid(),stock.get_rid()]))
             if hit.is_empty() or hit.collider.name!="HeightfieldTerrain" or hit.normal.y<.93:
                 continue
