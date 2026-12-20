@@ -9,6 +9,7 @@ var _active: Array[Vector2i] = []
 var _ordered := false
 var nearby := []
 var threats := []
+const SENSOR_CACHE_LIMIT := 128
 
 func key(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
@@ -50,6 +51,25 @@ func candidates(p: Vector3, radius: float, output: Array) -> Array:
 	var r := Vector3.ONE*(radius+1.0)
 	var a := key(p-r)
 	var b := key(p+r)
+	return _candidate_cells(a,b,output)
+
+# Valid only during one sensor pass. Cache ordered members, never sight or positions.
+func sensor_candidates(p: Vector3, side: int, pass_cache: Dictionary) -> Array:
+	var r := Vector3.ONE*66.0
+	var a := key(p-r)
+	var b := key(p+r)
+	var rect := Vector4i(a.x,a.y,b.x,b.y)
+	if pass_cache.has(rect):
+		return pass_cache[rect]
+	var matches := []
+	for unit in _candidate_cells(a,b,[]):
+		if unit.team==side:
+			matches.append(unit)
+	if pass_cache.size()<SENSOR_CACHE_LIMIT:
+		pass_cache[rect] = matches
+	return matches
+
+func _candidate_cells(a: Vector2i,b: Vector2i,output: Array) -> Array:
 	output.clear()
 	if use_sparse_lookup and a.x<=b.x and a.y<=b.y and (b.x-a.x+1)*(b.y-a.y+1)>=WIDE_AREA:
 		# Sort the occupied snapshot once, on demand. Vector2i order

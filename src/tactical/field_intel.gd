@@ -106,15 +106,14 @@ func advance(f) -> void:
 	next = f.time_elapsed+.1
 	decay(f.time_elapsed)
 	observers.clear()
+	var pass_candidates: Array[Dictionary] = [{},{}]
 	for subject in f.units:
 		if subject.team==0 and subject.deployed():
 			observers.append([subject.position,range_for(subject)])
 		if subject.deployed() and subject.tactical_id%3==phase:
 			var side: int = 1-subject.team
 			var seen := false
-			for watcher in f.neighborhood.candidates(subject.position,65,[]):
-				if watcher.team!=side:
-					continue
+			for watcher in f.neighborhood.sensor_candidates(subject.position,side,pass_candidates[side]):
 				watcher.vicinity = f.neighborhood
 				if detect(f,watcher,subject,f.obstacles):
 					seen = true

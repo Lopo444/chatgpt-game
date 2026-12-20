@@ -13,7 +13,17 @@ func actor_rows(field) -> Array:
         rows.append([u.tactical_id,u.position,u.velocity,u.hp,u.path_index,u.move_goal,u.task])
     return rows
 
+func profile_totals(field) -> PackedInt64Array:
+    var totals := PackedInt64Array([field.animation_us,field.intel.elapsed_us,field.tactics.elapsed_us,
+        field.tactics.navigation_us,field.ballistics.elapsed_us,field.reservation_us,0,0,0])
+    for actor in field.units:
+        totals[6] += actor.movement_us
+        totals[7] += actor.collision_us
+        totals[8] += actor.scans_us
+    return totals
+
 func run() -> void:
+    var profile_cpu := "--cpu-breakdown" in OS.get_cmdline_user_args()
     var team := []
     for i in 150:
         team.append((VEHICLE if i<25 else INFANTRY).duplicate())
@@ -26,6 +36,10 @@ func run() -> void:
         f.field_control=true
         root.add_child(f)
         f.neighborhood.use_sparse_lookup = not "--tempo-stock" in OS.get_cmdline_user_args()
+        f.profile = profile_cpu
+        if profile_cpu:
+            for unit in f.units:
+                unit.profile = true
         f.set_process(false)
         f.set_physics_process(false)
         f.battlefield_generator.landscape.set_weather_active(false)
@@ -49,6 +63,8 @@ func run() -> void:
                 key.keycode=KEY_W
                 key.pressed=true
                 f.direct.handle(key)
+            var start_tick: int = f.field_step
+            var phase_start := profile_totals(f) if profile_cpu else PackedInt64Array()
             var samples := PackedInt64Array()
             var intel_start: int = f.intel.elapsed_us
             for tick in TICKS:
@@ -56,6 +72,16 @@ func run() -> void:
                 var start := Time.get_ticks_usec()
                 f._step_field(1./60.)
                 samples.append(Time.get_ticks_usec()-start)
+            if f.field_step-start_tick!=TICKS:
+                printerr("TEMPO fixture stopped advancing early")
+                f.free()
+                quit(1)
+                return
+            if profile_cpu:
+                var phase_end := profile_totals(f)
+                for k in phase_end.size():
+                    phase_end[k] -= phase_start[k]
+                print("PULSE PROFILE ",seed_id," ",mode," [animation,intel,decision,nav-within-decision,ballistics,reservation,movement,collision-within-movement,scan] us: ",phase_end)
             samples.sort()
             var hash_ctx := HashingContext.new()
             hash_ctx.start(HashingContext.HASH_SHA256)
