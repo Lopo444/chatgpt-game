@@ -64,6 +64,9 @@ static func build(d, urban: bool) -> void:
         var local_lane: Vector2 = d.hub(side_b+axis*lane*.54-flank*hand*lane*.53,lane*.17,shape)
         d.link(side_b,local_lane,4.3 if urban else 3.8,"residential",roads_rng)
     add_frontage(d,urban,steppe,center)
+    if d.generation_version>=7:
+        preload("res://src/tactical/generation/district_settlements_v7.gd").build(
+            d,urban,[center,side_a,side_b,core_lane],axis,flank)
 
 static func add_frontage(d, urban: bool, steppe: bool, center: Vector2) -> void:
     var rand := RandomNumberGenerator.new()

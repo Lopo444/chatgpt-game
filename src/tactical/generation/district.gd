@@ -1,6 +1,9 @@
 extends RefCounted
 ## Shared local metre plan. X east, Z south. Paint is sampled by routing and terrain.
 var extent: float
+var settlement_style := ""
+var settlement_centers: Array = []
+var settlement_greens: Array = []
 var raster: Image
 var render_water: Image
 var scale: float

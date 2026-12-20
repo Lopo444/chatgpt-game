@@ -32,10 +32,10 @@ func sampled(row: Array, marks: Dictionary = {}):
 
 func run() -> void:
 	for row in [[81210,"small","temperate"],[81214,"local","temperate"],[81213,"huge","forest"],[81215,"sector","desert"],[81212,"large","snow"]]:
-		var fresh = sampled(row)
+		var fresh = sampled(row, {"district_version":6,"profile": row[2] if row[2]!="temperate" else "mixed","legacy_layout":false,"clear_routes":true,"impacts":[],"holes":[],"walls":[],"removed":[],"version":2,"seed":row[0],"map_size":row[1]})
 		var gen = fresh.battlefield_generator
 		var heightfield: TacticalTerrainServices = fresh.terrain_services
-		check(gen.district_version==6 and heightfield.region.formations!=null,"Fresh regular battle must generate v6 without a flag")
+		check(gen.district_version==6 and heightfield.region.formations!=null,"A saved v6 district retains its current landforms")
 		var marks: Dictionary = JSON.parse_string(JSON.stringify(fresh.damage.snapshot(fresh)))
 		check(fresh.damage.valid(marks) and marks.district_version==6,"v6 must survive terrain snapshot validation")
 		var replay = sampled(row,marks)
