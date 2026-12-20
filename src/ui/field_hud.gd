@@ -5,6 +5,8 @@ const HoverCard = preload("res://src/ui/rts_hover_card.gd")
 var hover := HoverCard.new()
 const Clarity = preload("res://src/ui/rts_command_clarity.gd")
 var command_clarity: Clarity
+const EquipmentState = preload("res://src/ui/direct_equipment_state.gd")
+var equipment_state := EquipmentState.new()
 const CHIP := 30.
 var map_frame: PanelContainer
 var overview_frame: PanelContainer
@@ -918,51 +920,66 @@ func draw_weapon(u) -> void:
 	var font := ThemeDB.fallback_font
 	var viewport := get_viewport_rect().size
 	var center := viewport*.5
-	var ink := Color("0b171dee")
-	var accent := GOLD if kit.fire.mode(kit)=="safe" or kit.remaining>0 else MINT
-	var base := viewport-Vector2(316,107)
-	draw_rect(Rect2(base,Vector2(292,84)),ink)
-	draw_rect(Rect2(base,Vector2(4,84)),accent)
+	var ink := Color("0b171dcc")
+	var muted := Color("b3c6c6")
+	var active: bool = field.direct.captured and not field.paused
+	equipment_state.project(kit,u.cooldown_left,active,u.possessed)
+	var status := equipment_state.status
+	var accent := MINT if status==EquipmentState.State.READY else (muted if status==EquipmentState.State.SUSPENDED else GOLD)
+	var width := minf(280.,viewport.x-24.)
+	var base := viewport-Vector2(width+16.,87.)
+	draw_rect(Rect2(base,Vector2(width,69)),ink)
+	draw_rect(Rect2(base,Vector2(3.,69.)),accent)
 	var name: String = kit.rule().name
 	if kit.slot==0:
-		name += "  /  "+kit.variant.capitalize()
-	draw_string(font,base+Vector2(16,24),name.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("cad6d6"))
-	draw_string(font,base+Vector2(15,65),"%02d" % kit.rounds()[0],HORIZONTAL_ALIGNMENT_LEFT,-1,36,Color.WHITE)
-	draw_string(font,base+Vector2(72,63),"/ %03d" % kit.rounds()[1],HORIZONTAL_ALIGNMENT_LEFT,-1,18,Color("a7baba"))
-	var state: String = "RELOAD  %.1f" % kit.remaining if kit.remaining>0 else "[M]  "+kit.fire.mode(kit).to_upper()
-	draw_string(font,base+Vector2(148,61),state,HORIZONTAL_ALIGNMENT_RIGHT,126,17,accent)
-	if kit.remaining>0:
-		draw_rect(Rect2(base+Vector2(4,81),Vector2(288*(1.-kit.remaining/kit.rule().reload),3)),accent)
-	var start := Vector2(24,viewport.y-63)
-	draw_rect(Rect2(start,Vector2(680,40)),ink)
-	draw_string(font,start+Vector2(13,25),"#%d    RMB  Aim    LMB  Fire    Shift  Sprint    Ctrl  Crouch    Z  Prone    R  Reload    M  Mode    V  RTS" % u.tactical_id,HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("dae4df"))
-	if not kit.fire.aiming:
+		name += " / "+kit.variant.capitalize()
+	draw_string(font,base+Vector2(11,21),name.to_upper(),HORIZONTAL_ALIGNMENT_LEFT,maxf(0.,width-85.),13,muted)
+	draw_string(font,base+Vector2(width-68.,21),equipment_state.selector,HORIZONTAL_ALIGNMENT_RIGHT,58.,12,muted)
+	draw_string(font,base+Vector2(11,51),"%02d" % equipment_state.loaded,HORIZONTAL_ALIGNMENT_LEFT,-1,27,Color.WHITE)
+	draw_string(font,base+Vector2(50,50),"/ %03d" % equipment_state.reserve,HORIZONTAL_ALIGNMENT_LEFT,-1,14,muted)
+	draw_string(font,base+Vector2(99,50),equipment_state.label(),HORIZONTAL_ALIGNMENT_RIGHT,maxf(0.,width-109.),13,accent)
+	if equipment_state.progress>=0.:
+		draw_rect(Rect2(base+Vector2(3,66),Vector2(width-3.,3.)),Color("566161"))
+		draw_rect(Rect2(base+Vector2(3,66),Vector2((width-3.)*equipment_state.progress,3.)),accent)
+	var start := Vector2(16.,viewport.y-22.)
+	var help_text := "#%d   V  RTS    ESC  Menu" % u.tactical_id
+	draw_string(font,start,help_text,HORIZONTAL_ALIGNMENT_LEFT,maxf(0.,viewport.x-width-48.),13,muted)
+	if active and not kit.fire.aiming:
 		for axis in [Vector2.UP,Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN]:
 			var tip: Vector2 = center+axis*(7+kit.fire.impulse*11+u.velocity.length())
 			draw_line(tip,tip+axis*6,ink,3,true)
 			draw_line(tip,tip+axis*6,Color.WHITE,1.5,true)
-	draw_circle(center,2.2,ink)
-	draw_circle(center,1.4,GOLD if kit.fire.aiming else Color.WHITE)
+	if active:
+		draw_circle(center,2.2,ink)
+		draw_circle(center,1.4,GOLD if kit.fire.aiming else Color.WHITE)
+		if equipment_state.progress>=0.:
+			draw_arc(center,16.,.20*PI,.80*PI,14,Color("182b2ee0"),3.,true)
+			if equipment_state.progress>.001:
+				draw_arc(center,16.,.20*PI,lerpf(.20*PI,.80*PI,equipment_state.progress),14,accent,2.,true)
 
 func direct_strip(u) -> void:
 	var input = field.direct
 	var font := ThemeDB.fallback_font
 	var items: Dictionary = input.slots(u)
-	var x := (get_viewport_rect().size.x-382.-65.*items.size())*.5
+	var w := get_viewport_rect().size.x
+	var width := EquipmentState.strip_width(w,items.size())
+	var x := (w-width*items.size()-5.*maxi(0,items.size()-1))*.5
 	for i in range(1,10):
-		var item: Dictionary = items.get(i,{})
+		if not items.has(i):
+			continue
+		var item: Dictionary = items[i]
 		var active: bool = item.get("kind","-")==input.tool or (input.tool=="" and item.get("index",-1)==u.kit.slot)
-		var width := 103. if item else 38.
-		draw_rect(Rect2(x,16,width,32),MINT if active else Color("0b171de6"))
-		var title := "%d  %s" % [i,item.get("name","–")]
-		draw_string(font,Vector2(x+6,37),title,0,width-8,14,Color("092120") if active else (Color.WHITE if item else Color("818f92")))
-		x += width+5
+		var ink := Color("092120") if active else Color.WHITE
+		draw_rect(Rect2(x,13.,width,27.),MINT if active else Color("0b171dc7"))
+		var title := "%d  %s" % [i,item.name] if width>=43. else str(i)
+		draw_string(font,Vector2(x+5.,32.),title,HORIZONTAL_ALIGNMENT_LEFT,maxf(0.,width-10.),13,ink)
+		x += width+5.
 	var label: String = "LMB   Treat self or nearby casualty" if input.tool else ("SPRINT" if u.sprinting else "")
 	if input.until>Time.get_ticks_msec():
 		label = input.message
 	if label:
-		draw_rect(Rect2(0,55,get_viewport_rect().size.x,26),Color("0b171dbb"))
-		draw_string(font,Vector2(0,74),label,HORIZONTAL_ALIGNMENT_CENTER,get_viewport_rect().size.x,15,MINT)
+		draw_rect(Rect2(0,49,w,24),Color("0b171dbb"))
+		draw_string(font,Vector2(0,66),label,HORIZONTAL_ALIGNMENT_CENTER,w,14,MINT)
 
 func _draw() -> void:
 	if not field or not field.objectives:
