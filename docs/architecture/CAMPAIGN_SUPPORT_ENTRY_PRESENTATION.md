@@ -1,0 +1,5 @@
+# Campaign support entry availability
+
+The support drawer previously advertised a ready entry for an arrived wave even if deployment would certainly reject it because of field capacity, denied land access, or an empty deployable roster. Ready now describes known prerequisites only, using the existing compact status line and entry controls. With a known disqualifier, entry actions are hidden and the exact reason is shown; no automatic retry or promise of free capacity is implied. The command still goes through the authoritative game manager when eligible. A failed physical route remains a manual, sector-specific last attempt, not a queued arrival.
+
+A wave still traveling after its expected arrival no longer shows 0 minutes or entry readiness. The regular multi-wave campaign regression exercises this condition, then reloads arrived waves, checks the capacity block, restores capacity, retries a different entry sector, and verifies no duplicate arrival. No persistence, order ownership, navigation, or spawn logic changes.

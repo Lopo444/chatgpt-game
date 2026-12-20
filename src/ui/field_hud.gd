@@ -565,18 +565,20 @@ func refresh_waves(s: GameState, record: Dictionary) -> void:
 		var g: Dictionary = s.formations[id]
 		var wave: Dictionary = record.waves[id]
 		var at_site := wave_at_site(g,record)
-		var can_land: bool = at_site and wave.sector=="" and id not in record.participants and not field.ended and not field.operation.retreat[0]
+		var entry_reason := _support_entry_reason(g,record) if at_site and wave.sector=="" and id not in record.participants else ""
+		var can_land: bool = at_site and wave.sector=="" and id not in record.participants and entry_reason.is_empty()
 		if not can_land:
 			blocked.erase(id)
 		var label := "Not at battle"
 		if wave.sector!="" or id in record.participants:
 			label = "Deployed"+(" / "+wave.sector if wave.sector!="" else "")
 		elif not g.target.is_empty():
-			label = "Traveling / %dm" % maxi(0,ceili((wave.arrival-s.simulation_unix_time)/60.0))
+			var seconds: float = wave.arrival-s.simulation_unix_time
+			label = "Traveling / %dm" % ceili(seconds/60.0) if seconds>0 else "Traveling / ETA unavailable"
 		elif can_land:
 			label = blocked.get(id,"Ready / choose entry")
 		elif at_site:
-			label = "Entry unavailable"
+			label = entry_reason
 		var title := GameState.Command.title(s,id)+" / "+label
 		if waves.get_item_text(i)!=title:
 			waves.set_item_text(i,title)
@@ -614,26 +616,37 @@ static func reserve_status_line(snapshot: Dictionary) -> String:
 			return "%d arrived" % count
 	return ""
 
+func _support_entry_reason(formation: Dictionary, record: Dictionary) -> String:
+	if field.ended or field.operation.retreat[0]:
+		return "Entry unavailable"
+	if not field.host.manager.routes.access(formation.owner,record.site.adm0):
+		return "Land access denied"
+	var count := preload("res://src/military/engagement.gd").roster(formation).size()
+	if count==0:
+		return "No deployable roster"
+	if field.units.size()+count>field.unit_limit:
+		return "Field capacity reached"
+	return ""
+
 func land(lane: int) -> void:
 	var host = field.host
-	if waves.selected<0:
+	if waves.selected<0 or lane not in [-1,0,1]:
 		return
 	var id: String = waves.get_item_metadata(waves.selected)
 	var record: Dictionary = field.campaign
 	var g: Dictionary = host.manager.game_state.formations.get(id,{})
 	if id not in record.waves or id in record.participants or g.get("owner","")!=host.manager.game_state.selected_country_id or not wave_at_site(g,record):
 		return
+	var reason := _support_entry_reason(g,record)
+	if not reason.is_empty():
+		field.feedback=reason
+		return
 	if host.manager.deploy_support(host.key,lane,id):
 		blocked.erase(id)
 		field.feedback = "Wave deployed"
 	else:
 		blocked[id] = "Last attempt failed / "+["West","Mid","East"][lane+1]
-		if field.units.size()+preload("res://src/military/engagement.gd").roster(g).size()>field.unit_limit:
-			field.feedback = "Field capacity reached. Wait for space."
-		elif not host.manager.routes.access(g.owner,record.site.adm0):
-			field.feedback = "Land access denied."
-		else:
-			field.feedback = "No safe route or space. Retry or switch sector."
+		field.feedback = "No safe route or space. Retry or switch sector."
 
 func request_support() -> void:
 	if support.selected>=0:

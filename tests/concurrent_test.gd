@@ -37,6 +37,16 @@ func exercise_waves(first: String, second: String) -> void:
 	s.advance_simulation(int(arrivals[0])-s.simulation_unix_time)
 	check(s.formations[ids[0]].target.is_empty() and not s.formations[ids[1]].target.is_empty(),"only first arrived")
 	check(not game.deploy_support(first,0,ids[1]),"early wave")
+	var traveling = game.battle_hosts[first].field.hud
+	traveling.refresh(1.)
+	traveling.waves.select(1)
+	var record: Dictionary=s.battles[first]
+	var actual_eta: int=record.waves[ids[1]].arrival
+	record.waves[ids[1]].arrival=s.simulation_unix_time
+	traveling.refresh(1.)
+	check(traveling.status.text.contains("Traveling / ETA unavailable") and not traveling.entry.visible,
+		"An overdue traveling wave must not show 0m or offer entry.")
+	record.waves[ids[1]].arrival=actual_eta
 	game.enter_battle(second)
 	check(not game.deploy_support(second,0,ids[0]),"wrong battle")
 	game.enter_battle(first)
@@ -52,8 +62,15 @@ func exercise_waves(first: String, second: String) -> void:
 	var initial: int = field.units.size()
 	var limit: int = field.unit_limit
 	field.unit_limit = initial
+	hud.refresh(1.)
+	check(not hud.entry.visible and hud.status.text.contains("Field capacity reached"),"HUD advertised entry despite capacity")
+	hud.land(0)
+	check(field.feedback=="Field capacity reached" and hud.blocked.is_empty() and field.units.size()==initial,
+		"A currently impossible request should not be represented as a failed route")
 	check(not game.deploy_support(first,0,ids[2]) and field.units.size()==initial,"blocked capacity")
 	field.unit_limit = limit
+	hud.refresh(1.)
+	check(hud.entry.visible and hud.status.text.contains("Ready"),"Available space should restore entry actions")
 	var nav = field.navigation
 	var grid: AStarGrid2D = nav.grids.infantry
 	var anchor: Vector2i = nav.nearest_open(grid,nav.to_cell(field.blue_spawn))
@@ -65,7 +82,7 @@ func exercise_waves(first: String, second: String) -> void:
 			blocked.append(cell)
 	hud.land(-1)
 	hud.refresh(1.0)
-	check(hud.entry.visible and field.units.size()==initial and hud.status.text.contains("Blocked / West"),"blocked west")
+	check(hud.entry.visible and field.units.size()==initial and hud.status.text.contains("Last attempt failed / West"),"blocked west")
 	if DisplayServer.get_name()!="headless":
 		game.enter_battle(first)
 		await process_frame
