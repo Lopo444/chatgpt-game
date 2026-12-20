@@ -413,6 +413,9 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         return
     var move_start := Time.get_ticks_usec() if profile else 0
     direction = direction.normalized()
+    var local_ground_move := bounds<1000 and kind=="infantry" and team==0 and not possessed \
+        and target==null and shelter<0 and task=="Advance" and auto_route.is_empty() \
+        and intent.is_finite() and intent.is_equal_approx(move_goal)
     var close: bool = vicinity==null or frame_dt>0.02 or vicinity.bridges.has(vicinity.key(position))
     for item in (vicinity.local_obstacles(position) if vicinity else obstacles):
         close = true
@@ -429,6 +432,12 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         if item.has("pieces") and not preload("res://src/tactical/structure_damage.gd").occupies(item,position+direction*1.6,.65):
             continue
         if bounds<1000:
+            # Keep ordinary infantry Move orders on their traversable line
+            # beside small scenery. Native sweeps still own real contact.
+            if local_ground_move and not item.has("pieces") and float(item.radius)<=2.5:
+                var step := clampf(-offset.dot(direction.normalized()),0.,minf(remaining_distance,limit+3.))
+                if (offset+direction.normalized()*step).length_squared()>=limit*limit:
+                    continue
             direction += offset.normalized()*1.4
         elif direction.dot(offset)<0:
             var outward := offset.normalized()
@@ -472,7 +481,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             neighbor_pressure += 1
             # An occupied waypoint can be valid on the terrain grid. Steer
             # around a stopped ally instead of replanning into the same cell.
-            if bounds>=1000 and not possessed and other.velocity.length_squared()<.1:
+            var settled: bool = local_ground_move and other.path_index>=other.path.size() and not other.possessed and not other.seated
+            if (bounds>=1000 or settled) and not possessed and other.velocity.length_squared()<.1:
                 var ahead := other.position-here
                 ahead.y = 0.
                 var lateral := direction.normalized().cross(Vector3.UP)
