@@ -56,6 +56,23 @@ const MAX_UNITS := 320
 var unit_limit := MAX_UNITS
 const QUICK_ROSTER_HISTORY_LIMIT := 1024
 var _quick_active_admission := "--quick-active-admission" in OS.get_cmdline_user_args()
+var _quick_live_probe := "--quick-live-view-probe" in OS.get_cmdline_user_args()
+var _quick_live_dirty := true
+var _quick_live_units: Array = []
+
+## Diagnostic only. Canonical roster stays append-only. Snapshots are not
+## mutated in place during a unit's callbacks, preserving iteration order.
+func _tick_live_candidates() -> Array:
+	if not _quick_live_probe or not active_admission_enabled():
+		return units
+	if _quick_live_dirty:
+		var refreshed := []
+		for unit: TacticalUnit in units:
+			if unit.alive:
+				refreshed.append(unit)
+		_quick_live_units = refreshed
+		_quick_live_dirty = false
+	return _quick_live_units
 
 func active_admission_enabled() -> bool:
 	return _quick_active_admission and campaign.is_empty()
@@ -380,10 +397,12 @@ func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void
 	unit.damaged_visual.connect(effects.impact)
 	unit.unit_destroyed.connect(_unit_destroyed)
 	units.append(unit)
+	_quick_live_dirty = true
 	if team==1:
 		unit.hide()
 
 func _unit_destroyed(unit: TacticalUnit) -> void:
+	_quick_live_dirty = true
 	if unit.carrier>0:
 		var truck = units[unit.carrier-1]
 		if truck.kit.vehicle.tracked:
@@ -535,7 +554,7 @@ func _step_field(dt: float) -> void:
 		orders.poll()
 	time_elapsed += dt
 	_deliver(dt)
-	neighborhood.rebuild(units)
+	neighborhood.rebuild(_tick_live_candidates())
 	triage.advance(self)
 	intel.advance(self)
 	if not campaign.is_empty():
@@ -557,7 +576,7 @@ func _step_field(dt: float) -> void:
 			return
 	field_step += 1
 	ballistics.advance(self,dt)
-	for u in units:
+	for u in _tick_live_candidates():
 		if u.deployed():
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))
 			u.tick(dt, units, nav_grid, obstacles, battlefield_half, self, neighborhood)
@@ -575,7 +594,7 @@ func _step_field(dt: float) -> void:
 		player_steps.advance(self,orders.actor)
 	var blue := 0
 	var red := 0
-	for u in units:
+	for u in _tick_live_candidates():
 		if u.carrier>0:
 			u.position = units[u.carrier-1].position
 		if u.alive:
