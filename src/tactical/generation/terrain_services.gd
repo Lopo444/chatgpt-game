@@ -11,6 +11,8 @@ var surface_resolution := 0
 # Match the mesh diagonal for visual placement without changing simulation heights.
 func surface_height(p: Vector3) -> float:
     if not relief.samples.is_empty():
+        if region and surface_resolution>0:
+            return base_surface(p,true)
         var key: Vector2i = relief.cell(p)
         if relief.samples.has(key):
             return relief.elevation(p,key)
