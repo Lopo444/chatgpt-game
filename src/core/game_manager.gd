@@ -533,8 +533,10 @@ func deploy_support(key: String, lane: int, id := "") -> bool:
 	if GameState.Forces.xy(g.origin).distance_to(GameState.Forces.xy(record.site))>0.001 or not routes.access(g.owner,record.site.adm0):
 		return false
 	var counters := Engagement.roster(g)
-	var slots := preload("res://src/tactical/entry_zone.gd").positions(field,counters,lane)
-	if slots.is_empty():
+	# The route grid does not include every native static collider. Reuse
+	# Quick Battle's body-clear entry check before changing any ledger state.
+	var slots := preload("res://src/tactical/entry_zone.gd").positions(field,counters,lane,0,false,true)
+	if counters.is_empty() or slots.size()!=counters.size():
 		return false
 	record.waves[id].sector = ["West","Mid","East"][lane+1]
 	record.participants.append(id)
