@@ -73,6 +73,8 @@ func run() -> void:
 			f._deliver(20.)
 		check(f.units.size()==before and f.reinforcement_status().state=="blocked" and f.reinforcement_status().eta==0. and f.reinforcement_status().reason=="entry_clearance_retry"
 			and f.objectives.command_points[0]==225.,"Blocked retries spawned a partial squad or charged again")
+		f.hud.refresh(1.)
+		check(f.hud.status.tooltip_text.contains("Will retry") and f.hud.status.text.contains("waiting"),"Paid pending wave should show automatic retry without an ETA")
 		for slab: StaticBody3D in full:
 			slab.queue_free()
 		await process_frame
@@ -97,6 +99,8 @@ func run() -> void:
 		f._unhandled_input(key)
 		check(f.reinforcement_status().state=="blocked" and f.reinforcement_status().reason=="entry_clearance_not_queued" and f.units.size()==before+6 and f.objectives.command_points[0]==225.,
 			"Instant rejected wave spent points or spawned a partial wave")
+		f.hud.refresh(1.)
+		check(f.hud.status.tooltip_text.contains("No wave was bought") and not f.hud.status.tooltip_text.contains("Will retry"),"Refused instant wave must not imply automatic retry")
 		freeze.queue_free()
 		await process_frame
 		await sync_physics()
