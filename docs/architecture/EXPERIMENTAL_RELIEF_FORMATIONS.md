@@ -19,3 +19,9 @@ Run `res://tests/experimental_relief_formations_test.gd` with
 passed exact land-use raster, road layout and crop selection, protected
 road/stream grading, deployment, and infantry and vehicle routes.
 A matched native visual and frame-time test is still required.
+Native test: run `Run MERIDIAN Terrain Relief A-B.cmd` on the workstation.
+It generates stock and experimental terrain with two matched camera poses
+and clear weather, then records ABBA frame intervals and 1080p screenshots
+with the ground-finish shader pilot disabled. The dry launcher verified
+camera clearance, equal land use, and a 0.76 m forward witness on each
+seed. The dry run is not a native rendering or FPS result.
