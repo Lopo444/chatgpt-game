@@ -63,6 +63,8 @@ func run() -> void:
     expect(row.path.size()==remaining.size() and row.task=="Advance","Save during a stationary peek retains the same plain order")
     f.direct.focus(false)
     f.direct.focus(true)
+    expect(f.orders.actor==u and u.path.is_empty() and f.snapshot_field().units[u.tactical_id-1].path==row.path,
+        "Focus churn does not end control or consume the parked route")
     read_input(f,KEY_V)
     expect(f.orders.actor==null and u.path==remaining and u.path_index==0 and u.movement_serial==serial,
         "Hands-off V return must resume the same remaining route once")

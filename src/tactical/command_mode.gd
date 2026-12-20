@@ -152,7 +152,7 @@ func leave(play_cue := false) -> void:
 	field.camera.global_transform = old_camera
 	field.hud.select_group(rts_selection)
 	rts_selection.clear()
-	field.feedback = "RTS control / move resumed" if not resume.is_empty() else "RTS control / %d selected" % field.selected.size()
+	field.feedback = "RTS control / prior move resumed" if not resume.is_empty() else "RTS control / %d selected" % field.selected.size()
 	if play_cue:
 		field.play_control_cue()
 
