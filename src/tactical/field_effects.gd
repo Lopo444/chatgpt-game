@@ -24,6 +24,19 @@ var flake := Fracture.fragment(true)
 var splinter := Fracture.fragment(false,true)
 var plume := QuadMesh.new()
 var puff: Texture2D
+var ground_trail := QuadMesh.new()
+static var trail_texture: Texture2D
+var active_trails := 0
+var stock_wakes := false
+const TRAIL_SHARING_LIMIT := 58
+const TRAIL_PROFILES := {
+    "dry": [Color(.65,.53,.38,.28),.91,.92,.21],
+    "sand": [Color(.76,.64,.45,.22),1.05,1.02,.21],
+    "damp": [Color(.44,.39,.31,.18),.60,.48,.13],
+    "snow": [Color(.80,.85,.87,.32),.82,.66,.19],
+    "grit": [Color(.62,.59,.53,.16),.58,.47,.14],
+    "wet_road": [Color(.63,.67,.67,.20),.58,.42,.13],
+}
 static var flame: Texture2D
 var brass := CylinderMesh.new()
 var scar := QuadMesh.new()
@@ -51,6 +64,7 @@ func _ready() -> void:
     tex.width = 64
     tex.height = 64
     puff = tex
+    stock_wakes = "--stock-ground-wakes" in OS.get_cmdline_user_args()
     brass.radial_segments = 14
     brass.top_radius = .415
     brass.rings = 1
@@ -89,6 +103,8 @@ func set_blood(level: int, persist := true) -> void:
 
 func recycle(index: int) -> void:
     var item: Dictionary = live[index]
+    if item.node.mesh == ground_trail:
+        active_trails -= 1
     item.node.hide()
     pool.append(item.node)
     live.remove_at(index)
@@ -111,9 +127,9 @@ func emit_piece(mesh: Mesh, at: Vector3, color: Color, size: float, velocity: Ve
     mat.roughness = .32 if mesh==brass else 1.
     if mesh==brass:
         mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-    mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if mesh == plume else BaseMaterial3D.BILLBOARD_DISABLED
+    mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if mesh == plume or mesh == ground_trail else BaseMaterial3D.BILLBOARD_DISABLED
     mat.billboard_keep_scale = true
-    mat.albedo_texture = mark if mesh == plane else (puff if mesh in [plume,scar] else null)
+    mat.albedo_texture = mark if mesh == plane else (trail_texture if mesh==ground_trail else (puff if mesh in [plume,scar] else null))
     mat.albedo_color = color
     node.mesh = mesh
     node.global_position = at
@@ -289,9 +305,77 @@ func surface_hit(point: Vector3, back: Vector3) -> void:
         emit_piece(plume,point,Color(.66,.62,.54,.43),.35,back*.4+Vector3.UP*.43,.31)
         emit_piece(chip,point,Color(.41,.38,.31),.036,back*1.6+Vector3.UP,.23)
 
-func dust(point: Vector3) -> void:
-    if nearby(point,100) and live.size()<LIMIT-24:
-        emit_piece(plume,point,Color(.68,.56,.39,.31),.88,Vector3.UP*.42,.85)
+# Authored opacity mask only. A stitched bed of soft uneven lobes, deliberately
+# not a hard disc or sunlit white edge; no samples outside the quad and no imports.
+static func make_trail_texture() -> Texture2D:
+    const N := 48
+    var image := Image.create(N,N,false,Image.FORMAT_RGBA8)
+    for y in N:
+        for x in N:
+            var q := (Vector2(x,y)-Vector2(23.5,23.5))/23.5
+            var body := 1.-smoothstep(.18,.93,(q*Vector2(1.0,1.04)).length())
+            var pocket := .65+.17*cos(q.x*7.1+q.y*4.)+.12*sin(q.x*12.7-q.y*7.)
+            var wisps := .72+.28*smoothstep(-.7,.8,sin(q.x*10.4+q.y*9.2)*cos(q.y*13.))
+            image.set_pixel(x,y,Color(1.,1.,1.,clampf(body*pocket*wisps,0.,1.)))
+    image.generate_mipmaps()
+    return ImageTexture.create_from_image(image)
+
+func dust(point: Vector3, travel := Vector3.ZERO) -> void:
+    if stock_wakes:
+        if nearby(point,100.) and live.size()<LIMIT-24:
+            emit_piece(plume,point,Color(.68,.56,.39,.31),.88,Vector3.UP*.42,.85)
+        return
+    var field = get_parent()
+    if not field or not field.get("battlefield_generator") or not field.get("terrain_services"):
+        return
+    var landscape = field.battlefield_generator.landscape
+    var detail: String = landscape.preset
+    var radius := 46. if detail=="performance" else (102. if detail=="high" else 80.)
+    var cap := 6 if detail=="performance" else (18 if detail=="high" else 12)
+    if live.size()>=TRAIL_SHARING_LIMIT or active_trails>=cap or not nearby(point,radius):
+        return
+    var terrain = field.terrain_services
+    var surface: int = terrain.rain_surface(point)
+    if surface==TacticalTerrainServices.RainSurface.WATER:
+        return
+    var grade: float = terrain.surface_height(point)
+    # A deck or other raised prop is not interchangeable with underlying terrain.
+    if absf(point.y-grade)>1.2:
+        return
+    var weather := "dry"
+    if surface==TacticalTerrainServices.RainSurface.HARD:
+        weather = "wet_road" if landscape.wet>.3 else "grit"
+    elif landscape.snow>.3:
+        weather = "snow"
+    elif landscape.wet>.3:
+        weather = "damp"
+    elif landscape.climate=="desert":
+        weather = "sand"
+    var near := detail!="performance" and nearby(point,24.)
+    var count := 2 if detail=="high" and near and weather in ["dry","sand","snow"] else 1
+    if trail_texture==null:
+        trail_texture = make_trail_texture()
+    var profile: Array = TRAIL_PROFILES[weather]
+    var flat := Vector3(travel.x,0.,travel.z).normalized()
+    var wind := Vector3(landscape.wind.x,0.,landscape.wind.y)*float(landscape.breeze)*.48
+    for i in mini(count,mini(cap-active_trails,TRAIL_SHARING_LIMIT-live.size())):
+        var lateral := flat.cross(Vector3.UP)*(-.30 if i==0 else .37)
+        var at := Vector3(point.x,grade,point.z)+lateral
+        at.y = terrain.surface_height(at)
+        at.y += .15 if weather in ["damp","wet_road"] else .24
+        var lift := float(profile[3])
+        var velocity := wind*(.68 if weather in ["damp","wet_road"] else 1.)-flat*.28+lateral*.8+Vector3.UP*lift
+        var width := float(profile[1])*(.78 if i==1 else 1.)
+        var color: Color = profile[0]
+        color.a *= .76 if i==1 else (1. if near else .76)
+        emit_piece(ground_trail,at,color,width,velocity,float(profile[2]))
+        active_trails += 1
+        var item: Dictionary = live.back()
+        item["profile"] = weather
+        item["trail_aspect"] = .38 if weather in ["damp","wet_road","grit"] else .54
+        item.node.scale = Vector3(width,width*item.trail_aspect,width)
+        item.node.material_override.albedo_color.a = 0.
+        item.node.visibility_range_end = radius
 
 func advance(dt: float) -> void:
     if light_left>0:
@@ -312,5 +396,11 @@ func advance(dt: float) -> void:
             node.rotate_x(dt*(23. if node.mesh==brass else 4.))
         if node.mesh==plume:
             node.scale = Vector3.ONE*item.size*(1+progress*1.7)
+        if node.mesh==ground_trail:
+            var width: float = item.size*(1.+progress*.94)
+            node.scale = Vector3(width,width*(item.trail_aspect+progress*.12),width)
+            node.position += item.velocity*dt*(1.-.58*progress)
+            node.material_override.albedo_color.a = item.opacity*smoothstep(0.,.15,progress)*(1.-smoothstep(.22,1.,progress))
+            continue
         node.position += item.velocity*dt
         node.material_override.albedo_color.a = item.opacity*minf(1.0,(1-progress)*3)

@@ -536,7 +536,7 @@ func _step_field(dt: float) -> void:
 				u.presentation.advance(u.velocity, dt)
 				animation_us += Time.get_ticks_usec()-start
 				if u.visible and raise_dust and u.kind=="vehicle" and u.velocity.length_squared()>12:
-					effects.dust(u.global_position-u.velocity.normalized()*2.6+Vector3.UP*0.3)
+					effects.dust(u.global_position-u.velocity.normalized()*2.6+Vector3.UP*0.3,u.velocity)
 			if u.shelter>=0 and not u.seated:
 				_check_entry(u)
 	if orders.actor:
