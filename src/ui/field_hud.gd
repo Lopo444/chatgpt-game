@@ -8,6 +8,7 @@ var command_clarity: Clarity
 var previous_feedback := ""
 var rts_ack_until := 0
 var rts_ack_selection := ""
+var last_building_feedback_serial := -1
 const EquipmentState = preload("res://src/ui/direct_equipment_state.gd")
 var equipment_state := EquipmentState.new()
 const CHIP := 30.
@@ -736,7 +737,9 @@ func refresh(dt: float) -> void:
 	var note: String = field.feedback
 	var building_ack := (note.begins_with("Exit blocked / ") or note.begins_with("Evacuated / ")
 		or note.ends_with(" assigned to building") or note=="Choose an available building and infantry")
-	if previous_feedback!=field.feedback or field.orders.actor:
+	var new_building_event: bool = building_ack and last_building_feedback_serial!=field.building_feedback_serial
+	last_building_feedback_serial=field.building_feedback_serial
+	if previous_feedback!=field.feedback or field.orders.actor or new_building_event:
 		var has_ack: bool = (building_ack or note.begins_with("RTS control")) and not field.orders.actor and not field.ended
 		rts_ack_until = now+Clarity.SHOW_MS if has_ack else 0
 		rts_ack_selection = Clarity.key(field.selected) if has_ack else ""

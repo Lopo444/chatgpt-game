@@ -95,12 +95,10 @@ func witness(seed: int) -> void:
     await physics_frame
     await physics_frame
     var query := PhysicsShapeQueryParameters3D.new()
-    query.shape = u.get_node_or_null("CollisionShape3D").shape if u.has_node("CollisionShape3D") else null
-    if query.shape==null:
-        for child in u.get_children():
-            if child is CollisionShape3D:
-                query.shape=child.shape
-                break
+    for child in u.get_children():
+        if child is CollisionShape3D and child.shape is CapsuleShape3D:
+            query.shape=child.shape
+            break
     query.collision_mask=1
     query.margin=.03
     var space: PhysicsDirectSpaceState3D = f.get_world_3d().direct_space_state
@@ -116,6 +114,14 @@ func witness(seed: int) -> void:
     await physics_frame
     f._check_entry(u)
     expect(u.seated and u.collision_layer==0,"Open alternate approach seats through the same ordinary arrival hook")
-    print("THRESHOLD seed=",seed," lot=",index," damaged_alternate=",accepted," wall_held=",held," opened=",u.seated)
+    if accepted and held and u.seated:
+        f.release_slot(u.tactical_id-1)
+        place(f,u,door1+outward*6.)
+        expect(f.enter_building(index,u.tactical_id-1),"Book the same approach for invalidation while traveling")
+        item.garrison.blocked=1
+        f._check_entry(u)
+        expect(not u.seated and u.shelter<0 and not item.garrison.occupants.has(u.tactical_id-1)
+            and u.collision_layer==2,"A newly invalid door cancels its pending slot without seating or teleporting")
+    print("THRESHOLD seed=",seed," lot=",index," damaged_alternate=",accepted," wall_held=",held," approach_reopened=",held)
     f.queue_free()
     await process_frame

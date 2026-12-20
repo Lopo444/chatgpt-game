@@ -92,6 +92,12 @@ func witness(seed: int) -> void:
 	var held: bool = a.seated and b.seated and item.garrison.occupants.size()==2
 	check(held,
 		"Sealed exits should preserve seating and garrison reservations")
+	# The same genuine action can produce the same reason again after
+	# its first acknowledgment expired.
+	f.hud.rts_ack_until=0
+	_send_x(f,[b,a])
+	f.hud.refresh(1.)
+	check(f.hud.feedback.text=="Exit blocked / 2 still inside","A new blocked attempt must renew identical feedback")
 	for body in blocked:
 		body.queue_free()
 	await process_frame

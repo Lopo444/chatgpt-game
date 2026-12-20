@@ -23,6 +23,7 @@ const EstateEntry := preload("res://src/tactical/generation/estate_live_entry.gd
 var live_cottage: RefCounted
 var boarding := false
 var feedback := ""
+var building_feedback_serial := 0
 var control_cue: AudioStreamPlayer
 var field_control := false
 var damage := preload("res://src/tactical/field_damage.gd").new()
@@ -736,6 +737,7 @@ func _order_units(mouse: Vector2) -> void:
 		feedback = "%d support rounds away" % accepted if accepted else "Need active Dragoon, ammo and observed target in range"
 		return
 	if boarding:
+		building_feedback_serial += 1
 		boarding = false
 		var nearest := -1
 		var distance := 46.0
@@ -942,6 +944,8 @@ func evacuate() -> void:
 		if item.garrison.release(id):
 			placed.append(position)
 			_leave(id,position)
+	if blocked>0 or not placed.is_empty():
+		building_feedback_serial += 1
 	if blocked>0:
 		feedback="Exit blocked / %d still inside" % blocked
 	elif not placed.is_empty():
