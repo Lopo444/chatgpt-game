@@ -80,5 +80,26 @@ func check_estate_hits(field, trial, opened: bool) -> void:
 	if waiting_feet.size()>1:
 		check(waiting_feet[0].distance_to(waiting_feet[1])>1.13,"Outdoor waiting positions do not overlap")
 	print("Estate safe overflow stages=",waiting_feet.size())
+	var actual: Array[TacticalUnit] = []
+	for pawn: TacticalUnit in field.units:
+		if pawn!=actor and pawn.team==0 and pawn.kind=="infantry" and pawn.deployed() and pawn.shelter<0:
+			actual.append(pawn)
+			if actual.size()==allocation.waiting.size():
+				break
+	check(actual.size()==allocation.waiting.size(),"One actual available actor per overflowing position")
+	if actual.size()==allocation.waiting.size() and not actual.is_empty():
+		var first_pose := actual[0].global_transform
+		var plan := preload("res://src/tactical/generation/estate_overflow_staging.gd")
+		var staged := plan.propose(trial,actual)
+		actual.reverse()
+		var reverse := plan.propose(trial,actual)
+		check(staged==reverse and staged.get("places",{}).size()==actual.size(),
+			"World-space staging matches across selection order")
+		var original := actual[-1]
+		if not staged.get("places",{}).is_empty() and staged.places.has(original.tactical_id):
+			var proposal: Dictionary = staged.places[original.tactical_id]
+			check(plan.identity_matches(original,proposal) and not plan.identity_matches(actual[0],proposal)
+				and original.global_transform==first_pose,"Proposal identity is strict and does not move a pawn")
+		print("Estate actor-bound overflow places=",staged.get("places",{}).size())
 	print("Estate squad room fit: assigned=",allocation.assigned.size()," queued=",allocation.waiting.size(),
 		" from ",provisioned.size()," preflighted routes")
