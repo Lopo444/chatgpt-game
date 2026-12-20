@@ -10,6 +10,7 @@ var first_person := false
 const WeaponView = preload("res://src/tactical/weapon_view.gd")
 const ArmView = preload("res://src/tactical/arm_view.gd")
 var view
+var movement_label: Label
 var staged_view: Node3D
 var opening_view_prepared := false
 var staged_id := -1
@@ -62,7 +63,19 @@ func take_view() -> Node3D:
 	clear_staged_view()
 	return build_view(actor)
 
+func install_movement_label() -> void:
+	if not first_person or "--fp-movement-readout" not in OS.get_cmdline_user_args():
+		return
+	movement_label=preload("res://src/tactical/fp_movement_label.gd").new()
+	movement_label.owner_field=field
+	movement_label.unit=actor
+	field.hud.add_child(movement_label)
+
 func leave(play_cue := false) -> void:
+	if is_instance_valid(movement_label):
+		movement_label.hide()
+		movement_label.queue_free()
+		movement_label=null
 	if not actor:
 		return
 	if field.live_cottage:
@@ -127,6 +140,7 @@ func toggle() -> void:
 	yaw = unit.kit.vehicle.yaw if unit.kit.vehicle else field.camera_yaw
 	actor = unit
 	first_person = actor.kind=="infantry"
+	install_movement_label()
 	actor.visible = not first_person
 	# Entering the view is not a request to advance the campaign clock.
 	field.direct.sync()
