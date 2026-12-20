@@ -28,7 +28,7 @@ func run() -> void:
 		return
 	var hud = field.hud
 	var option := CLARITY.FLAG in OS.get_cmdline_user_args()
-	check(is_instance_valid(hud.command_clarity)==option,"Clarity is opt-in")
+	check(is_instance_valid(hud.command_clarity) and hud.show_move_endpoints==option,"Receipts are default; individual endpoint glyphs are opt-in")
 	hud.select_group([friends[0]])
 	var start: Vector3 = friends[0].position
 	field.camera.global_position=start+Vector3(0,36,0)
@@ -79,8 +79,8 @@ func run() -> void:
 		moving.velocity=Vector3(.5,0,0)
 		hud.refresh(1.)
 	if not option:
-		check(not hud.feedback.text.contains("Move assigned") and not is_instance_valid(field.clarity_marker),
-			"Stock path keeps old feedback")
+		check(hud.command_clarity.destinations.is_empty() and not is_instance_valid(field.clarity_marker),
+			"Selection clears the stock marker, and optional endpoint glyphs remain disabled")
 		field.free()
 		print("RTS command clarity: flag off, failures=",faults)
 		quit(int(faults!=0))
@@ -94,7 +94,7 @@ func run() -> void:
 	field.camera.look_at(field.camera.position+Vector3.UP,Vector3.FORWARD)
 	right_click(field,Vector2(root.size)*.5)
 	hud.refresh(1.)
-	check(hud.feedback.text=="No new move  /  1 kept route" and not is_instance_valid(field.clarity_marker),"A rejected ground click cannot show an accepted marker")
+	check(hud.feedback.text=="No ground  /  1 kept route" and not is_instance_valid(field.clarity_marker),"A rejected ground click cannot show an accepted marker")
 	check(hud.command_clarity.destinations.is_empty(),"A rejected order kept previous destination glyphs.")
 	check(moving.path==old_route and moving.move_goal==old_goal,"Rejected replacement did not retain the actual prior route.")
 	field.camera.look_at(start,Vector3.FORWARD)

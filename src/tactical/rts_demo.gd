@@ -725,9 +725,6 @@ func _ground_at(mouse: Vector2) -> Vector3:
 func _order_units(mouse: Vector2) -> void:
 	if selected.is_empty() or ended: return
 	hud.clear_order_receipt()
-	if is_instance_valid(clarity_marker):
-		clarity_marker.queue_free()
-		clarity_marker=null
 	if Input.is_key_pressed(KEY_CTRL):
 		var aim := _ground_at(mouse)
 		var accepted := 0
@@ -782,15 +779,15 @@ func _order_units(mouse: Vector2) -> void:
 	var point := _ground_at(mouse)
 	if not point.is_finite():
 		var retained := selected.filter(func(u): return u.deployed() and u.path_index<u.path.size()).size()
-		feedback="No battlefield destination"
-		hud.publish_move_receipt(0,selected.size(),PackedVector3Array(),retained)
+		feedback=""
+		hud.publish_move_receipt(0,selected.size(),PackedVector3Array(),retained,"No ground")
 		return
 	var marker_color := Color(0.2,0.75,1.0,0.75) if not attack_move_enabled else Color(1.0,0.72,0.15,0.75)
-	if not hud.command_clarity:
-		_show_order_marker(point,marker_color)
 	var plan := GroupNavigation.plan(self,point)
 	var accepted: int=plan.accepted.size()
 	var confirmed := PackedVector3Array()
+	var marker_at := Vector3.INF
+	var nearest_endpoint_sq := INF
 	var replaced := {}
 	for row: Dictionary in plan.accepted:
 		replaced[row.unit.tactical_id]=true
@@ -802,20 +799,29 @@ func _order_units(mouse: Vector2) -> void:
 		unit.intent=row.goal
 		unit.task="Advance"
 		unit.order_move(navigation.reserve_route(unit.tactical_id,row.path,unit.speed,time_elapsed),attack_move_enabled)
-		if hud.command_clarity and confirmed.size()<hud.Clarity.ENDPOINT_LIMIT:
-			var final: Vector3=row.path.back()
+		var final: Vector3=row.path.back()
+		var delta := Vector2(final.x-point.x,final.z-point.z).length_squared()
+		if delta<nearest_endpoint_sq:
+			marker_at=final
+			nearest_endpoint_sq=delta
+		if hud.show_move_endpoints and confirmed.size()<hud.Clarity.ENDPOINT_LIMIT:
 			final.y=terrain_height_at(final)+.20
 			confirmed.append(final)
-	feedback="" if accepted==selected.size() else "No accessible route for some units"
-	if hud.command_clarity:
-		var retained := 0
-		for unit: TacticalUnit in selected:
-			if unit.deployed() and not replaced.has(unit.tactical_id) and unit.path_index<unit.path.size():
-				retained+=1
-		hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed,retained)
-		if accepted>0:
-			var paint := marker_color if accepted==selected.size() else Color(1.0,.83,.37,.78)
-			clarity_marker=_show_order_marker(point,paint,true)
+	feedback=""
+	var retained := 0
+	for unit: TacticalUnit in selected:
+		if unit.deployed() and not replaced.has(unit.tactical_id) and unit.path_index<unit.path.size():
+			retained+=1
+	hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed,retained,"No route")
+	if marker_at.is_finite():
+		var paint := marker_color if accepted==selected.size() else Color(1.0,.83,.37,.78)
+		clarity_marker=_show_order_marker(marker_at,paint,true)
+
+func clear_move_marker() -> void:
+	if is_instance_valid(clarity_marker):
+		clarity_marker.hide()
+		clarity_marker.queue_free()
+	clarity_marker=null
 
 func _cycle_stance() -> void:
 	if selected.is_empty(): return

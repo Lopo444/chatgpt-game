@@ -5,6 +5,7 @@ const HoverCard = preload("res://src/ui/rts_hover_card.gd")
 var hover := HoverCard.new()
 const Clarity = preload("res://src/ui/rts_command_clarity.gd")
 var command_clarity: Clarity
+var show_move_endpoints := false
 var previous_feedback := ""
 var rts_ack_until := 0
 var rts_ack_selection := ""
@@ -115,9 +116,9 @@ func action(parent: Control, title: String, callback: Callable, hint := "", glyp
 
 func setup(game) -> void:
 	field = game
-	if Clarity.FLAG in OS.get_cmdline_user_args():
-		command_clarity=Clarity.new()
-		get_window().focus_exited.connect(clear_order_receipt)
+	command_clarity=Clarity.new()
+	show_move_endpoints=Clarity.FLAG in OS.get_cmdline_user_args()
+	get_window().focus_exited.connect(clear_order_receipt)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(hover)
@@ -696,11 +697,13 @@ func select_all(only = null) -> void:
 		if active:
 			field.selected.append(unit)
 
-func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array(), retained := 0) -> void:
+func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array(), retained := 0, failure := "") -> void:
 	if command_clarity:
-		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed,retained)
+		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed,retained,failure)
 
 func clear_order_receipt() -> void:
+	if is_instance_valid(field):
+		field.clear_move_marker()
 	if command_clarity:
 		command_clarity.clear()
 
@@ -761,6 +764,8 @@ func refresh(dt: float) -> void:
 		var parts := Clarity.selection_parts(field.selected)
 		var line := "  /  ".join(parts)
 		var receipt := command_clarity.visible_receipt(field.selected,now) if command_clarity else ""
+		if receipt.is_empty():
+			field.clear_move_marker()
 		if not line.is_empty():
 			feedback.tooltip_text = line+"\n"+feedback.tooltip_text
 			feedback.text = Clarity.compact_line(parts,feedback.get_theme_font("font"),feedback.get_theme_font_size("font_size"),maxf(0.,feedback.size.x-4.))
@@ -1146,7 +1151,7 @@ func direct_strip(u) -> void:
 		draw_string(font,Vector2(0,66),label,HORIZONTAL_ALIGNMENT_CENTER,w,14,MINT)
 
 func draw_confirmed_destinations() -> void:
-	if not command_clarity or field.orders.actor or not field.direct.focused or field.ended:
+	if not show_move_endpoints or not command_clarity or field.orders.actor or not field.direct.focused or field.ended:
 		return
 	var now := Time.get_ticks_msec()
 	if command_clarity.visible_receipt(field.selected,now).is_empty():
