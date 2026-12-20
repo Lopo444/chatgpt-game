@@ -23,6 +23,8 @@ var pitch: float
 var divisions: int
 var half: float
 var original: Array
+var _initial_topologies := {}
+var startup_mesh_usec := 0
 var elapsed_us := 0
 var worst_us := 0
 var revision := 0
@@ -36,6 +38,9 @@ func build(t, body: StaticBody3D, visual: MeshInstance3D, arrays: Array) -> void
 	pitch = 2.*half/n
 	divisions = clampi(ceili(pitch/.24),8,96)
 	stride = divisions+1
+	var started := Time.get_ticks_usec()
+	var pristine := samples.is_empty()
+	_initial_topologies.clear()
 	for z in range(0,n,TILE):
 		for x in range(0,n,TILE):
 			var at := Vector2i(x,z)
@@ -48,7 +53,9 @@ func build(t, body: StaticBody3D, visual: MeshInstance3D, arrays: Array) -> void
 				collider.name = "TerrainCollision"
 			body.add_child(collider)
 			parts[at] = [instance,collider]
-			rebuild(at)
+			rebuild(at,pristine)
+	_initial_topologies.clear()
+	startup_mesh_usec = Time.get_ticks_usec()-started
 
 func cell(p: Vector3) -> Vector2i:
 	# Match V2 triangle selection exactly, including floating-point ties at
@@ -197,7 +204,7 @@ func refine(key: Vector2i) -> void:
 			normals[k] = dz.cross(dx).normalized()
 	samples[key] = [points,normals,colors]
 
-func rebuild(tile: Vector2i) -> void:
+func rebuild(tile: Vector2i, initial := false) -> void:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var shades := PackedColorArray()
@@ -205,32 +212,65 @@ func rebuild(tile: Vector2i) -> void:
 	var end := (tile+Vector2i.ONE*TILE).mini(n)
 	var width := end.x-tile.x+1
 	var steep_samples := 0
-	for z in range(tile.y,end.y+1):
-		for x in range(tile.x,end.x+1):
-			var k := z*(n+1)+x
-			verts.append(original[Mesh.ARRAY_VERTEX][k])
-			norms.append(original[Mesh.ARRAY_NORMAL][k])
-		if norms[-1].y < .985:
-			steep_samples += 1
-	shades.resize(verts.size())
-	shades.fill(Color.BLACK)
-	for z in range(tile.y,end.y):
-		for x in range(tile.x,end.x):
-			var key := Vector2i(x,z)
-			var offset := (z-tile.y)*width+x-tile.x
-			var dim := 1
-			var row := width
-			if samples.has(key):
-				offset = verts.size()
-				dim = divisions
-				row = stride
-				verts.append_array(samples[key][0])
-				norms.append_array(samples[key][1])
-				shades.append_array(samples[key][2])
-			for j in dim:
-				for i in dim:
-					var start := offset+j*row+i
-					ids.append_array(PackedInt32Array([start,start+1,start+row,start+1,start+row+1,start+row]))
+	if initial:
+		# Initial tiles with the same dimensions share winding and neutral
+		# colours. Elevation, normals and collider instances remain local.
+		var size := end-tile
+		if not _initial_topologies.has(size):
+			var flat_indices := PackedInt32Array()
+			flat_indices.resize(size.x*size.y*6)
+			var i := 0
+			for z in size.y:
+				for x in size.x:
+					var corner := z*width+x
+					flat_indices[i] = corner
+					flat_indices[i+1] = corner+1
+					flat_indices[i+2] = corner+width
+					flat_indices[i+3] = corner+1
+					flat_indices[i+4] = corner+width+1
+					flat_indices[i+5] = corner+width
+					i += 6
+			var black := PackedColorArray()
+			black.resize(width*(size.y+1))
+			black.fill(Color.BLACK)
+			_initial_topologies[size] = [flat_indices,black]
+		ids = _initial_topologies[size][0]
+		shades = _initial_topologies[size][1]
+		var source_vertices: PackedVector3Array = original[Mesh.ARRAY_VERTEX]
+		var source_normals: PackedVector3Array = original[Mesh.ARRAY_NORMAL]
+		for z in range(tile.y,end.y+1):
+			var start := z*(n+1)+tile.x
+			verts.append_array(source_vertices.slice(start,start+width))
+			norms.append_array(source_normals.slice(start,start+width))
+			if norms[-1].y < .985:
+				steep_samples += 1
+	else:
+		for z in range(tile.y,end.y+1):
+			for x in range(tile.x,end.x+1):
+				var k := z*(n+1)+x
+				verts.append(original[Mesh.ARRAY_VERTEX][k])
+				norms.append(original[Mesh.ARRAY_NORMAL][k])
+			if norms[-1].y < .985:
+				steep_samples += 1
+		shades.resize(verts.size())
+		shades.fill(Color.BLACK)
+		for z in range(tile.y,end.y):
+			for x in range(tile.x,end.x):
+				var key := Vector2i(x,z)
+				var offset := (z-tile.y)*width+x-tile.x
+				var dim := 1
+				var row := width
+				if samples.has(key):
+					offset = verts.size()
+					dim = divisions
+					row = stride
+					verts.append_array(samples[key][0])
+					norms.append_array(samples[key][1])
+					shades.append_array(samples[key][2])
+				for j in dim:
+					for i in dim:
+						var start := offset+j*row+i
+						ids.append_array(PackedInt32Array([start,start+1,start+row,start+1,start+row+1,start+row]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts

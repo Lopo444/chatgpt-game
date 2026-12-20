@@ -209,8 +209,6 @@ func _create_heightfield() -> void:
         resolution = clampi(ceili(half_extent*.55),resolution,448)
     var vertices := PackedVector3Array()
     var normals := PackedVector3Array()
-    var uvs := PackedVector2Array()
-    var indices := PackedInt32Array()
 
     #
     # Generate terrain vertices.
@@ -261,46 +259,13 @@ func _create_heightfield() -> void:
 
             if terrain_services.region:
                 normals.append(Vector3.UP)
-                uvs.append(Vector2(normalized_x,normalized_z))
                 continue
             var dx := terrain_services.elevation_at(sample_position+Vector3.RIGHT)-terrain_services.elevation_at(sample_position-Vector3.RIGHT)
             var dz := terrain_services.elevation_at(sample_position+Vector3.BACK)-terrain_services.elevation_at(sample_position-Vector3.BACK)
             normals.append(Vector3(-dx,2.,-dz).normalized())
 
-            uvs.append(
-                Vector2(
-                    normalized_x,
-                    normalized_z
-                )
-            )
-
-    #
-    # Generate clockwise-facing triangles for Godot.
-    #
-    for z in range(resolution):
-        for x in range(resolution):
-            var row_width: int = resolution + 1
-
-            var top_left: int = (
-                z * row_width
-                + x
-            )
-
-            var top_right: int = top_left + 1
-            var bottom_left: int = top_left + row_width
-            var bottom_right: int = bottom_left + 1
-
-            indices.append(top_left)
-            indices.append(top_right)
-            indices.append(bottom_left)
-
-            indices.append(top_right)
-            indices.append(bottom_right)
-            indices.append(bottom_left)
-
-    #
-    # Build the ArrayMesh.
-    #
+    # The tiled relief builder owns mesh indices and collision faces.
+    # A second whole-field index and UV buffer was never consumed.
     var arrays: Array = []
     arrays.resize(Mesh.ARRAY_MAX)
 
@@ -331,8 +296,6 @@ func _create_heightfield() -> void:
                     shell.position.y = terrain_services.surface_height(lot.position)-lot.position.y
     arrays[Mesh.ARRAY_VERTEX] = vertices
     arrays[Mesh.ARRAY_NORMAL] = normals
-    arrays[Mesh.ARRAY_TEX_UV] = uvs
-    arrays[Mesh.ARRAY_INDEX] = indices
 
     var terrain_body := StaticBody3D.new()
     terrain_body.name = "HeightfieldTerrain"
