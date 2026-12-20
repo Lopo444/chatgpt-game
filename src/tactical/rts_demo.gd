@@ -734,7 +734,6 @@ func _order_units(mouse: Vector2) -> void:
 		feedback = "%d support rounds away" % accepted if accepted else "Need active Dragoon, ammo and observed target in range"
 		return
 	if boarding:
-		building_feedback_serial += 1
 		boarding = false
 		var nearest := -1
 		var distance := 46.0
@@ -746,11 +745,12 @@ func _order_units(mouse: Vector2) -> void:
 			if d<distance:
 				distance = d
 				nearest = i
-		var accepted := 0
-		for unit in selected:
-			if enter_building(nearest,unit.tactical_id-1):
-				accepted += 1
-		feedback = "%d assigned to building" % accepted if accepted else "Choose an available building and infantry"
+		var counts := {}
+		for unit: TacticalUnit in selected:
+			var result := _building_entry_result(nearest,unit.tactical_id-1)
+			counts[result]=int(counts.get(result,0))+1
+		feedback=""
+		hud.publish_building_entry_receipt(counts,selected.size())
 		return
 	var enemy: TacticalUnit = null
 	var best := 25.0
@@ -854,21 +854,35 @@ func doorway_point(item: Dictionary, door: int) -> Vector3:
 const IngressClearance := preload("res://src/tactical/native_garrison_clearance.gd")
 
 func enter_building(index: int, id: int) -> bool:
-	if ended or id<0 or id>=units.size() or index<0 or index>=obstacles.size():
-		return false
+	return _building_entry_result(index,id)==&"accepted"
+
+func _building_entry_result(index: int, id: int) -> StringName:
+	if ended or id<0 or id>=units.size():
+		return &"unavailable"
+	if index<0 or index>=obstacles.size():
+		return &"no_building"
 	var u: TacticalUnit = units[id]
 	var item: Dictionary = obstacles[index]
-	if not item.has("garrison") or item.destroyed or not u.deployed() or u.possessed or u.kind!="infantry" or u.shelter>=0:
-		return false
+	if not item.has("garrison") or item.destroyed:
+		return &"no_building"
+	if not u.deployed() or u.possessed:
+		return &"unavailable"
+	if u.kind!="infantry":
+		return &"vehicle"
+	if u.shelter>=0:
+		return &"assigned"
 	var garrison = item.garrison
-	if garrison.occupants.size()>=garrison.capacity or (not garrison.occupants.is_empty() and not garrison.occupants.values().has(u.team)):
-		return false
+	# Do not disclose an opposing occupant through the command result.
+	if not garrison.occupants.is_empty() and not garrison.occupants.values().has(u.team):
+		return &"no_approach"
+	if garrison.occupants.size()>=garrison.capacity:
+		return &"full"
 	var best := INF
 	var selected_door := -1
 	var route: Array[Vector3] = []
 	var probe := IngressClearance.probe_for(u)
 	if probe==null:
-		return false
+		return &"no_approach"
 	var world := get_world_3d().direct_space_state
 	for door in garrison.entrances.size():
 		if door==garrison.blocked:
@@ -891,11 +905,13 @@ func enter_building(index: int, id: int) -> bool:
 		route = path
 		route.append(p)
 	if selected_door<0 or not reserve_slot(index,id,selected_door):
-		return false
+		return &"no_approach"
+	# Only a committed entry replaces the previous move's reservation.
+	release_route_reservation(id+1)
 	u.doorway = selected_door
 	u.shelter = index
 	u.order_move(route,false)
-	return true
+	return &"accepted"
 
 func _check_entry(u: TacticalUnit) -> void:
 	if u.shelter<0 or u.shelter>=obstacles.size():
@@ -929,6 +945,7 @@ func _check_entry(u: TacticalUnit) -> void:
 	release_route_reservation(u.tactical_id)
 
 func evacuate() -> void:
+	hud.clear_order_receipt()
 	var ordered: Array = selected.filter(func(unit): return is_instance_valid(unit))
 	ordered.sort_custom(func(a: TacticalUnit,b: TacticalUnit): return a.tactical_id<b.tactical_id)
 	var placed: Array[Vector3] = []

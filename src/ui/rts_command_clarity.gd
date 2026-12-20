@@ -10,6 +10,7 @@ const ORDER := [State.WAIT_PASSAGE, State.WAIT_ROUTE, State.MOVING, State.READY,
 var selection_key := ""
 var expires_at := 0
 var receipt_line := ""
+var receipt_detail := ""
 var destinations := PackedVector3Array()
 var partial := false
 
@@ -121,6 +122,15 @@ func publish(units: Array, accepted: int, rejected: int, now: int, confirmed: Pa
 	else:
 		receipt_line="%d assigned  /  %d kept  /  %d blocked" % [accepted,retained,rejected-retained]
 
+func publish_notice(units: Array, now: int, line: String, detail: String) -> void:
+	clear()
+	selection_key=key(units)
+	if selection_key.is_empty():
+		return
+	expires_at=now+SHOW_MS
+	receipt_line=line
+	receipt_detail=detail
+
 func visible_receipt(units: Array, now: int) -> String:
 	if receipt_line.is_empty():
 		return ""
@@ -134,3 +144,4 @@ func clear() -> void:
 	selection_key=""
 	expires_at=0
 	receipt_line=""
+	receipt_detail=""

@@ -701,6 +701,31 @@ func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3
 	if command_clarity:
 		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed,retained,failure)
 
+func publish_building_entry_receipt(counts: Dictionary, total: int) -> void:
+	if not command_clarity:
+		return
+	var accepted: int=counts.get(&"accepted",0)
+	var declined := total-accepted
+	var short := "%d heading in" % accepted if accepted else "No new entry"
+	var details := PackedStringArray()
+	for reason in ENTRY_REASONS:
+		var n: int=counts.get(reason,0)
+		if n>0:
+			details.append("%d %s" % [n,ENTRY_REASONS[reason][1]])
+			if not accepted and n==total:
+				short=ENTRY_REASONS[reason][0]
+	if declined>0 and (accepted>0 or details.size()>1):
+		short+="  /  %d unchanged" % declined
+	command_clarity.publish_notice(field.selected,Time.get_ticks_msec(),short,"  /  ".join(details))
+
+const ENTRY_REASONS := {
+	&"no_building":["Choose a building","no building selected"],
+	&"no_approach":["No clear doorway","no clear doorway"],
+	&"full":["Building full","no room"],
+	&"assigned":["Already assigned","already assigned"],
+	&"vehicle":["Infantry only","vehicle"],
+	&"unavailable":["Units unavailable","unavailable"],
+}
 func clear_order_receipt() -> void:
 	if is_instance_valid(field):
 		field.clear_move_marker()
@@ -738,8 +763,7 @@ func refresh(dt: float) -> void:
 	commands.get_child(4).disabled = field.ended or not field.selected.any(func(u): return u.shelter>=0)
 	var now := Time.get_ticks_msec()
 	var note: String = field.feedback
-	var building_ack := (note.begins_with("Exit blocked / ") or note.begins_with("Evacuated / ")
-		or note.ends_with(" assigned to building") or note=="Choose an available building and infantry")
+	var building_ack := note.begins_with("Exit blocked / ") or note.begins_with("Evacuated / ")
 	var new_building_event: bool = building_ack and last_building_feedback_serial!=field.building_feedback_serial
 	last_building_feedback_serial=field.building_feedback_serial
 	if previous_feedback!=field.feedback or field.orders.actor or new_building_event:
@@ -773,7 +797,10 @@ func refresh(dt: float) -> void:
 			feedback.text = field.feedback
 		if not receipt.is_empty():
 			feedback.text = receipt
-			feedback.tooltip_text = receipt+"\n"+feedback.tooltip_text
+			var details := command_clarity.receipt_detail
+			if not details.is_empty():
+				details += "\n"
+			feedback.tooltip_text = receipt+"\n"+details+feedback.tooltip_text
 	if feedback.text.is_empty():
 		feedback.text = "Drag to select  /  Right-click to move  /  V direct"
 	commands.get_child(1).set_pressed_no_signal(field.attack_move_enabled)
