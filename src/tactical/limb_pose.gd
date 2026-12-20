@@ -11,9 +11,12 @@ var pelvis := 0.
 var influence := 0.
 var origin := Vector3.INF
 var samples := 0
+const AdaptiveContact := preload("res://src/tactical/adaptive_foot_contact.gd")
+var adaptive_contacts := false
 
 func _init(skeleton: Skeleton3D) -> void:
     rig = skeleton
+    adaptive_contacts = AdaptiveContact.FLAG in OS.get_cmdline_user_args()
     hips = rig.find_bone("mixamorig_Hips")
     for side in ["Left","Right"]:
         var chain := PackedInt32Array()
@@ -133,7 +136,7 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
             world.z = lerpf(world.z,hip.z,.46*shorten)
             floor_y = field.terrain_height_at(world)
         var run := .12
-        var slope := Vector3(floor_y-field.terrain_height_at(world+Vector3.RIGHT*run),run,floor_y-field.terrain_height_at(world+Vector3.BACK*run)).normalized()
+        var slope := AdaptiveContact.normal(field,world,floor_y) if adaptive_contacts and contact>.43 else Vector3(floor_y-field.terrain_height_at(world+Vector3.RIGHT*run),run,floor_y-field.terrain_height_at(world+Vector3.BACK*run)).normalized()
         normals[i] = (normals[i] as Vector3).slerp(slope,blend).normalized()
         var rotation := Quaternion(Vector3.UP,(inv.basis*normals[i]).normalized())
         var w := influence*contact*minf(1.,.58/maxf(.001,rotation.get_angle()))
