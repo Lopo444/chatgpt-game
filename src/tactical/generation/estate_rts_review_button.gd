@@ -101,7 +101,8 @@ func _physics_process(_dt: float) -> void:
 		notice.text="Entry not staged: select one ready infantry at the clear, open estate door."
 		return
 	action.text="Review: cancel staged entry"
-	notice.text="Entry ticket ready. Use the paused walk button." if walk else "Entry ticket ready. Movement is not enabled in this review."
+	notice.text="Entry ticket ready. Assessed room fit: %d. This review moves one unit." % int(bridge.ticket.geometry_fit)
+	if walk: notice.text += " Use the paused walk button."
 
 
 func _walk_pressed() -> void:

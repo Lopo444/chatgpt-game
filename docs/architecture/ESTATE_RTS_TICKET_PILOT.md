@@ -44,3 +44,15 @@ A deliberate interruption from a blocked route holds the pawn and allows
 a retry rather than releasing collision authority in the doorway.
 Do not transfer this to ordinary live battles until all unplanned
 retirement and actor-replacement paths have been addressed.
+
+## Geometry-derived room fit
+
+The staged review now reports the number of mutually compatible positions
+found from the existing capsule-swept routes. The planner keeps end
+positions clear of every other accepted path, so sharing a doorway route
+does not mean anyone can stand in another unit's exit. Holding space and
+route clearance determine fit, not a building-specific unit cap. The
+headless farm-kitchen fixture admitted three positions from four
+individually passable routes, and releasing a hold allowed a new
+assignment. This remains an estimate for the exact furnished review;
+the current native walkthrough still moves one character at a time.

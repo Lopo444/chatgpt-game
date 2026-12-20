@@ -2,6 +2,7 @@ extends "res://tests/live_estate_native_controller_test.gd"
 
 const CLEAR := preload("res://src/tactical/generation/structure_traversal_clearance.gd")
 const POINTS := preload("res://src/tactical/generation/estate_traversal_points.gd")
+const ROOM_CAPACITY := preload("res://src/tactical/generation/indoor_route_capacity.gd")
 
 func check_estate_hits(field, trial, opened: bool) -> void:
 	super.check_estate_hits(field,trial,opened)
@@ -44,11 +45,29 @@ func check_estate_hits(field, trial, opened: bool) -> void:
 	var rows := POINTS.build(layout,"estate-69",size,top,true)
 	check(POINTS.build(layout,"estate-69",size,top,false).is_empty(),"Unregistered plans yield no traversal descriptor")
 	var clear := 0
+	var provisioned: Array[Dictionary] = []
 	for row in rows:
 		var route := POINTS.world_route(row.local_route,pose)
 		if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
 			route.reverse()
 			if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
 				clear += 1
+				var local := PackedVector2Array()
+				for waypoint_3d: Vector3 in row.local_route:
+					local.append(Vector2(waypoint_3d.x,waypoint_3d.z))
+				provisioned.append({"id":row.slot.id,"route":local})
 	check(clear>0,"At least one authored candidate is reachable in both directions on the real fitted estate")
 	print("Estate RTS preflight bidirectional_candidates=",clear," of ",rows.size())
+	var occupancy := ROOM_CAPACITY.new()
+	var assigned: Array[Dictionary] = []
+	# Loop bounded only by the number of physically audited spots.
+	for attempt in range(1,provisioned.size()+1):
+		var chosen: Dictionary = occupancy.reserve(attempt,provisioned,capsule.radius)
+		if chosen.is_empty():
+			break
+		assigned.append(chosen)
+	check(assigned.size()>=2,"At least two independent estate positions leave every booked exit clear")
+	if not assigned.is_empty():
+		check(occupancy.release(1) and not occupancy.reserve(99,provisioned,capsule.radius).is_empty(),
+			"Leaving the estate makes room on a certified path")
+	print("Estate route-derived fit: assigned=",assigned.size()," from ",provisioned.size()," preflighted routes")

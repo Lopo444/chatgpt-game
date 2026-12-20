@@ -80,7 +80,7 @@ func exercise(field, _source: Dictionary) -> void:
 		for i in 3:
 			await physics_frame
 		check(not ui.bridge.ticket.is_empty() and ui.bridge.ticket.actor_id==actor.tactical_id
-			and ui.notice.text.begins_with("Entry ticket ready") and actor.global_transform==pose_before_staging
+			and int(ui.bridge.ticket.geometry_fit)>=2 and ui.notice.text.begins_with("Entry ticket ready") and actor.global_transform==pose_before_staging
 			and actor.collision_mask==mask_before_staging and not actor.possessed,
 			"Actual review button stages one selected real unit without moving or binding")
 		if ui.walk:

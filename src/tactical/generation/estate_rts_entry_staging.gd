@@ -5,6 +5,7 @@ const ESTATE := preload("res://src/tactical/generation/estate_live_entry.gd")
 const ROUTES := preload("res://src/tactical/generation/estate_traversal_points.gd")
 const CLEARANCE := preload("res://src/tactical/generation/structure_traversal_clearance.gd")
 const PORTAL := preload("res://src/tactical/generation/structure_portal_lease.gd")
+const ROOM_CAPACITY := preload("res://src/tactical/generation/indoor_route_capacity.gd")
 var portal := PORTAL.new()
 var ticket: Dictionary = {}
 
@@ -45,6 +46,8 @@ func stage(field) -> bool:
 	var furnishing := profile.shell.get_node_or_null("GeneratedEstateFurnishings") as MeshInstance3D
 	if not furnishing or furnishing.get_meta("validated_plan","")!=room.get("id") or physical_furniture==0:
 		return false
+	var preflighted: Array[Dictionary] = []
+	var world_by_id := {}
 	for row: Dictionary in ROUTES.build(room,"estate-69",d,datum,true):
 		var route := ROUTES.world_route(row.local_route,profile.stock.global_transform)
 		if route.is_empty():
@@ -60,13 +63,31 @@ func stage(field) -> bool:
 		if not CLEARANCE.can_traverse(space,route,capsule.shape,capsule.position,
 				actor.collision_mask|ESTATE.LAYER,omit):
 			continue
-		var token := portal.enqueue(actor.tactical_id,actor.get_instance_id(),PORTAL.Direction.ENTER)
-		if token<=0:
-			return false
-		ticket={"token":token,"actor_id":actor.tactical_id,"instance":actor.get_instance_id(),
-			"site":weakref(profile.stock),"route":route,"recovery":outside}
-		return true
-	return false
+		var local := PackedVector2Array()
+		for waypoint_3d: Vector3 in row.local_route:
+			local.append(Vector2(waypoint_3d.x,waypoint_3d.z))
+		var key: String = row.slot.id
+		preflighted.append({"id":key,"route":local})
+		world_by_id[key] = route
+	var model := ROOM_CAPACITY.new()
+	var first := ""
+	var geometry_fit := 0
+	var actor_radius := (capsule.shape as CapsuleShape3D).radius
+	for synthetic_id in range(1,preflighted.size()+1):
+		var safe_place := model.reserve(synthetic_id,preflighted,actor_radius)
+		if safe_place.is_empty():
+			break
+		if first.is_empty():
+			first = safe_place.id
+		geometry_fit += 1
+	if first.is_empty():
+		return false
+	var token := portal.enqueue(actor.tactical_id,actor.get_instance_id(),PORTAL.Direction.ENTER)
+	if token<=0:
+		return false
+	ticket={"token":token,"actor_id":actor.tactical_id,"instance":actor.get_instance_id(),
+		"site":weakref(profile.stock),"route":world_by_id[first],"recovery":outside,"geometry_fit":geometry_fit}
+	return true
 
 func cancel() -> bool:
 	if phase!=0 or ticket.is_empty() or not portal.release(ticket.token,ticket.actor_id,ticket.instance):
