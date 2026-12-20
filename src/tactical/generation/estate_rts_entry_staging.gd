@@ -1,6 +1,7 @@
 extends RefCounted
 ## Exact estate RTS tickets. Ownership and capsule binding only; the caller supplies movement.
 const FLAG := "--estate-rts-entry-staging"
+const PAIR_FLAG := "--estate-review-pair-ticket"
 const ESTATE := preload("res://src/tactical/generation/estate_live_entry.gd")
 const ROUTES := preload("res://src/tactical/generation/estate_traversal_points.gd")
 const CLEARANCE := preload("res://src/tactical/generation/structure_traversal_clearance.gd")
@@ -10,11 +11,15 @@ var portal := PORTAL.new()
 var ticket: Dictionary = {}
 var protected_holds: Array[Dictionary] = []
 
-func stage(field) -> bool:
+func stage(field, review_actor: TacticalUnit = null) -> bool:
 	if not ticket.is_empty() or not Engine.is_in_physics_frame() or FLAG not in OS.get_cmdline_user_args() \
-			or ESTATE.ESTATE_FURNISH_FLAG not in OS.get_cmdline_user_args() or not ESTATE.estate_eligible(field) or field.selected.size()!=1:
+			or ESTATE.ESTATE_FURNISH_FLAG not in OS.get_cmdline_user_args() or not ESTATE.estate_eligible(field):
 		return false
-	var actor := field.selected[0] as TacticalUnit
+	if review_actor and PAIR_FLAG not in OS.get_cmdline_user_args():
+		return false
+	if not review_actor and field.selected.size()!=1:
+		return false
+	var actor := review_actor if review_actor else field.selected[0] as TacticalUnit
 	var profile = field.live_cottage
 	if not actor or not actor.deployed() or actor.possessed or actor.team!=0 or actor.kind!="infantry" \
 			or actor.shelter>=0 or not is_instance_valid(profile) or profile.retired or not is_instance_valid(profile.stock) \
@@ -27,7 +32,7 @@ func stage(field) -> bool:
 			return false
 	var d: Vector3 = profile.profile_size()
 	var p: Vector3 = profile.stock.to_local(actor.global_position)
-	if absf(p.x)>.20 or p.z<d.z*.5+.58 or p.z>d.z*.5+profile.profile_reach()+.22:
+	if absf(p.x)>.20 or p.z<d.z*.5+.58 or p.z>d.z*.5+(4.95 if review_actor else profile.profile_reach()+.22):
 		return false
 	var outside: Vector3 = profile.find_yard(actor)
 	if not outside.is_finite():
@@ -108,13 +113,13 @@ func cancel() -> bool:
 var binding := preload("res://src/tactical/generation/structure_capsule_binding.gd").new()
 var phase := 0 # 0 waiting, 1 ingress, 2 indoor, 3 egress.
 
-func consume(field, actor: TacticalUnit) -> bool:
+func consume(field, actor: TacticalUnit, use_review_actor := false) -> bool:
 	if phase!=0 or ticket.is_empty() or not _matches(actor):
 		return false
 	# Rebuild admission from the live scene, never trust stored physics results.
 	var observed = get_script().new()
 	observed.protected_holds.assign(protected_holds)
-	if not observed.stage(field) or observed.ticket.instance!=ticket.instance \
+	if not observed.stage(field,actor if use_review_actor else null) or observed.ticket.instance!=ticket.instance \
 			or observed.ticket.site.get_ref()!=ticket.site.get_ref() or observed.ticket.route!=ticket.route:
 		return false
 	if not portal.try_acquire(ticket.token,ticket.actor_id,ticket.instance,true,true):

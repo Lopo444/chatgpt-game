@@ -148,6 +148,22 @@ func _start_walk() -> void:
 		notice.text="Walk refused: the staged route or doorway is no longer clear."
 		return
 	running=actor
+	_lock_controls()
+	start=actor.global_position
+	path=bridge.ticket.route.duplicate()
+	waypoint=0
+	step_budget=650
+	saw_inside=false
+	returning=false
+	return_button.disabled=false
+	action.disabled=true
+	if is_instance_valid(staging_marker):
+		staging_marker.hide()
+	notice.text="Review walking in and back out. Save and load are unavailable."
+	set_physics_process(true)
+
+func _lock_controls() -> void:
+	var host = field.host
 	field.set_meta(LOCK,true)
 	input_was=field.is_processing_input()
 	host_input_was=host.is_processing_input()
@@ -167,18 +183,7 @@ func _start_walk() -> void:
 		if menu.get("game")==host.manager:
 			pause_menus[menu]=menu.is_processing_input()
 			menu.set_process_input(false)
-	start=actor.global_position
-	path=bridge.ticket.route.duplicate()
-	waypoint=0
-	step_budget=650
-	saw_inside=false
-	returning=false
-	return_button.disabled=false
-	action.disabled=true
-	if is_instance_valid(staging_marker):
-		staging_marker.hide()
-	notice.text="Review walking in and back out. Save and load are unavailable."
-	set_physics_process(true)
+
 
 func _step_walk() -> void:
 	var profile = field.live_cottage
@@ -264,6 +269,15 @@ func _finish_walk(message: String) -> void:
 	running.velocity=Vector3.ZERO
 	running.move_goal=running.position
 	running=null
+	_unlock_controls()
+	action.disabled=false
+	action.text="Review: stage estate entry"
+	notice.text=message
+	return_button.disabled=true
+	set_physics_process(false)
+
+
+func _unlock_controls() -> void:
 	field.remove_meta(LOCK)
 	field.hud.process_mode=hud_mode
 	field.set_process_unhandled_input(unhandled_was)
@@ -278,8 +292,3 @@ func _finish_walk(message: String) -> void:
 		if is_instance_valid(menu):
 			menu.set_process_input(pause_menus[menu])
 	pause_menus.clear()
-	action.disabled=false
-	action.text="Review: stage estate entry"
-	notice.text=message
-	return_button.disabled=true
-	set_physics_process(false)

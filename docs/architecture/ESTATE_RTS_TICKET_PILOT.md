@@ -90,3 +90,27 @@ so planning considers both physical occupancy and later egress. Route
 sweeps reference the floor rather than the actor pivot. The harness allows
 a bounded leg budget based on distance rather than using one fixed short
 timeout for every leg. This does not install a squad order in any UI.
+
+## Paused two-unit review
+
+Launch the disposable walkthrough with the existing staged furnished flags
+and `--estate-review-pair-ticket` instead of `--estate-review-walk-ticket`.
+The review places a lead unit near the front doors and a rear unit in the
+yard once at setup. Use V to take control, Space to resume, and E to open
+the door. Return to RTS with V and pause with Space if needed. Keep the lead
+near the center of the entry ramp and the second unit in the yard. Choose
+**Enter estate with two units**. Both remain at distinct interior positions
+until **Return both units outside** is pressed. The same button can cancel
+an entry in progress. Return runs in reverse order to keep the path clear.
+
+The order is restricted to this review, with no regular battle input,
+reinforcement, or save changes. An unsafe doorway stops movement with the
+review lock still held. Retry only after the route is clear; close the
+isolated preview if the site cannot recover. No retry warps an actor.
+
+For an automated run through the real buttons, add headless
+`--walkthrough-dry-run --estate-pair-ui-test`. The test verifies closed-door
+refusal, obstruction and retry, save/load deferral, two separated holds,
+and return with both original collision masks. Add
+`--estate-pair-cancel-test` for the cancellation path while the rear unit
+is already inside the doorway.
