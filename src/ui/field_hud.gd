@@ -7,6 +7,7 @@ const Clarity = preload("res://src/ui/rts_command_clarity.gd")
 var command_clarity: Clarity
 var previous_feedback := ""
 var rts_ack_until := 0
+var rts_ack_selection := ""
 const EquipmentState = preload("res://src/ui/direct_equipment_state.gd")
 var equipment_state := EquipmentState.new()
 const CHIP := 30.
@@ -731,16 +732,25 @@ func refresh(dt: float) -> void:
 		commands.get_child(i).disabled = field.selected.is_empty() or field.ended
 	commands.get_child(3).disabled = field.ended or not field.selected.any(func(u): return u.kind=="infantry" and u.shelter<0)
 	commands.get_child(4).disabled = field.ended or not field.selected.any(func(u): return u.shelter>=0)
-	feedback.text = field.feedback
 	var now := Time.get_ticks_msec()
+	var note: String = field.feedback
+	var building_ack := (note.begins_with("Exit blocked / ") or note.begins_with("Evacuated / ")
+		or note.ends_with(" assigned to building") or note=="Choose an available building and infantry")
 	if previous_feedback!=field.feedback or field.orders.actor:
-		rts_ack_until = now+Clarity.SHOW_MS if field.feedback.begins_with("RTS control") and not field.orders.actor else 0
+		var has_ack: bool = (building_ack or note.begins_with("RTS control")) and not field.orders.actor and not field.ended
+		rts_ack_until = now+Clarity.SHOW_MS if has_ack else 0
+		rts_ack_selection = Clarity.key(field.selected) if has_ack else ""
 		previous_feedback = field.feedback if not field.orders.actor else ""
+	if now<rts_ack_until and rts_ack_selection!=Clarity.key(field.selected):
+		rts_ack_until=0
+	var active_ack := now<rts_ack_until
+	var visible_note := "" if building_ack and not active_ack else note
+	feedback.text=visible_note
 	if field.selected and not field.orders.actor:
 		var lead = field.selected[0]
-		feedback.tooltip_text = field.feedback+"\n"+Clarity.roster_hint(lead,field.orders)+"\n"+nearby_intel_summary(lead)
+		feedback.tooltip_text = visible_note+"\n"+Clarity.roster_hint(lead,field.orders)+"\n"+nearby_intel_summary(lead)
 	else:
-		feedback.tooltip_text = field.feedback
+		feedback.tooltip_text = visible_note
 		clear_order_receipt()
 	if command_clarity and (not field.direct.focused or field.ended):
 		clear_order_receipt()
@@ -751,7 +761,7 @@ func refresh(dt: float) -> void:
 		if not line.is_empty():
 			feedback.tooltip_text = line+"\n"+feedback.tooltip_text
 			feedback.text = Clarity.compact_line(parts,feedback.get_theme_font("font"),feedback.get_theme_font_size("font_size"),maxf(0.,feedback.size.x-4.))
-		if now<rts_ack_until:
+		if active_ack:
 			feedback.text = field.feedback
 		if not receipt.is_empty():
 			feedback.text = receipt

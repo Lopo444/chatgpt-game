@@ -1,0 +1,5 @@
+# Garrison action acknowledgment in the existing RTS command line
+
+Opening or exiting a generated garrison already sets an authoritative feedback note. The compact live roster summary used to replace it immediately, so a blocked X action looked unchanged unless the player hovered for details. The existing acknowledgment timer now gives these notes a brief turn in the same line; normal unit-state details remain in the hover card while the note is visible. Selecting another group discards the notice, rather than letting it reappear when reselecting the old group. No ingress, evacuation, route, clock, or panel behavior changes.
+
+The ordinary generated exit fixture uses a real same-door garrison, closed native collision and a partial reopening. It checks that full and partial failures are visible even when paused, that the underlying occupancy summary is still available on hover, and that changing and restoring selection cannot resurrect the notice.

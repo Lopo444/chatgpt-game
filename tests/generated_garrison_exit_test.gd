@@ -84,7 +84,11 @@ func witness(seed: int) -> void:
 		blocked.append(body)
 	await physics_frame
 	await physics_frame
+	f.paused=true
 	_send_x(f,[b,a])
+	f.hud.refresh(1.)
+	check(f.paused and f.hud.feedback.text=="Exit blocked / 2 still inside" and f.hud.feedback.tooltip_text.contains("2 inside"),
+		"The visible command line hid the blocked evacuation behind the occupancy summary")
 	var held: bool = a.seated and b.seated and item.garrison.occupants.size()==2
 	check(held,
 		"Sealed exits should preserve seating and garrison reservations")
@@ -124,6 +128,14 @@ func witness(seed: int) -> void:
 	await physics_frame
 	_send_x(f,[b,a] if seed==81214 else [a,b])
 	var partial: bool = not a.seated and b.seated and item.garrison.occupants.keys()==[b.tactical_id-1]
+	f.hud.refresh(1.)
+	check(f.hud.feedback.text=="Exit blocked / 1 still inside","Partial exit needs a visible acknowledgment")
+	f.hud.select_group([pedestrian])
+	f.hud.refresh(1.)
+	check(not f.hud.feedback.text.contains("Exit blocked"),"Building acknowledgment leaked to another selection")
+	f.hud.select_group([a,b])
+	f.hud.refresh(1.)
+	check(not f.hud.feedback.tooltip_text.contains("Exit blocked"),"Returning to the selection resurrected an old acknowledgment")
 	check(partial and f.feedback=="Exit blocked / 1 still inside",
 		"Partial evacuation released the wrong actor or failed to report the waiter")
 	check(b.position==b_pos and b.move_goal==b_goal and b.path==b_path
