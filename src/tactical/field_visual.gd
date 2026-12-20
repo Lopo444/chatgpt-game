@@ -20,7 +20,8 @@ var tread_rate := 0.0
 var hull: MeshInstance3D
 var finish
 var gear
-var sample_time := 0.0
+const Continuity := preload("res://src/tactical/operator_stride_continuity.gd")
+var pose_clock: Continuity
 var phase := 0.0
 
 func configure(scene: PackedScene, team: int) -> void:
@@ -72,7 +73,10 @@ func configure(scene: PackedScene, team: int) -> void:
             var screen := VisibleOnScreenNotifier3D.new()
             screen.aabb = AABB(Vector3(-1,-0.4,-1),Vector3(2,2.7,2))
             screen.screen_entered.connect(func(): player.active = true)
-            screen.screen_exited.connect(func(): player.active = false)
+            screen.screen_exited.connect(func():
+                player.active = false
+                if pose_clock:
+                    pose_clock.deactivate())
             add_child(screen)
             player.advance(0)
             player.active = false
@@ -103,6 +107,8 @@ func connect_operator() -> void:
         var candidate = preload("res://src/tactical/operator_motion.gd").new()
         if candidate.bind(self):
             motion = candidate
+            pose_clock=motion.gait_state
+            player.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 
 func track_target(dt: float) -> void:
     var unit = get_parent()
@@ -126,25 +132,21 @@ func advance(velocity: Vector3, dt: float) -> void:
     if motion:
         var camera := get_viewport().get_camera_3d()
         var distance := global_position.distance_squared_to(camera.global_position) if camera else 0.0
-        var interval := 0.125 if distance>14400 else (0.075 if distance>5625 else (0.05 if distance>2500 else 0.0))
         motion.detail_step(get_parent(),distance,dt)
-        sample_time += dt
-        if player.active and sample_time>=interval:
+        var sample_time := pose_clock.budget(distance,dt,player.active)
+        if sample_time>0.:
+            if pose_clock.reentry:
+                motion.resume_pose(get_parent())
             motion.face(self,get_parent(),velocity,sample_time)
             motion.close_pose = distance<=1600
             motion.foot_weight = 1.-smoothstep(14.,23.,sqrt(distance))
             if not motion.close_pose and motion.feet.influence>0.:
                 motion.feet.release()
             motion.step(get_parent(),velocity.length(),sample_time)
-            # One mixer pass and one procedural solve per sampled simulation
-            # step. Extra render frames must not overwrite planted boots.
-            player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+            # The detailed mixer owns one procedural solve per sample.
             motion.sample(sample_time)
-            sample_time = 0.0
-        elif not player.active:
-            sample_time = 0.0
-            if motion.feet.influence>0.:
-                motion.feet.release()
+        elif not player.active and motion.feet.influence>0.:
+            motion.feet.release()
         return
     var moving := velocity.length_squared() > 0.01
     if gear:

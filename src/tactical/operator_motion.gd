@@ -52,7 +52,8 @@ var foot_weight := 0.
 var aim_tracks := {}
 var target_point := Vector3.INF
 var last_yaw := 0.
-var pace_band := "march"
+const Continuity := preload("res://src/tactical/operator_stride_continuity.gd")
+var gait_state := Continuity.new()
 var upper_action := 0.
 var wound := 0.
 
@@ -364,6 +365,28 @@ func start(key: String, speed := 1.0, fade := 0.12, restart := false) -> void:
             player.seek(0)
     player.speed_scale = speed
 
+func start_locomotion(key: String, speed: float, fade: float) -> void:
+    var next := StringName("ops/"+key)
+    var phase := -1.
+    if player.current_animation in Continuity.STANDING and next in Continuity.STANDING:
+        phase=Continuity.transfer_phase(player.current_animation,next,
+            player.current_animation_position,player.current_animation_length)
+    start(key,speed,fade)
+    if phase>=0.:
+        var clip := player.get_animation(next)
+        if clip.loop_mode==Animation.LOOP_LINEAR:
+            # Change the playback cursor, not the current mixed pose.
+            player.seek(phase*clip.length,false)
+
+func resume_pose(unit) -> void:
+    posture=unit.kit.posture
+    hold=0.
+    action=""
+    gait_state.moving=false
+    gait_state.band="march"
+    stride=1.
+    feet.release()
+
 func hit() -> void:
     flinch = 1.
     if posture==0 and not reload_active and velocity.length()<.15:
@@ -381,6 +404,7 @@ func step(unit, speed: float, dt: float) -> void:
             pitch = clampf(atan2(line.y,Vector2(line.x,line.z).length()),-.47,.47)
         elevation = lerpf(elevation,pitch,1.-exp(-dt*18.))
     var stance: int = unit.kit.posture
+    var standing_gait := gait_state.gait(speed,unit.sprinting)
     var moving := speed>0.1
     var shot: bool = last_shot>=0 and unit.shots_fired!=last_shot
     last_shot = unit.shots_fired
@@ -418,17 +442,10 @@ func step(unit, speed: float, dt: float) -> void:
         var aim: bool = unit.possessed or intent>.38 or unit.target!=null or unit.cooldown_left>0
         start(["aim" if aim else "ready","low","flat"][stance])
     else:
-        # Schmitt thresholds prevent gait chatter at grade and cover boundaries.
-        if speed>(4.92 if pace_band=="dash" else 5.3) or (unit.sprinting and speed>4.):
-            pace_band = "dash"
-        elif speed>(2.85 if pace_band=="run" else 3.1):
-            pace_band = "run"
-        else:
-            pace_band = "march"
-        var key: String = [pace_band,"sneak","crawl"][stance]
+        var key: String = [standing_gait,"sneak","crawl"][stance]
         var pace: float = {"dash":6.4,"run":4.2,"march":1.8,"sneak":1.65,"crawl":0.95}[key]
         stride = lerpf(stride,clampf(speed/pace,.43,1.6),1.-exp(-dt*17.))
-        start(key,stride,.16 if stance!=0 else .105)
+        start_locomotion(key,stride,.16 if stance!=0 else .105)
 
 func death(direction: Vector3, stance: int) -> String:
     falling = true
