@@ -8,6 +8,7 @@ const PORTAL := preload("res://src/tactical/generation/structure_portal_lease.gd
 const ROOM_CAPACITY := preload("res://src/tactical/generation/indoor_route_capacity.gd")
 var portal := PORTAL.new()
 var ticket: Dictionary = {}
+var protected_holds: Array[Dictionary] = []
 
 func stage(field) -> bool:
 	if not ticket.is_empty() or not Engine.is_in_physics_frame() or FLAG not in OS.get_cmdline_user_args() \
@@ -60,7 +61,7 @@ func stage(field) -> bool:
 		var approach := PackedVector3Array([actor.global_position,route[0]])
 		if not CLEARANCE.can_traverse(space,approach,capsule.shape,capsule.position,2|4,omit):
 			continue
-		if not CLEARANCE.can_traverse(space,route,capsule.shape,capsule.position,
+		if not CLEARANCE.can_traverse(space,route,capsule.shape,_standing_offset(capsule),
 				actor.collision_mask|ESTATE.LAYER,omit):
 			continue
 		var local := PackedVector2Array()
@@ -71,14 +72,22 @@ func stage(field) -> bool:
 		world_by_id[key] = route
 	var model := ROOM_CAPACITY.new()
 	var first := ""
+	var first_hold: Dictionary = {}
 	var geometry_fit := 0
 	var actor_radius := (capsule.shape as CapsuleShape3D).radius
-	for synthetic_id in range(1,preflighted.size()+1):
+	for owned in protected_holds:
+		var id: int = owned.actor_id
+		var preserve: Array[Dictionary] = [owned.route_row]
+		if id<=0 or id==actor.tactical_id or model.reserve(id,preserve,float(owned.radius)).is_empty():
+			return false
+	for index in range(preflighted.size()):
+		var synthetic_id := 1000001+index
 		var safe_place := model.reserve(synthetic_id,preflighted,actor_radius)
 		if safe_place.is_empty():
 			break
 		if first.is_empty():
 			first = safe_place.id
+			first_hold = safe_place
 		geometry_fit += 1
 	if first.is_empty():
 		return false
@@ -86,7 +95,8 @@ func stage(field) -> bool:
 	if token<=0:
 		return false
 	ticket={"token":token,"actor_id":actor.tactical_id,"instance":actor.get_instance_id(),
-		"site":weakref(profile.stock),"route":world_by_id[first],"recovery":outside,"geometry_fit":geometry_fit}
+		"site":weakref(profile.stock),"route":world_by_id[first],"recovery":outside,"geometry_fit":geometry_fit,
+		"protected_hold":{"actor_id":actor.tactical_id,"route_row":first_hold,"radius":actor_radius}}
 	return true
 
 func cancel() -> bool:
@@ -103,6 +113,7 @@ func consume(field, actor: TacticalUnit) -> bool:
 		return false
 	# Rebuild admission from the live scene, never trust stored physics results.
 	var observed = get_script().new()
+	observed.protected_holds.assign(protected_holds)
 	if not observed.stage(field) or observed.ticket.instance!=ticket.instance \
 			or observed.ticket.site.get_ref()!=ticket.site.get_ref() or observed.ticket.route!=ticket.route:
 		return false
@@ -145,7 +156,7 @@ func begin_exit(field, actor: TacticalUnit) -> bool:
 	if shapes.size()!=1 or not shapes[0].shape is CapsuleShape3D:
 		return false
 	var omit: Array[RID] = [actor.get_rid(),profile.stock.get_rid()]
-	if not CLEARANCE.can_traverse(actor.get_world_3d().direct_space_state,route,shapes[0].shape,shapes[0].position,
+	if not CLEARANCE.can_traverse(actor.get_world_3d().direct_space_state,route,shapes[0].shape,_standing_offset(shapes[0]),
 			actor.collision_mask,omit):
 		return false
 	var token := portal.enqueue(ticket.actor_id,ticket.instance,PORTAL.Direction.EXIT)
@@ -186,3 +197,11 @@ func finish_ingress_return(field, actor: TacticalUnit) -> bool:
 	ticket.clear()
 	phase=0
 	return true
+
+
+static func _standing_offset(node: CollisionShape3D) -> Vector3:
+	var center := node.position
+	# Routes contain surface coordinates, not the position of the actor's
+	# pivot. Sweep from just above the floor rather than adding pivot lift.
+	center.y = (node.shape as CapsuleShape3D).height*.5+2.*CLEARANCE.QUERY_MARGIN
+	return center

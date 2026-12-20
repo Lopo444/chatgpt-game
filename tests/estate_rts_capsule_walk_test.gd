@@ -189,6 +189,9 @@ func exercise(field, _source: Dictionary) -> void:
 		var entered_opt := await walk_fixture(committed_path)
 		check(entered_opt and trial.overlaps_stock(actor) and staging.finish_inside(actor),
 			"Committed unit actually crosses inward and clears the portal")
+		if "--estate-serial-pair-test" in OS.get_cmdline_user_args():
+			await check_serial_pair(field,trial,staging,committed_path,exterior,mask_before_staging)
+			return
 		check(not staging.cancel() and staging.begin_exit(field,actor) and not staging.finish_exit(field,actor),
 			"Indoor cancellation and ghost exit are refused before crossing out")
 		committed_path.reverse()
@@ -224,22 +227,89 @@ func exercise(field, _source: Dictionary) -> void:
 		and not actor.get_collision_exceptions().has(trial.stock),"Release restores normal actor collision")
 	print("Estate RTS capsule fixture entered=",entered," exited=",exited)
 
-func walk_fixture(path: PackedVector3Array) -> bool:
+## Physical test only. The UI still deliberately moves a single actor.
+func check_serial_pair(field, trial, first, first_route: PackedVector3Array,
+		exterior: Vector3, original_first_mask: int) -> void:
+	var second: TacticalUnit
+	for unit: TacticalUnit in field.units:
+		if unit!=actor and unit.team==0 and unit.kind=="infantry" and unit.deployed() and unit.shelter<0:
+			second=unit
+			break
+	check(is_instance_valid(second),"A second real actor is available for serial passage")
+	if not second:
+		return
+	var first_hold: Vector3 = actor.global_position
+	var second_mask := second.collision_mask
+	# Fixture placement outside before the second ingress. No relocation
+	# after either actor starts a ticketed crossing.
+	second.global_position=exterior
+	await physics_frame
+	await physics_frame
+	field.hud.select_all(second)
+	var following := STAGING.new()
+	following.portal=first.portal
+	following.protected_holds.append(first.ticket.protected_hold)
+	check(following.stage(field) and following.consume(field,second),
+		"Second actor acquires the same doorway only after the first is inside")
+	if following.phase!=1:
+		return
+	check(not first.begin_exit(field,actor),"Only one actor can traverse the doorway during second ingress")
+	var path: PackedVector3Array = following.ticket.route.duplicate()
+	path.insert(0,exterior)
+	var entered := await walk_fixture(path,second)
+	print("Serial pair ingress diagnostic: entered=",entered," point=",trial.stock.to_local(second.global_position),
+		" first_hold=",trial.stock.to_local(first_hold)," route_goal=",trial.stock.to_local(path[-1])," phase=",following.phase)
+	check(entered and trial.overlaps_stock(second) and following.finish_inside(second),
+		"Second actor walks fully in and releases the shared ingress lease")
+	check(actor.global_position.is_equal_approx(first_hold) and trial.overlaps_stock(actor)
+		and actor.global_position.distance_to(second.global_position)>1.12,
+		"Two actual capsules occupy distinct verified holds simultaneously")
+	var yard: Vector3 = trial.find_yard(actor,PackedVector3Array([exterior]),true)
+	check(yard.is_finite(),"First exit can clear the doorway to an exterior waiting place")
+	if not yard.is_finite() or not first.begin_exit(field,actor):
+		check(false,"First actor can leave without routing through the second hold")
+		return
+	first_route.reverse()
+	first_route.append(yard)
+	var first_walked := await walk_fixture(first_route)
+	check(first_walked and first.finish_exit(field,actor)
+		and actor.collision_mask==original_first_mask and not trial.overlaps_stock(actor),
+		"First actor walks clear and restores its movement state")
+	if not first_walked or not following.begin_exit(field,second):
+		check(false,"Second actor can leave after first clears the portal")
+		return
+	path.reverse()
+	var second_walked := await walk_fixture(path,second)
+	check(second_walked and following.finish_exit(field,second)
+		and second.collision_mask==second_mask and not trial.overlaps_stock(second),
+		"Second actor safely exits and restores its original mask")
+	print("Estate serial pair: shared lease, two holds, first out=",first_walked," second out=",second_walked)
+
+func walk_fixture(path: PackedVector3Array, pawn: TacticalUnit = null) -> bool:
+	var walker := pawn if pawn else actor
 	for i in range(1,path.size()):
 		var reached := false
-		for step in 110:
+		var leg := Vector2(path[i].x-walker.global_position.x,path[i].z-walker.global_position.z).length()
+		var frame_budget := clampi(ceili(leg/.04)+25,25,300)
+		for step in frame_budget:
 			await physics_frame
-			var direction := path[i]-actor.global_position
+			var direction := path[i]-walker.global_position
 			direction.y = 0.
-			if direction.length()<.08:
+			if direction.length()<.015:
 				reached = true
 				break
-			var before := actor.global_position
-			actor.velocity = direction.limit_length(.04)*60.+Vector3.DOWN*1.5
-			actor.move_and_slide()
-			if before.distance_to(actor.global_position)>.13:
+			var before := walker.global_position
+			walker.velocity = direction.limit_length(.04)*60.+Vector3.DOWN*1.5
+			walker.move_and_slide()
+			if before.distance_to(walker.global_position)>.13:
 				return false
 		if not reached:
+			if walker.get_slide_collision_count()>0:
+				var impact := walker.get_slide_collision(0)
+				var hit := impact.get_collider() as CollisionObject3D
+				var shape := hit.shape_owner_get_owner(hit.shape_find_owner(impact.get_collider_shape_index())) as Node if hit else null
+				print("Estate fixture blocked: collider=",hit.name if hit else "(none)",
+					" shape=",shape.name if shape else "(none)"," role=",shape.get_meta("role","") if shape else "", " normal=",impact.get_normal(), " waypoint=",i," from=",walker.global_position," to=",path[i])
 			return false
-	actor.velocity = Vector3.ZERO
+	walker.velocity = Vector3.ZERO
 	return true

@@ -77,3 +77,16 @@ planned separation, and minimum offset from the shared walkway. In the
 five-request fixture, three safe inside positions and two separate
 outside waiting spots pass. This is a staging certificate, not a live
 squad order. Existing single-unit yard callers keep their prior defaults.
+
+## Two-capsule physical regression
+
+Append `--estate-serial-pair-test` to the third example (without the UI
+walk option). The isolated fixture walks two genuine infantry capsules
+through one shared lease. It checks that the first cannot start its exit
+during the second ingress, holds both at distinct points, then walks both
+outside and verifies restoration of each original collision mask. The
+second admission includes the first hold and route in its layout checks,
+so planning considers both physical occupancy and later egress. Route
+sweeps reference the floor rather than the actor pivot. The harness allows
+a bounded leg budget based on distance rather than using one fixed short
+timeout for every leg. This does not install a squad order in any UI.
