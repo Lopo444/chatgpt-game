@@ -13,7 +13,9 @@ func build(seed: int, size: String, biome: String):
 	field.map_biome=biome
 	field.map_seed=seed
 	field.strategic_region_metadata=""
+	Engine.set_meta(FORM.LEGACY_REVIEW_META,true)
 	root.add_child(field)
+	Engine.remove_meta(FORM.LEGACY_REVIEW_META)
 	field.set_physics_process(false)
 	return field
 

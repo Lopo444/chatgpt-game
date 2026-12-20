@@ -54,13 +54,20 @@ const CropFields = preload("res://src/tactical/generation/crop_fields.gd")
 var crop_date := 0
 var crop_month := 8
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
-const DISTRICT_VERSION := 5
+const DISTRICT_VERSION := 6
+const PINNED_REVIEW_VERSION := 5
 var district_version := DISTRICT_VERSION
 var saved_profile := ""
 var coordinated := true
 
 func restore_layout(snapshot: Dictionary, marks: Dictionary) -> void:
     if snapshot.is_empty() and marks.is_empty():
+        # Exact authored collision reviews are v5 controls, not live
+        # generation. A real snapshot always takes precedence over switches.
+        if Engine.get_meta(&"meridian_estate_isolated_walkthrough",false)==true \
+                or Engine.get_meta(Region.Formations.LEGACY_REVIEW_META,false)==true \
+                or "--live-grade-c-cottage" in OS.get_cmdline_user_args():
+            district_version=PINNED_REVIEW_VERSION
         return
     # Historical site records after withdrawal had no layout field (6E/F).
     var source := marks if snapshot.is_empty() else snapshot
@@ -131,7 +138,7 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     if district:
         _district_sites()
         if terrain_services.region and district_version>=5:
-            terrain_services.region.enable_experimental_formations(map_seed,half_extent)
+            terrain_services.region.apply_layout_formations(map_seed,half_extent,district_version,not district.origin.is_empty())
         _create_heightfield()
     else:
         _create_heightfield()
@@ -341,7 +348,7 @@ func _create_heightfield() -> void:
         if surface:
             surface.set_shader_parameter("atlas",district.texture())
             surface.set_shader_parameter("span",half_extent*2)
-            if district_version>=5 and landscape.preset!="performance" and LandformFinish.FLAG in OS.get_cmdline_user_args():
+            if district_version>=5 and landscape.preset!="performance" and (district_version>=6 or LandformFinish.FLAG in OS.get_cmdline_user_args()):
                 var landforms := LandformFinish.bake(vertices,resolution,half_extent)
                 if landforms:
                     surface.set_shader_parameter("landform_map",ImageTexture.create_from_image(landforms))
@@ -882,7 +889,7 @@ func _structure(
                 home = DwellingFit.make(size)
                 if home:
                     home.set_meta("rural_source_recipe",RuralFacade.identifier(facade_recipe))
-                    if (paired_sash_crofts and district and district_version==DISTRICT_VERSION
+                    if (paired_sash_crofts and district and district_version>=PINNED_REVIEW_VERSION
                             and not legacy_layout and not landscape.optional_art):
                         PairedSash.apply(home,terrain_services,position,body.basis,size,seed_value)
             if not home:

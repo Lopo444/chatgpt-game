@@ -39,9 +39,12 @@ func configure(m: BattlefieldMetadata, size: String, bounds: float, seed_id: int
     detail.fractal_octaves = 2
     formations = null
 
-func enable_experimental_formations(seed_id: int, bounds: float) -> void:
-    if Engine.has_meta(Formations.REVIEW_META) and Formations.FLAG in OS.get_cmdline_user_args() and name not in ["urban","snow","desert"]:
-        formations = Formations.new(seed_id,bounds,height)
+func apply_layout_formations(seed_id: int, bounds: float, version: int, geographic: bool) -> void:
+    if version>=6 and not geographic and name!="urban":
+        formations=Formations.new(seed_id,bounds,height,version,name)
+    elif version==5 and Engine.get_meta(Formations.REVIEW_META,false)==true \
+            and Formations.FLAG in OS.get_cmdline_user_args() and name not in ["urban","snow","desert"]:
+        formations=Formations.new(seed_id,bounds,height)
 
 func natural(p: Vector2) -> float:
     var channel := drainage.get_noise_2dv(p)

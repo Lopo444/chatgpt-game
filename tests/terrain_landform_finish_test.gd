@@ -46,7 +46,7 @@ func run() -> void:
 		seen[sha]=true
 		var terrain: MeshInstance3D = g.root.get_node("HeightfieldTerrain/TerrainVisual")
 		var mat := terrain.material_override as ShaderMaterial
-		check(mat!=null and (mat.get_shader_parameter("landform_finish")==true)==(want and g.landscape.preset!="performance"),"Material flags must honor the opt-in and Performance")
+		check(mat!=null and (mat.get_shader_parameter("landform_finish")==true)==((want or g.district_version>=6) and g.landscape.preset!="performance"),"Material flags must honor v6 defaults, earlier opt-in and Performance")
 		var district_image: Image = g.district.raster
 		print("LANDMARK seed=",entry[2]," geometry=",digest(services.surface_vertices.to_byte_array()),
 			" land=",digest(district_image.get_data())," crop=",g.landscape.battle_crop," landform=",sha)
