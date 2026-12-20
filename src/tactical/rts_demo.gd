@@ -394,10 +394,10 @@ func _process(dt: float) -> void:
 	right.y = 0.0
 	right = right.normalized()
 	var movement := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W): movement += forward
-	if Input.is_key_pressed(KEY_S): movement -= forward
-	if Input.is_key_pressed(KEY_D): movement += right
-	if Input.is_key_pressed(KEY_A): movement -= right
+	if direct.allows_rts_camera_key(KEY_W) and Input.is_key_pressed(KEY_W): movement += forward
+	if direct.allows_rts_camera_key(KEY_S) and Input.is_key_pressed(KEY_S): movement -= forward
+	if direct.allows_rts_camera_key(KEY_D) and Input.is_key_pressed(KEY_D): movement += right
+	if direct.allows_rts_camera_key(KEY_A) and Input.is_key_pressed(KEY_A): movement -= right
 	var mouse := get_viewport().get_mouse_position()
 	var size := get_viewport().get_visible_rect().size
 	if not selecting and not middle_drag and mouse.x >= 0 and mouse.y >= 0 and mouse.x <= size.x and mouse.y <= size.y:
@@ -406,9 +406,9 @@ func _process(dt: float) -> void:
 		if mouse.y < 18: movement += forward
 		if mouse.y > size.y - 18: movement -= forward
 	if movement.length_squared() > 0.0:
-		camera_position += movement.normalized() * maxf(pan_speed,camera_position.y*.97) * (2.0 if Input.is_key_pressed(KEY_SHIFT) else 1.0) * dt
-	if Input.is_key_pressed(KEY_Q): camera_yaw += dt
-	if Input.is_key_pressed(KEY_E): camera_yaw -= dt
+		camera_position += movement.normalized() * maxf(pan_speed,camera_position.y*.97) * (2.0 if direct.allows_rts_camera_key(KEY_SHIFT) and Input.is_key_pressed(KEY_SHIFT) else 1.0) * dt
+	if direct.allows_rts_camera_key(KEY_Q) and Input.is_key_pressed(KEY_Q): camera_yaw += dt
+	if direct.allows_rts_camera_key(KEY_E) and Input.is_key_pressed(KEY_E): camera_yaw -= dt
 	camera_position.y = clampf(camera_position.y,18.0,minf(1900,battlefield_half*2))
 	camera_position.x = clampf(camera_position.x, -battlefield_half-48, battlefield_half+48)
 	camera_position.z = clampf(camera_position.z, -battlefield_half-48, battlefield_half+48)

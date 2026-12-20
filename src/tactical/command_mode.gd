@@ -80,6 +80,7 @@ func leave(play_cue := false) -> void:
 		return
 	if field.live_cottage:
 		field.live_cottage.leave(actor)
+	field.direct.protect_rts_handoff()
 	field.direct.clear_input()
 	field.direct.tool = ""
 	field.direct.message = ""
@@ -154,7 +155,7 @@ func toggle() -> void:
 	field.play_control_cue()
 
 func camera_step(dt: float) -> void:
-	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*1.8
+	yaw += field.direct.turn_axis()*dt*1.8
 	var back := Vector3.BACK.rotated(Vector3.UP,yaw)
 	eye_height = move_toward(eye_height,actor.kit.eye_height(),dt*3.7)
 	var eye: Vector3 = actor.position+Vector3.UP*eye_height
