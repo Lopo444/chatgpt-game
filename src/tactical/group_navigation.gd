@@ -1,6 +1,8 @@
 extends RefCounted
 ## Group slots are allocated in game-space and committed only after path validation.
 const MAX_ROUTE_ATTEMPTS := 4
+enum Formation { AUTO, COLUMN, LINE }
+const FORMATION_NAMES := ["Auto", "Column", "Line"]
 const OFFSETS := [
 	Vector2i.ZERO,
 	Vector2i(0,1),Vector2i(-1,0),Vector2i(1,0),Vector2i(0,-1),
@@ -42,6 +44,12 @@ static func plan(field, target: Vector3) -> Dictionary:
 		var second: float=b.start.dot(forward)
 		return first>second if not is_equal_approx(first,second) else a.id<b.id)
 	var natural_columns:=ceili(sqrt(float(actors.size())))
+	# Requested frontage changes only the next accepted ground order.
+	# The live corridor and distinct-slot checks still own the final fit.
+	var mode: int = field.orders.formation_mode
+	match mode:
+		Formation.COLUMN: natural_columns = mini(2,actors.size())
+		Formation.LINE: natural_columns = mini(8,actors.size())
 	# The lead's reachable corridor controls width. A zero-width report
 	# describes a traversable single-file grid path, not an open field.
 	var lead: Dictionary=actors[0]

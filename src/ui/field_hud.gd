@@ -318,7 +318,7 @@ func setup(game) -> void:
 	column.add_child(scroll)
 	scroll.add_child(roster)
 	column.add_child(feedback)
-	commands.columns = 7
+	commands.columns = 8
 	orders_frame = box(Rect2(846,668,210,32),commands,true,true)
 	action(commands,"Stop",stop_units,"Clear queued movement","stop",true)
 	action(commands,"Attack move",func(): field.attack_move_enabled = not field.attack_move_enabled,"G  /  Toggle attack move","move",true).toggle_mode = true
@@ -328,8 +328,22 @@ func setup(game) -> void:
 	var find_cover := action(commands,"Find Cover",func(): field.tactics.find_cover_for_selection(field),"Move selected infantry to nearby reachable cover","cover",true)
 	find_cover.name = "FindCover"
 	action(commands,"Select all",select_all,"Select all available friendly units","select",true)
+	formation_button = action(commands,"Formation",field.cycle_formation,"F8 / Cycle next move formation","formation_auto",true)
+	formation_button.name = "Formation"
+	sync_formation()
 	resized.connect(layout_rts)
 	layout_rts()
+
+var formation_button: Button
+
+func sync_formation() -> void:
+	if not is_instance_valid(formation_button):
+		return
+	var index: int = field.orders.formation_mode
+	formation_button.icon = Deck.icon(["formation_auto","formation_column","formation_line"][index])
+	var title: String = field.GroupNavigation.FORMATION_NAMES[index]
+	var hint: String = ["Fit balanced ranks to terrain","Move up to two abreast","Move up to eight abreast"][index]
+	hover.set_copy(formation_button,"Formation: "+title,"F8 / "+hint+" on the next move")
 
 func heading(parent: Container, title: String) -> Label:
 	var label := Label.new()
@@ -698,9 +712,11 @@ func select_all(only = null) -> void:
 		if active:
 			field.selected.append(unit)
 
-func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array(), retained := 0, failure := "") -> void:
+func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array(), retained := 0, failure := "", note := "") -> void:
 	if command_clarity:
 		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed,retained,failure)
+		if not command_clarity.receipt_line.is_empty():
+			command_clarity.receipt_detail = note
 
 func publish_building_entry_receipt(counts: Dictionary, total: int) -> void:
 	if not command_clarity:
@@ -762,6 +778,7 @@ func refresh(dt: float) -> void:
 		commands.get_child(i).disabled = field.selected.is_empty() or field.ended
 	commands.get_child(3).disabled = field.ended or not field.selected.any(func(u): return u.kind=="infantry" and u.shelter<0)
 	commands.get_child(4).disabled = field.ended or not field.selected.any(func(u): return u.shelter>=0)
+	formation_button.disabled = field.ended or field.orders.actor!=null or field.selected.size()<2
 	var now := Time.get_ticks_msec()
 	var note: String = field.feedback
 	var building_ack := note.begins_with("Exit blocked / ") or note.begins_with("Evacuated / ")

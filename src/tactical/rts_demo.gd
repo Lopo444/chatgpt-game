@@ -634,6 +634,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					tactics.set_mode(self,(selected[0].autonomy+1)%3)
 				else:
 					feedback = "Select units in RTS view"
+			KEY_F8: cycle_formation()
 			KEY_B: boarding = not boarding
 			KEY_X: evacuate()
 			KEY_G: attack_move_enabled = not attack_move_enabled
@@ -812,10 +813,21 @@ func _order_units(mouse: Vector2) -> void:
 	for unit: TacticalUnit in selected:
 		if unit.deployed() and not replaced.has(unit.tactical_id) and unit.path_index<unit.path.size():
 			retained+=1
-	hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed,retained,"No route")
+	var note := ""
+	if accepted>0 and plan.compressed and orders.formation_mode!=GroupNavigation.Formation.AUTO:
+		note = "%s narrowed to fit this route" % GroupNavigation.FORMATION_NAMES[orders.formation_mode]
+	hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed,retained,"No route",note)
 	if marker_at.is_finite():
 		var paint := marker_color if accepted==selected.size() else Color(1.0,.83,.37,.78)
 		clarity_marker=_show_order_marker(marker_at,paint,true)
+
+func cycle_formation() -> void:
+	if orders.actor or ended or selected.size()<2:
+		return
+	hud.clear_order_receipt()
+	orders.formation_mode = (orders.formation_mode+1)%GroupNavigation.FORMATION_NAMES.size()
+	feedback = "Next move / "+GroupNavigation.FORMATION_NAMES[orders.formation_mode]
+	hud.sync_formation()
 
 func clear_move_marker() -> void:
 	if is_instance_valid(clarity_marker):
@@ -1262,6 +1274,8 @@ func snapshot_field() -> Dictionary:
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,"auto_route":tactics.recovery.snapshot(u,time_elapsed),
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
+	if orders.formation_mode!=GroupNavigation.Formation.AUTO:
+		snap.formation_mode = orders.formation_mode
 	snap.combat_version = 1
 	snap.terrain_changes = damage.snapshot(self)
 	snap.priority = triage.priority
@@ -1287,6 +1301,10 @@ func snapshot_field() -> Dictionary:
 	return snap
 
 func restore_field(snap: Dictionary) -> void:
+	var saved: Variant = snap.get("formation_mode",0)
+	var saved_mode := int(saved) if typeof(saved) in [TYPE_INT,TYPE_FLOAT] else 0
+	orders.formation_mode = saved_mode if saved_mode>=0 and saved_mode<GroupNavigation.FORMATION_NAMES.size() else GroupNavigation.Formation.AUTO
+	hud.sync_formation()
 	field_step = int(snap.get("step",0))
 	damage.restore(self,snap.get("terrain_changes",{}),false)
 	triage.priority = int(snap.get("priority",0))

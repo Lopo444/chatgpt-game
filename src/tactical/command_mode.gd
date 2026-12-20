@@ -25,6 +25,7 @@ var pitch := 0.0
 var yaw := 0.0
 var follow := false
 var spacing := 1.0
+var formation_mode := 0
 
 func _init(owner) -> void:
 	field = owner
