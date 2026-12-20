@@ -33,3 +33,20 @@ measured 1.33 m clear span and 2.45 m retained headroom at actual lot scale.
 The standing clearance check passes this detached variant; the original
 1.91 m generated door remains stock. Terrain connection and open-leaf
 physics have not been qualified on the estate.
+
+## Quick Battle smallholding fit probe
+
+The detached front-only builder can now accept a measured source-space
+finished floor and fit the two leaves and their backing vertically.
+Ordinary recipes, either fixed wall face, and the horizontal hinge axis
+remain unchanged. Do not compensate for a low leaf by moving the whole
+assembly upward: on Quick local v5 seed 442217, lot #87, that deepens its
+intersection with the fixed lintel.
+
+At the measured #87 scale, the fitted leaves have about 8 mm clearance over
+the finished floor and 9 mm under the fixed lintel. Their parked pose keeps
+a 1.28 m opening. An isolated repeat on the actual generated map using the
+same measured 3.30 m approach confirmed closed-door blocking, occupied-pair
+refusal, and native ground to inside and back when open. The production
+smallholding geometry is still stock. No regular possession, save or native
+render check is implied.

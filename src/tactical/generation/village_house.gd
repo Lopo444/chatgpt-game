@@ -21,6 +21,7 @@ var _split_paired_preview := false
 var _preview_entry_top := 0.
 var _front_preview_only := false
 var _clear_glass_preview := false
+var _finish_floor_reference := 0.
 
 func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0, paint_uv := false) -> void:
     var basis := Basis(Vector3.UP,turn)
@@ -37,13 +38,16 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
 
 ## A detached source assembly only. No published recipe, spawned node,
 ## collider, material or movement is changed by asking for these parts.
-func make_paired_door_preview(recipe: int, entry_top := 0., front_only := false, clear_glazing := false) -> Dictionary:
+func make_paired_door_preview(recipe: int, entry_top := 0., front_only := false, clear_glazing := false, finish_floor_reference := 0.) -> Dictionary:
     if not RuralFacade.is_valid(recipe) or RuralFacade.profile(recipe,true,false)!=RuralFacade.DOOR_PAIRED:
         return {}
     var stock_cut := RuralFacade.aperture(RuralFacade.DOOR_PAIRED,true)
     if not is_finite(entry_top) or (entry_top!=0. and (entry_top<stock_cut.end.y or entry_top>3.40)):
         return {}
-    var shell := _make(0,false,true,recipe,true,true,entry_top,front_only,clear_glazing)
+    var top := entry_top if entry_top>0. else stock_cut.end.y
+    if not is_finite(finish_floor_reference) or finish_floor_reference<0.             or (finish_floor_reference>0. and (not front_only or finish_floor_reference<stock_cut.position.y             or top-.100-(finish_floor_reference+.008)<2.0)):
+        return {}
+    var shell := _make(0,false,true,recipe,true,true,entry_top,front_only,clear_glazing,finish_floor_reference)
     if not shell or _door_parts.size()!=(3 if front_only else 6) or not shell.has_meta("rural_facade_id"):
         if shell:
             shell.free()
@@ -59,16 +63,17 @@ func make_paired_door_preview(recipe: int, entry_top := 0., front_only := false,
 
 func make(style: int, legacy_finish := true, use_trim := false, recipe := -1,
         roof_variants := true) -> MeshInstance3D:
-    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false,0.,false,false)
+    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false,0.,false,false,0.)
 
 
 func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
-        roof_variants: bool, split_paired_preview: bool, entry_top: float, front_only: bool, clear_glazing: bool) -> MeshInstance3D:
+        roof_variants: bool, split_paired_preview: bool, entry_top: float, front_only: bool, clear_glazing: bool, finish_floor_reference: float) -> MeshInstance3D:
     _door_parts.clear()
     _split_paired_preview = split_paired_preview
     _preview_entry_top = entry_top if split_paired_preview else 0.
     _front_preview_only = split_paired_preview and front_only
     _clear_glass_preview = split_paired_preview and clear_glazing
+    _finish_floor_reference = finish_floor_reference if split_paired_preview else 0.
     var authored := use_trim and _load_trim()
     var modular := authored and RuralFacade.is_valid(recipe)
     var design_style := RuralFacade.silhouette_style(recipe) if modular else style
@@ -152,6 +157,7 @@ func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
     _preview_entry_top = 0.
     _front_preview_only = false
     _clear_glass_preview = false
+    _finish_floor_reference = 0.
     if authored:
         home.set_meta("authored_village_trim",true)
     if modular:
@@ -291,11 +297,24 @@ func _recipe_door(yaw: float, x: float, cut: Rect2, profile: int, timber: Color)
     var panel := Color(.53,.40,.31,.15)
     # A dark base backstops the two-leaf seam. All the wood sits in the reveal.
     var split := _split_paired_preview and profile==RuralFacade.DOOR_PAIRED and (not _front_preview_only or is_zero_approx(yaw))
+    var leaf_center := y
+    var leaf_height := h-.11
+    var back_height := h-.075
+    var back_center := y
+    if split and _finish_floor_reference>0.:
+        var leaf_bottom := _finish_floor_reference+.008
+        var leaf_top := cut.end.y-.10
+        leaf_height = leaf_top-leaf_bottom
+        leaf_center = (leaf_top+leaf_bottom)*.5
+        # Closed seam backing follows the refitted leaf, with only a tiny
+        # overlap at its top/bottom; it is never rendered in the open pose.
+        back_height = leaf_height+.010
+        back_center = leaf_center
     var previous := st
     if split:
         st = SurfaceTool.new()
         st.begin(Mesh.PRIMITIVE_TRIANGLES)
-    box(Vector3(x,y,3.765),Vector3(w-.10,h-.075,.04),Color(.12,.08,.061,.12),yaw)
+    box(Vector3(x,back_center,3.765),Vector3(w-.10,back_height,.04),Color(.12,.08,.061,.12),yaw)
     if split:
         _save_door_part(previous,yaw,"backing",Vector3.ZERO)
     if profile==RuralFacade.DOOR_PAIRED:
@@ -304,14 +323,14 @@ func _recipe_door(yaw: float, x: float, cut: Rect2, profile: int, timber: Color)
                 st = SurfaceTool.new()
                 st.begin(Mesh.PRIMITIVE_TRIANGLES)
             var leaf: float = x+side*w*.226
-            box(Vector3(leaf,y,3.827),Vector3(w*.418,h-.11,.082),timber,yaw,0.,true)
+            box(Vector3(leaf,leaf_center,3.827),Vector3(w*.418,leaf_height,.082),timber,yaw,0.,true)
             for dy in [-.44,.43]:
-                box(Vector3(leaf,y+dy,3.88),Vector3(w*.32,.078,.027),panel,yaw,0.,true)
-            box(Vector3(leaf-side*.13,y-.08,3.903),Vector3(.076,.038,.04),Color(.54,.37,.21,.12),yaw)
+                box(Vector3(leaf,leaf_center+dy,3.88),Vector3(w*.32,.078,.027),panel,yaw,0.,true)
+            box(Vector3(leaf-side*.13,leaf_center-.08,3.903),Vector3(.076,.038,.04),Color(.54,.37,.21,.12),yaw)
             if split:
                 # The mesh remains in shell-reference coordinates, so the
                 # exact closed pose requires no vertex-space resampling.
-                var pivot := Vector3(leaf+side*w*.418*.5,y,3.827)
+                var pivot := Vector3(leaf+side*w*.418*.5,leaf_center,3.827)
                 _save_door_part(previous,yaw,"leaf_left" if side<0 else "leaf_right",pivot)
     else:
         box(Vector3(x,y,3.829),Vector3(w-.122,h-.11,.079),timber,yaw,0.,true)
