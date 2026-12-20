@@ -4,6 +4,9 @@ var half_extent := 100.0
 var cell_size := 4.0
 var grid_size := 50
 var grids: Dictionary = {}
+const DisconnectionMemo = preload("res://src/tactical/route_disconnection_memo.gd")
+var disconnection_memos := {}
+var native_path_queries := 0
 var by_unit := {}
 var last_expiry := -3
 var expired: Array[Vector3i] = []
@@ -36,12 +39,14 @@ func rebuild(obstacles: Array) -> void:
     revision+=1
     grids.clear()
     obstacle_cells.clear()
+    disconnection_memos.clear()
     reservations.clear()
     by_unit.clear()
     paths.clear()
     last_expiry = -3
     for kind in definitions:
         paths[kind] = {}
+        disconnection_memos[kind] = DisconnectionMemo.new()
         grids[kind] = _build_grid(obstacles, routing_clearance(kind),kind)
         if terrain:
             _apply_costs(kind)
@@ -102,6 +107,11 @@ func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: in
     var start := nearest_open(grid,to_cell(from))
     var finish := nearest_open(grid,to_cell(to))
     if start.x < 0 or finish.x < 0: return result
+    var memo: DisconnectionMemo = disconnection_memos.get(kind,disconnection_memos.get("infantry"))
+    if memo:
+        memo.sync(revision)
+        if memo.proves_disconnected(start,finish):
+            return result
     var cache: Dictionary = paths.get(kind,{}) if risk.is_empty() else {}
     var pair := Vector4i(start.x,start.y,finish.x,finish.y)
     if not cache.has(pair):
@@ -113,7 +123,10 @@ func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: in
             if grid.region.has_point(cell) and not grid.is_point_solid(cell):
                 previous[cell] = grid.get_point_weight_scale(cell)
                 grid.set_point_weight_scale(cell,previous[cell]*risk[cell])
+        native_path_queries+=1
         cache[pair] = grid.get_id_path(start,finish)
+        if memo and cache[pair].is_empty():
+            memo.observe_failure(grid,start,finish)
         for cell in previous:
             grid.set_point_weight_scale(cell,previous[cell])
     else:
