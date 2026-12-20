@@ -482,6 +482,18 @@ func _clean_tracers(dt: float) -> void:
 		else:
 			_draw_streak(item)
 
+var pending_arrival_reason := ""
+
+func cancel_pending_reinforcement() -> bool:
+	if not active_admission_enabled() or ended or dispatch.is_empty():
+		return false
+	# The pilot charges only on successful whole-group placement.
+	dispatch = {}
+	eta = 0.
+	pending_arrival_reason = ""
+	feedback = "Reinforcement cancelled / no CP spent"
+	return true
+
 func purchase(category: String, title: String) -> bool:
 	var offer: Dictionary = purchases.get(category,{}).get(title,{})
 	if ended or not campaign.is_empty() or not dispatch.is_empty() or offer.is_empty():
@@ -496,6 +508,7 @@ func purchase(category: String, title: String) -> bool:
 	elif not can_admit(offer.count) or not objectives.spend(0,offer.cost):
 		return false
 	dispatch = offer
+	pending_arrival_reason = ""
 	eta = offer.delay
 	return true
 
@@ -511,10 +524,12 @@ func _deliver(dt: float) -> void:
 	var slots := Entry.positions(self,group,0)
 	if slots.size()!=group.size():
 		eta = 1.
+		pending_arrival_reason = "Waiting for space"
 		feedback = "Entry blocked / waiting for room"
 		return
 	if active_admission_enabled() and not objectives.spend(0,dispatch.cost):
 		eta = 1.
+		pending_arrival_reason = "Waiting for command points"
 		feedback = "Points unavailable / waiting to deploy"
 		return
 	var fresh := 1
@@ -528,6 +543,7 @@ func _deliver(dt: float) -> void:
 			units.back().kit.squad = fresh
 	statistics.record_reinforcement(0)
 	dispatch = {}
+	pending_arrival_reason = ""
 	feedback = "Arrived at south deployment zone"
 
 func _physics_process(dt: float) -> void:

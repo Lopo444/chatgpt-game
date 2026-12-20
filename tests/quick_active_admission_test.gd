@@ -14,9 +14,18 @@ func run() -> void:
     f.unit_limit=count
     var initial: float=f.objectives.command_points[0]
     var passed := true
+    var cancel_btn := f.hud.menu.get_node_or_null("CancelPendingReinforcement") as Button
     if not f.active_admission_enabled():
-        passed = not f.purchase("Infantry","Soldier") and f.objectives.command_points[0]==initial and f.dispatch.is_empty()
+        passed = cancel_btn==null and not f.cancel_pending_reinforcement() and not f.purchase("Infantry","Soldier") and f.objectives.command_points[0]==initial and f.dispatch.is_empty()
     else:
+        passed = cancel_btn!=null and not cancel_btn.visible and f.purchase("Infantry","Soldier")
+        if cancel_btn:
+            f.hud.refresh(.1)
+            passed = passed and cancel_btn.visible
+            cancel_btn.pressed.emit()
+            f.hud.refresh(.1)
+            passed = passed and not cancel_btn.visible
+        passed = passed and f.dispatch.is_empty() and f.objectives.command_points[0]==initial             and f.eta==0. and not f.cancel_pending_reinforcement()
         var unit: TacticalUnit=f.units[-1]
         unit.medical.state="down"
         unit.carrier=1
@@ -28,7 +37,7 @@ func run() -> void:
         var id:=unit.tactical_id
         passed = passed and f.purchase("Infantry","Soldier") and not f.purchase("Infantry","Soldier")
         f._deliver(10.)
-        passed = passed and not f.dispatch.is_empty() and f.units.size()==count and f.objectives.command_points[0]==initial
+        passed = passed and f.pending_arrival_reason=="Waiting for space" and not f.dispatch.is_empty() and f.units.size()==count and f.objectives.command_points[0]==initial
         unit.alive=false
         unit.collision_layer=0
         passed = passed and f.can_admit(1) and f.active_roster_size()==count-1
@@ -39,7 +48,7 @@ func run() -> void:
         f.battlefield_half=original_half
         f.objectives.command_points[0]=0.
         f._deliver(2.)
-        passed = passed and not f.dispatch.is_empty() and f.units.size()==count and f.objectives.command_points[0]==0.
+        passed = passed and not f.dispatch.is_empty() and f.units.size()==count and f.objectives.command_points[0]==0. and f.pending_arrival_reason=="Waiting for command points"
         f.objectives.command_points[0]=initial
         f._deliver(2.)
         passed = passed and f.dispatch.is_empty() and f.units.size()==count+1 and f.units[-1].tactical_id==count+1 \

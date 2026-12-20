@@ -15,6 +15,7 @@ var menu_frame: PanelContainer
 var strip_frame: PanelContainer
 var drawer_toggle: Button
 var request_button: Button
+var cancel_reserve_button: Button
 var map_title := Label.new()
 var squad_list := VBoxContainer.new()
 var squad_buttons: Dictionary = {}
@@ -176,6 +177,11 @@ func setup(game) -> void:
 				var spec: Dictionary = field.purchases[category][title]
 				var b := action(menu,"%s   /   %d" % [title,spec.cost],buy.bind(category,title),"%d units   /   %d seconds to south zone" % [spec.count,spec.delay])
 				buttons[b] = spec
+		if field.active_admission_enabled():
+			cancel_reserve_button = action(menu,"Cancel waiting order",func(): field.cancel_pending_reinforcement(),
+				"Discard a pending reinforcement. Command points have not been spent.")
+			cancel_reserve_button.name="CancelPendingReinforcement"
+			cancel_reserve_button.hide()
 		action(menu,"Pause / resume",toggle_pause,"Space   /   Queue before resuming")
 	else:
 		support = OptionButton.new()
@@ -675,7 +681,9 @@ func refresh(dt: float) -> void:
 		status.text = "RESERVES     %d CP" % obj.command_points[0]
 		hover.set_copy(drawer_toggle,"Reinforcements","%d CP available  /  Show or hide reserves" % obj.command_points[0])
 		if not field.dispatch.is_empty():
-			status.text += "   /   %ds" % ceili(field.eta)
+			status.text += "   /   "+field.pending_arrival_reason if field.active_admission_enabled() and not field.pending_arrival_reason.is_empty() else "   /   %ds" % ceili(field.eta)
+		if cancel_reserve_button:
+			cancel_reserve_button.visible = not field.dispatch.is_empty() and not field.ended
 		for b in buttons:
 			b.disabled = field.ended or not field.dispatch.is_empty() or buttons[b].cost>obj.command_points[0] or (not field.can_queue_roster(buttons[b].count) if field.active_admission_enabled() else not field.can_admit(buttons[b].count))
 	elif field.host:
