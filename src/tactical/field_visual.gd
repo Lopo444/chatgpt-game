@@ -130,10 +130,20 @@ func track_target(dt: float) -> void:
 
 func advance(velocity: Vector3, dt: float) -> void:
     if motion:
+        if not player.active:
+            # An inactive mixer cannot render or solve a pose. Keep only its
+            # existing teardown; do not query camera or measure a distance.
+            if motion.detail_possible and motion.close_arm:
+                motion.release_detail()
+            if pose_clock.visible_last:
+                pose_clock.deactivate()
+            if motion.feet.influence>0.:
+                motion.feet.release()
+            return
         var camera := get_viewport().get_camera_3d()
         var distance := global_position.distance_squared_to(camera.global_position) if camera else 0.0
         motion.detail_step(get_parent(),distance,dt)
-        var sample_time := pose_clock.budget(distance,dt,player.active)
+        var sample_time := pose_clock.budget(distance,dt,true)
         if sample_time>0.:
             if pose_clock.reentry:
                 motion.resume_pose(get_parent())
@@ -145,8 +155,6 @@ func advance(velocity: Vector3, dt: float) -> void:
             motion.step(get_parent(),velocity.length(),sample_time)
             # The detailed mixer owns one procedural solve per sample.
             motion.sample(sample_time)
-        elif not player.active and motion.feet.influence>0.:
-            motion.feet.release()
         return
     var moving := velocity.length_squared() > 0.01
     if gear:

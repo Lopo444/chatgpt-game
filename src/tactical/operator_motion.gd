@@ -365,13 +365,26 @@ func start(key: String, speed := 1.0, fade := 0.12, restart := false) -> void:
             player.seek(0)
     player.speed_scale = speed
 
+const LOCOMOTION_CLIPS := {
+    "dash": &"ops/dash", "run": &"ops/run", "march": &"ops/march",
+    "sneak": &"ops/sneak", "crawl": &"ops/crawl",
+}
+const LOCOMOTION_PACE := {
+    "dash": 6.4, "run": 4.2, "march": 1.8, "sneak": 1.65, "crawl": .95,
+}
+
 func start_locomotion(key: String, speed: float, fade: float) -> void:
-    var next := StringName("ops/"+key)
+    var next: StringName = LOCOMOTION_CLIPS[key]
+    var previous := player.current_animation
+    if previous==next:
+        player.speed_scale=speed
+        return
     var phase := -1.
-    if player.current_animation in Continuity.STANDING and next in Continuity.STANDING:
-        phase=Continuity.transfer_phase(player.current_animation,next,
+    if previous in Continuity.STANDING and next in Continuity.STANDING:
+        phase=Continuity.transfer_phase(previous,next,
             player.current_animation_position,player.current_animation_length)
-    start(key,speed,fade)
+    player.play(next,fade)
+    player.speed_scale=speed
     if phase>=0.:
         var clip := player.get_animation(next)
         if clip.loop_mode==Animation.LOOP_LINEAR:
@@ -442,8 +455,8 @@ func step(unit, speed: float, dt: float) -> void:
         var aim: bool = unit.possessed or intent>.38 or unit.target!=null or unit.cooldown_left>0
         start(["aim" if aim else "ready","low","flat"][stance])
     else:
-        var key: String = [standing_gait,"sneak","crawl"][stance]
-        var pace: float = {"dash":6.4,"run":4.2,"march":1.8,"sneak":1.65,"crawl":0.95}[key]
+        var key := standing_gait if stance==0 else ("sneak" if stance==1 else "crawl")
+        var pace: float = LOCOMOTION_PACE[key]
         stride = lerpf(stride,clampf(speed/pace,.43,1.6),1.-exp(-dt*17.))
         start_locomotion(key,stride,.16 if stance!=0 else .105)
 
