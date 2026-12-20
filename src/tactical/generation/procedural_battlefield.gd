@@ -36,6 +36,7 @@ var biome:="temperate"
 var seed_value:=1
 const District = preload("res://src/tactical/generation/district.gd")
 var district: District
+const LandformFinish := preload("res://src/tactical/generation/ground_landform_finish.gd")
 const Landscape = preload("res://src/tactical/generation/landscape.gd")
 const RuralFacade := preload("res://src/tactical/generation/rural_facade_catalog.gd")
 const DwellingFit := preload("res://src/tactical/generation/rural_dwelling_fit.gd")
@@ -338,6 +339,11 @@ func _create_heightfield() -> void:
         if surface:
             surface.set_shader_parameter("atlas",district.texture())
             surface.set_shader_parameter("span",half_extent*2)
+            if district_version>=5 and landscape.preset!="performance" and LandformFinish.FLAG in OS.get_cmdline_user_args():
+                var landforms := LandformFinish.bake(vertices,resolution,half_extent)
+                if landforms:
+                    surface.set_shader_parameter("landform_map",ImageTexture.create_from_image(landforms))
+                    surface.set_shader_parameter("landform_finish",true)
             var water_atlas := district.water_texture()
             if water_atlas:
                 surface.set_shader_parameter("water_atlas",water_atlas)

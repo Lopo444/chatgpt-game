@@ -15,6 +15,8 @@ uniform sampler2D paving_data : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float span = 0.0;
 uniform bool mapped = false;
 uniform bool near_surfaces = false;
+uniform bool landform_finish = false;
+uniform sampler2D landform_map : repeat_disable, filter_linear;
 uniform sampler2D farm_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D farm_normal : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -297,6 +299,20 @@ void fragment() {
             vec3 lawn = vec3(.127,.154,.064)*(.71+.49*field);
             if(OUTPUT_IS_SRGB) lawn = sqrt(lawn);
             ALBEDO = mix(ALBEDO,lawn,.49*land_blend);
+        }
+        // Contrast the same meadow material according to local landform.
+        // Never recolor crop rows, farm soil, access tracks or the water mask.
+        if (landform_finish && !crop && !arid && climate_surface==0 && snow<.1 &&
+                zone.a>.49 && zone.a<.94 && zone.r<.15 && access_signal<.02) {
+            float eye_grade = (1.-smoothstep(15.,38.,camera_height)) *
+                (1.-smoothstep(53.,150.,view_distance)) * land_blend;
+            if (eye_grade>.02) {
+                vec2 form = texture(landform_map,ground/span+.5).rg;
+                vec3 sheltered = vec3(.88,.97,.92);
+                vec3 exposed = vec3(1.09,1.04,.94);
+                ALBEDO *= mix(vec3(1.),mix(vec3(1.),sheltered,form.r)*mix(vec3(1.),exposed,form.g),eye_grade);
+                ROUGHNESS = clamp(ROUGHNESS+eye_grade*(.045*form.g-.075*form.r),.0,1.);
+            }
         }
         if (access_signal>.015) {
             float edge_breakup = (field-.50)*.11+grain*.13;
