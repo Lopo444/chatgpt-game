@@ -27,6 +27,19 @@ func _initialize() -> void:
 		var slot := row(str(i),[Vector2(0,80.),Vector2(0,z),Vector2(2,z)])
 		checks.append(not expanded.reserve(i+1,[slot],.55).is_empty())
 	checks.append(expanded.size()==36)
+	var stable_group := Plan.new()
+	var requests: Array[Dictionary] = [
+		{"actor_id":12,"radius":.55,"routes":[b,a]},
+		{"actor_id":4,"radius":.55,"routes":[a,b]},
+		{"actor_id":55,"radius":.55,"routes":[a,b]}]
+	var reserved := stable_group.reserve_group(requests)
+	checks.append(reserved.assigned.keys()==[4,12] and reserved.waiting==PackedInt64Array([55]))
+	checks.append(reserved.assigned[4].id=="a" and reserved.assigned[12].id=="b")
+	var reverse_group := Plan.new()
+	requests.reverse()
+	checks.append(reverse_group.reserve_group(requests)==reserved)
+	checks.append(stable_group.reserve_group([requests[0],requests[0]]).is_empty() and stable_group.size()==2)
+	checks.append(stable_group.release(4) and stable_group.reserve_group([requests[0]]).assigned.has(55))
 	var failures := checks.count(false)
 	print("Indoor route capacity checks=",checks.size()," failures=",failures)
 	if failures:

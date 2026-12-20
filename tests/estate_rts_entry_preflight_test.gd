@@ -59,15 +59,14 @@ func check_estate_hits(field, trial, opened: bool) -> void:
 	check(clear>0,"At least one authored candidate is reachable in both directions on the real fitted estate")
 	print("Estate RTS preflight bidirectional_candidates=",clear," of ",rows.size())
 	var occupancy := ROOM_CAPACITY.new()
-	var assigned: Array[Dictionary] = []
-	# Loop bounded only by the number of physically audited spots.
-	for attempt in range(1,provisioned.size()+1):
-		var chosen: Dictionary = occupancy.reserve(attempt,provisioned,capsule.radius)
-		if chosen.is_empty():
-			break
-		assigned.append(chosen)
-	check(assigned.size()>=2,"At least two independent estate positions leave every booked exit clear")
-	if not assigned.is_empty():
+	var squad: Array[Dictionary] = []
+	for attempt in range(1,6):
+		squad.append({"actor_id":attempt,"routes":provisioned,"radius":capsule.radius})
+	var allocation := occupancy.reserve_group(squad)
+	check(allocation.assigned.size()>=2,"At least two independent estate positions leave every booked exit clear")
+	check(allocation.assigned.size()+allocation.waiting.size()==squad.size(),"Overflow remains queued outside the audited room")
+	if not allocation.assigned.is_empty():
 		check(occupancy.release(1) and not occupancy.reserve(99,provisioned,capsule.radius).is_empty(),
 			"Leaving the estate makes room on a certified path")
-	print("Estate route-derived fit: assigned=",assigned.size()," from ",provisioned.size()," preflighted routes")
+	print("Estate squad room fit: assigned=",allocation.assigned.size()," queued=",allocation.waiting.size(),
+		" from ",provisioned.size()," preflighted routes")

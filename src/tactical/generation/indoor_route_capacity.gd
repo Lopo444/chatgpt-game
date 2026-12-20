@@ -36,6 +36,40 @@ func reserve(unit_id: int, rows: Array[Dictionary], radius: float) -> Dictionary
 		_holds[unit_id] = {"id":chosen.id,"route":chosen.route.duplicate(),"radius":radius}
 	return chosen
 
+## Allocate as many safe spaces as geometry supports. Invalid input is
+## rejected before mutating existing holds. Valid overflow stays unassigned
+## outside; the caller may choose when to try again.
+func reserve_group(requests: Array[Dictionary]) -> Dictionary:
+	var validated: Array[Dictionary] = []
+	var seen := {}
+	for request in requests:
+		var id: Variant = request.get("actor_id")
+		var radius: Variant = request.get("radius")
+		var rows: Variant = request.get("routes")
+		if not id is int or id<=0 or seen.has(id) or not (radius is float or radius is int) 				or not is_finite(float(radius)) or radius<=0. or not rows is Array:
+			return {}
+		var route_rows: Array[Dictionary] = []
+		for row in rows:
+			if not row is Dictionary:
+				return {}
+			route_rows.append(row)
+		seen[id] = true
+		validated.append({"actor_id":id,"radius":float(radius),"routes":route_rows})
+	validated.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.actor_id<b.actor_id)
+	var assigned := {}
+	var waiting := PackedInt64Array()
+	for request in validated:
+		var id: int = request.actor_id
+		if _holds.has(id):
+			continue
+		var chosen := reserve(id,request.routes,request.radius)
+		if chosen.is_empty():
+			waiting.append(id)
+		else:
+			assigned[id] = chosen
+	return {"assigned":assigned,"waiting":waiting}
+
+
 func release(unit_id: int) -> bool:
 	return _holds.erase(unit_id)
 

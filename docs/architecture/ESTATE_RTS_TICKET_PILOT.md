@@ -61,3 +61,11 @@ The optional review can mark the certified center of the entry ramp
 with a small cyan ring. The marker is projected onto actual floor/ramp
 collision in the physics tick and hidden during a walking ticket.
 It does not add any collider, move a unit, or make a route eligible.
+
+The batch allocation fixture supplies five stable candidate identities
+to the same physically preflighted estate. Three get compatible holds;
+two remain unassigned outside. Allocation is independent of selection
+order, malformed batches make no new claims, and a freed hold can be
+claimed on a later attempt. This proves the group geometry and ownership
+policy only. The user-facing paused controller still walks one real pawn
+at a time and has no stock battle group-entry command.
