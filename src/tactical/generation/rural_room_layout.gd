@@ -48,6 +48,16 @@ static func part(kind: String, center: Vector2, size: Vector2, facing := false) 
         "bounds":Rect2(center-size*.5,size)}
 
 static func mesh_for(plan: Dictionary) -> ArrayMesh:
+    return _mesh_for(plan,true)
+
+
+## Prop-only version for real rooms with their own authored floors and shells.
+## Keeps the original prop geometry and material data exactly the same.
+static func furniture_mesh_for(plan: Dictionary) -> ArrayMesh:
+    return _mesh_for(plan,false)
+
+
+static func _mesh_for(plan: Dictionary, include_cutaway_surfaces: bool) -> ArrayMesh:
     if plan.is_empty():
         return null
     var builder := SurfaceTool.new()
@@ -58,22 +68,23 @@ static func mesh_for(plan: Dictionary) -> ArrayMesh:
     var dark := wood.darkened(.25)
     var finish: Color = [Color("9b7552"),Color("675846"),Color("412b21")][plan.variant]
     var plaster := Color("c7bba4")
-    var boards := clampi(ceili(rect.size.x/.23),1,48)
-    var pitch := rect.size.x/float(boards)
-    for i in boards:
-        var tone := .84 + float((i*19+int(plan.variant)*7)%13)*.025
-        var stain := Color(wood.r*tone,wood.g*tone,wood.b*tone,1.)
-        box(builder,cube,Vector3(rect.position.x+pitch*(i+.5),.045,0.),
-            Vector3(pitch-.008,.09,rect.size.y),stain)
-    # Low perimeter trim makes the room footprint legible in a cutaway;
-    # both centered thresholds stay open in the visual model.
-    for side in [-1.,1.]:
-        box(builder,cube,Vector3(side*(rect.size.x*.5-.055),.235,0.),
-            Vector3(.11,.32,rect.size.y),plaster)
-        var apron := (rect.size.x-AISLE_WIDTH)*.5
-        for wing in [-1.,1.]:
-            box(builder,cube,Vector3(wing*(AISLE_WIDTH*.5+apron*.5),.235,side*(rect.size.y*.5-.055)),
-                Vector3(apron,.32,.11),plaster)
+    if include_cutaway_surfaces:
+        var boards := clampi(ceili(rect.size.x/.23),1,48)
+        var pitch := rect.size.x/float(boards)
+        for i in boards:
+            var tone := .84 + float((i*19+int(plan.variant)*7)%13)*.025
+            var stain := Color(wood.r*tone,wood.g*tone,wood.b*tone,1.)
+            box(builder,cube,Vector3(rect.position.x+pitch*(i+.5),.045,0.),
+                Vector3(pitch-.008,.09,rect.size.y),stain)
+        # Low perimeter trim makes the room footprint legible in a cutaway;
+        # both centered thresholds stay open in the visual model.
+        for side in [-1.,1.]:
+            box(builder,cube,Vector3(side*(rect.size.x*.5-.055),.235,0.),
+                Vector3(.11,.32,rect.size.y),plaster)
+            var apron := (rect.size.x-AISLE_WIDTH)*.5
+            for wing in [-1.,1.]:
+                box(builder,cube,Vector3(wing*(AISLE_WIDTH*.5+apron*.5),.235,side*(rect.size.y*.5-.055)),
+                    Vector3(apron,.32,.11),plaster)
     for item in plan.props:
         var p: Vector2 = item.center
         var size: Vector2 = item.size
