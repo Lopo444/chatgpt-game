@@ -32,7 +32,7 @@ func run() -> void:
 			print(region," has no water witness")
 			f.free()
 			continue
-		check(bool(material.get_shader_parameter("stream_flow_enabled"))==not stock,"Real field failed to apply requested flow budget.")
+		check((material.get_shader_parameter("stream_flow_enabled")==true)==not stock,"Real field failed to apply requested flow budget.")
 		var near_samples := 0
 		var worst_color_jump := 0.
 		var image: Image=d.render_water
