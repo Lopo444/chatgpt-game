@@ -22,7 +22,9 @@ const FURNITURE_COLLISION := preload("res://src/tactical/generation/rural_room_f
 const FURNITURE_ART := preload("res://src/tactical/generation/estate_furnishing_art.gd")
 var _profile_hits := false
 var _hit_bounds: AABB
+const PREPARED := preload("res://src/tactical/generation/structure_prepared_panels.gd")
 var _window_plan: Dictionary = {}
+var _window_shapes: RefCounted
 var _leaves: Array[StaticBody3D] = []
 var _backing: StaticBody3D
 
@@ -170,6 +172,10 @@ func prepare_estate(field) -> bool:
                 compound.free()
                 return _skip("visual window apertures did not compile for the experimental profile")
             optical_pose = body.global_transform.translated_local(Vector3.UP*floor_y)
+            _window_shapes = PREPARED.prepare(_window_plan,optical_pose)
+            if not _window_shapes:
+                compound.free()
+                return _skip("cannot prepare the validated window shapes")
     var leaves: Array[StaticBody3D] = []
     leaves.assign(built.leaves)
     if PAIRED_BACKING.try_toggle(leaves[0],leaves[1],built.backing)!=LEAF.Toggle.CLOSED:
@@ -252,25 +258,23 @@ func _window_aware_obstruction(origin: Vector3, finish: Vector3) -> Dictionary:
     var b := pose_inv*finish
     if not _hit_bounds.has_point(a) and not _hit_bounds.has_point(b)             and _hit_bounds.intersects_segment(a,b)==null:
         return {"state":1}
-    var result := PANEL_QUERY.query(_window_plan,origin,finish,optical_pose,true)
-    if result.state==0:
-        return result
+    if not is_instance_valid(_window_shapes):
+        return {"state":0}
     if _leaves.size()!=2 or not is_instance_valid(_backing):
         return {"state":0}
-    var pieces: Array[StaticBody3D] = _leaves.duplicate()
-    if _backing.visible:
-        pieces.append(_backing)
-    for piece: StaticBody3D in pieces:
+    var nearest: float = _window_shapes.fraction(origin,finish)
+    for piece: StaticBody3D in _leaves:
         if not is_instance_valid(piece) or piece.collision_layer!=LAYER or not shell.is_ancestor_of(piece):
             return {"state":0}
-        var collider := piece.get_node_or_null("BackingCollider" if piece==_backing else "LeafCollider") as CollisionShape3D
+        var collider := piece.get_node_or_null("LeafCollider") as CollisionShape3D
         if not collider or collider.disabled or not collider.shape is BoxShape3D:
             return {"state":0}
-        var hit := PANEL_QUERY.query({"boxes":[{"id":String(piece.name),
-            "role":"door","center":Vector3.ZERO,"size":collider.shape.size}]},
-            origin,finish,collider.global_transform)
-        if hit.state==0:
-            return hit
-        if hit.state==2 and (result.state==1 or hit.distance<result.distance):
-            result = hit
-    return result
+        nearest = minf(nearest,PREPARED.collider_fraction(collider,origin,finish))
+    if _backing.visible:
+        var collider := _backing.get_node_or_null("BackingCollider") as CollisionShape3D
+        if not collider or collider.disabled or not collider.shape is BoxShape3D or _backing.collision_layer!=LAYER:
+            return {"state":0}
+        nearest = minf(nearest,PREPARED.collider_fraction(collider,origin,finish))
+    if not is_finite(nearest):
+        return {"state":1}
+    return {"state":2,"point":origin.lerp(finish,nearest),"distance":origin.distance_to(finish)*nearest}

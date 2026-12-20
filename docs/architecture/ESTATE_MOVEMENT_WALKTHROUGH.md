@@ -86,3 +86,18 @@ The actual indexed estate test covers just inside and outside the top,
 bottom and one jamb at 5 mm offsets, plus closed/open center door and fixed
 header controls. Ordinary damage rules, visual effects, rooms outside the
 pilot, and normal gameplay are not adjusted. No FPS improvement is claimed.
+
+The calibrated window variant prevalidates its static panels at profile
+installation. Bounds are grouped by wall face or role. Each query rejects
+irrelevant groups and scans their stored native AABBs instead of repeatedly
+validating and allocating shape rows. Pose changes or ineligible fields
+still take the stock fallback. 840 reference-equivalence segments passed
+(including window edge samples; nearest hit tolerance 0.2 mm).
+
+Repeat the isolated query-cost check with the same review and calibration
+flags and `--script res://tests/estate_hit_query_benchmark.gd`. On the
+current Windows test machine, the 720-query median was about 81 ms for
+the initial calibrated implementation, 5.5–6.5 ms after caching and grouping,
+and 4.4–5.5 ms for the simpler movement-shape query. The calibrated hit count
+was unchanged by optimization; the simpler path has different coverage.
+This is a headless query microbenchmark, not whole-game FPS.
