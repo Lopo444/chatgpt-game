@@ -1,8 +1,7 @@
 extends "res://tests/live_estate_native_controller_test.gd"
 
 const CLEAR := preload("res://src/tactical/generation/structure_traversal_clearance.gd")
-const SLOTS := preload("res://src/tactical/generation/indoor_interaction_slots.gd")
-const WALKIN_FIXTURE := preload("res://src/tactical/generation/cottage_walkin_fixture.gd")
+const POINTS := preload("res://src/tactical/generation/estate_traversal_points.gd")
 
 func check_estate_hits(field, trial, opened: bool) -> void:
 	super.check_estate_hits(field,trial,opened)
@@ -42,14 +41,11 @@ func check_estate_hits(field, trial, opened: bool) -> void:
 	var size: Vector3 = trial.profile_size()
 	var lot := Vector2(trial.stock.position.x,trial.stock.position.z)
 	var layout := ESTATE.ROOM.furnish(Vector2(size.x,size.z),ESTATE.SEED,lot)
-	var rows := SLOTS.build({"version":WALKIN_FIXTURE.VERSION,"size":size,"door_x":0.,"layout":layout},
-		"estate-69",top,true)
+	var rows := POINTS.build(layout,"estate-69",size,top,true)
+	check(POINTS.build(layout,"estate-69",size,top,false).is_empty(),"Unregistered plans yield no traversal descriptor")
 	var clear := 0
 	for row in rows:
-		var hold: Vector3 = row.hold
-		var approach: Vector3 = row.approach
-		var aisle := Vector3(0.,top,approach.z)
-		var route := PackedVector3Array([sill[0],sill[1],pose*aisle,pose*approach,pose*hold])
+		var route := POINTS.world_route(row.local_route,pose)
 		if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
 			route.reverse()
 			if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
