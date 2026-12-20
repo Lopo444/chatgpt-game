@@ -3,7 +3,10 @@ extends RefCounted
 const FLAG := "--rts-command-clarity"
 const SHOW_MS := 2700
 const ENDPOINT_LIMIT := 12
-const STATES := ["In building", "Waiting", "Moving", "Holding"]
+enum State { IN_BUILDING, WAIT_ROUTE, WAIT_PASSAGE, MOVING, READY, HOLDING, ABOARD }
+const STATES := ["In building", "Waiting for route", "Waiting for passage", "Moving", "Route ready", "Holding", "Aboard vehicle"]
+const SHORT := ["inside", "route wait", "passage wait", "moving", "ready", "holding", "aboard"]
+const ORDER := [State.WAIT_PASSAGE, State.WAIT_ROUTE, State.MOVING, State.READY, State.HOLDING, State.IN_BUILDING, State.ABOARD]
 var selection_key := ""
 var expires_at := 0
 var receipt_line := ""
@@ -17,40 +20,81 @@ static func key(units: Array) -> String:
 			ids.append(str(unit.get_instance_id()))
 	return ",".join(ids)
 
-static func unit_state(unit) -> int:
-	if unit.seated:
-		return 0
-	if unit.stuck_seconds>1. or (not unit.auto_route.is_empty() and unit.auto_route.reason not in ["active","nearby"]):
-		return 1
-	return 2 if unit.path_index<unit.path.size() else 3
+static func friendly(unit) -> bool:
+	return is_instance_valid(unit) and unit.team==0 and unit.deployed()
 
-static func selection_line(units: Array) -> String:
-	var counts := [0,0,0,0]
+static func unit_state(unit) -> int:
+	if unit.carrier>0:
+		return State.ABOARD
+	if unit.seated:
+		return State.IN_BUILDING
+	var path_active: bool = unit.path_index<unit.path.size()
+	if path_active and unit.get_meta("squad_traffic_waiting",false)==true:
+		return State.WAIT_PASSAGE
+	if not path_active and unit.task=="Hold" and unit.autonomy==0:
+		return State.HOLDING
+	var reason: String = unit.auto_route.get("reason","")
+	if (not reason.is_empty() and reason not in ["active","nearby"]) or unit.stuck_seconds>1. or unit.task=="Await Route":
+		return State.WAIT_ROUTE
+	if Vector2(unit.velocity.x,unit.velocity.z).length_squared()>.01:
+		return State.MOVING
+	return State.READY if path_active else State.HOLDING
+
+static func ownership(unit, orders = null) -> String:
+	if unit.possessed:
+		return "Direct control"
+	if orders and is_instance_valid(orders.actor) and orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.task!="Hold" and unit.kit.squad==orders.actor.kit.squad:
+		return "Following player"
+	if unit.intent.is_finite():
+		return "Player order"
+	return ["Manual","Assisted","Autonomous"][clampi(unit.autonomy,0,2)]
+
+static func selection_parts(units: Array) -> PackedStringArray:
+	var counts := [0,0,0,0,0,0,0]
 	var empty := 0
 	for unit in units:
-		if is_instance_valid(unit) and unit.deployed():
+		if friendly(unit):
 			counts[unit_state(unit)] += 1
-			if unit.team==0:
-				var ammo: Array = unit.kit.rounds()
-				if ammo[0]==0 and ammo[1]==0:
-					empty+=1
+			var ammo: Array = unit.kit.rounds()
+			if ammo[0]==0 and ammo[1]==0:
+				empty+=1
 	var words := PackedStringArray()
-	for i in [2,3,1,0]:
+	for i in ORDER:
 		if counts[i]>0:
-			words.append("%d %s" % [counts[i],STATES[i].to_lower()])
+			words.append("%d %s" % [counts[i],SHORT[i]])
 	if empty>0:
 		words.append("%d out of ammo" % empty)
-	return "  /  ".join(words)
+	return words
 
-static func roster_hint(unit) -> String:
+static func compact_line(parts: PackedStringArray, font: Font, font_size: int, max_width: float) -> String:
+	var divisor := "  /  "
+	var line := divisor.join(parts)
+	if font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x<=max_width:
+		return line
+	for count in range(parts.size()-1,0,-1):
+		var candidate := "%s%s+%d more" % [divisor.join(parts.slice(0,count)),divisor,parts.size()-count]
+		if font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x<=max_width:
+			return candidate
+	return parts[0] if not parts.is_empty() else ""
+
+static func status_detail(unit) -> String:
 	var state := unit_state(unit)
 	var facts: String = STATES[state]
-	if state==1 and not unit.auto_route.is_empty() and unit.auto_route.reason not in ["active","nearby"]:
-		var why: String = unit.auto_route.reason
-		facts += " for a new route" if why in ["budget_wait","identical_route","nearby_wait"] else ": route blocked"
-	elif state in [1,2] and unit.move_goal.is_finite():
+	if state==State.WAIT_ROUTE:
+		match unit.auto_route.get("reason",""):
+			"goal_blocked", "source_blocked", "disconnected":
+				facts += ": route blocked"
+			"budget_wait":
+				facts += ": queued"
+	elif state in [State.MOVING,State.READY] and unit.path_index<unit.path.size() and unit.move_goal.is_finite():
 		facts += " to grid %d, %d" % [unit.move_goal.x,unit.move_goal.z]
-	return "%s  /  %s\nSelect this unit" % [unit.kit.spec.name,facts]
+	return facts
+
+static func roster_hint(unit, orders = null) -> String:
+	if not friendly(unit):
+		return "Unit unavailable"
+	return "%s  /  %s
+%s  /  Select this unit" % [unit.kit.spec.name,ownership(unit,orders),status_detail(unit)]
 
 func publish(units: Array, accepted: int, rejected: int, now: int, confirmed: PackedVector3Array = PackedVector3Array()) -> void:
 	clear()

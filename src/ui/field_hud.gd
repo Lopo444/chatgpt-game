@@ -5,6 +5,8 @@ const HoverCard = preload("res://src/ui/rts_hover_card.gd")
 var hover := HoverCard.new()
 const Clarity = preload("res://src/ui/rts_command_clarity.gd")
 var command_clarity: Clarity
+var previous_feedback := ""
+var rts_ack_until := 0
 const EquipmentState = preload("res://src/ui/direct_equipment_state.gd")
 var equipment_state := EquipmentState.new()
 const CHIP := 30.
@@ -216,7 +218,7 @@ func setup(game) -> void:
 	blood.focus_mode = FOCUS_NONE
 	blood.item_selected.connect(field.effects.set_blood)
 	menu.add_child(blood)
-	feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	feedback.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	feedback.add_theme_font_size_override("font_size",12)
 	feedback.custom_minimum_size.y = 16
 	feedback.max_lines_visible = 1
@@ -634,25 +636,10 @@ func clear_order_receipt() -> void:
 	if command_clarity:
 		command_clarity.clear()
 
-func intent_text(u) -> String:
-	var route: bool = u.path_index<u.path.size()
-	var state := "Holding"
-	if u.seated:
-		state = "Garrison"
-	elif u.target and field.intel.observed(0,u.target):
-		state = "Attacking" if u.position.distance_to(u.target.position)<=u.weapon_range else "Closing"
-	elif u.replan_cooldown>0 or u.stuck_seconds>1.:
-		state = "Replanning" if u.replan_cooldown<=0 else "Replanned"
-	elif route:
-		state = "Attack move" if u.attack_move else "Moving"
-	var goal: Vector3 = u.move_goal if route else u.intent
-	var label := "Hold position"
-	if goal.is_finite():
-		label = "Grid %d, %d" % [goal.x,goal.z]
-		for point in field.objectives.objectives:
-			if point.position.distance_to(goal)<32:
-				label = point.name
-				break
+# Friendly-only contact counts retain the existing intelligence boundary.
+func nearby_intel_summary(u) -> String:
+	if not Clarity.friendly(u):
+		return ""
 	var seen := 0
 	var reports := 0
 	for contact in field.intel.contacts[0].values():
@@ -661,7 +648,7 @@ func intent_text(u) -> String:
 				seen += 1
 			else:
 				reports += 1
-	return "F6  %s  /  %s\n%s  /  %s\nNearby   %d seen   %d reports" % [field.tactics.MODES[u.autonomy],u.task,state,label,seen,reports]
+	return "Nearby   %d seen   %d reports" % [seen,reports]
 
 func refresh(dt: float) -> void:
 	squad_clock -= dt
@@ -678,25 +665,30 @@ func refresh(dt: float) -> void:
 	commands.get_child(3).disabled = field.ended or not field.selected.any(func(u): return u.kind=="infantry" and u.shelter<0)
 	commands.get_child(4).disabled = field.ended or not field.selected.any(func(u): return u.shelter>=0)
 	feedback.text = field.feedback
+	var now := Time.get_ticks_msec()
+	if previous_feedback!=field.feedback or field.orders.actor:
+		rts_ack_until = now+Clarity.SHOW_MS if field.feedback.begins_with("RTS control") and not field.orders.actor else 0
+		previous_feedback = field.feedback if not field.orders.actor else ""
 	if field.selected and not field.orders.actor:
 		var lead = field.selected[0]
-		var intent := intent_text(lead)
-		feedback.tooltip_text = field.feedback+"\n"+intent
-		feedback.text = (field.feedback+"  /  " if not field.feedback.is_empty() else "")+intent.get_slice("\n",1)
+		feedback.tooltip_text = field.feedback+"\n"+Clarity.roster_hint(lead,field.orders)+"\n"+nearby_intel_summary(lead)
 	else:
 		feedback.tooltip_text = field.feedback
 		clear_order_receipt()
 	if command_clarity and (not field.direct.focused or field.ended):
 		clear_order_receipt()
-	if command_clarity and field.selected and not field.orders.actor and not field.ended:
-		var receipt := command_clarity.visible_receipt(field.selected,Time.get_ticks_msec())
-		var line := Clarity.selection_line(field.selected)
+	if field.selected and not field.orders.actor and not field.ended:
+		var parts := Clarity.selection_parts(field.selected)
+		var line := "  /  ".join(parts)
+		var receipt := command_clarity.visible_receipt(field.selected,now) if command_clarity else ""
+		if not line.is_empty():
+			feedback.tooltip_text = line+"\n"+feedback.tooltip_text
+			feedback.text = Clarity.compact_line(parts,feedback.get_theme_font("font"),feedback.get_theme_font_size("font_size"),maxf(0.,feedback.size.x-4.))
+		if now<rts_ack_until:
+			feedback.text = field.feedback
 		if not receipt.is_empty():
 			feedback.text = receipt
-			feedback.tooltip_text = receipt+"\n"+line+"\n"+feedback.tooltip_text
-		elif field.selected.size()>1 and not line.is_empty():
-			feedback.text = line
-			feedback.tooltip_text = line+"\n"+feedback.tooltip_text
+			feedback.tooltip_text = receipt+"\n"+feedback.tooltip_text
 	if feedback.text.is_empty():
 		feedback.text = "Drag to select  /  Right-click to move  /  V direct"
 	commands.get_child(1).set_pressed_no_signal(field.attack_move_enabled)
@@ -791,15 +783,14 @@ func refresh(dt: float) -> void:
 			var chip := action(roster,"#%d" % u.tactical_id,select_all.bind(u),"%s / Select this unit" % name,
 				"person" if u.kind=="infantry" else "vehicle")
 			chip.custom_minimum_size.y = 29
-			if command_clarity:
-				hover.set_copy(chip,"#%d" % u.tactical_id,Clarity.roster_hint(u))
-	if command_clarity and rts and is_instance_valid(hover.anchor_button):
+			hover.set_copy(chip,"#%d" % u.tactical_id,Clarity.roster_hint(u,field.orders))
+	if rts and is_instance_valid(hover.anchor_button):
 		var active_chip := hover.anchor_button
 		var roster_index := active_chip.get_index()
 		if active_chip.get_parent()==roster and roster_index<field.selected.size():
 			var picked = field.selected[roster_index]
 			if is_instance_valid(picked) and picked.deployed():
-				hover.set_copy(active_chip,"#%d" % picked.tactical_id,Clarity.roster_hint(picked))
+				hover.set_copy(active_chip,"#%d" % picked.tactical_id,Clarity.roster_hint(picked,field.orders))
 	crew_panel.get_parent().hide()
 	unit_title.text = "UNIT INSPECTOR"
 	unit_gauge.hide()
@@ -831,11 +822,11 @@ func refresh(dt: float) -> void:
 		var group := "Detached" if u.kit.detached else "Squad %d" % u.kit.squad
 		if u.kit.spec.has("seats"):
 			group = "%d/%d aboard  %d ammo" % [field.Carriers.count(field,u),u.kit.spec.seats,u.cargo]
-		var order := "Inside" if u.seated else ("Entering" if u.shelter>=0 else ("Attack" if u.target else ("Moving" if u.velocity.length()>0.1 else "Idle")))
+		var order: String = "Entering" if u.shelter>=0 and not u.seated else Clarity.STATES[Clarity.unit_state(u)]
 		if not infantry:
 			order += " / %s / %d spare" % [u.kit.condition(),u.kit.spares]
 		if u.kit.item=="dragoon" and not field.orders.actor:
-			feedback.text += "\nCtrl + RMB   Fire / Shift   Smoke"
+			feedback.tooltip_text += "\nCtrl + RMB   Fire / Shift   Smoke"
 		var title: String = u.kit.spec.name
 		if u.presentation and u.presentation.finish:
 			title = u.presentation.finish.model.capitalize()+" "+title
@@ -847,7 +838,7 @@ func refresh(dt: float) -> void:
 		var ammo: String = "Reload %.1fs" % u.kit.remaining if u.kit.remaining else "%d + %d" % [u.kit.rounds()[0],u.kit.rounds()[1]]
 		var stance: String = ["Hold","Return fire","Fire at will"][u.stance]
 		detail.text = "%s  /  %s  /  Stress %d%%\n%s  /  %s\n%s  /  %s" % [state_text,pose,u.suppression*100,u.kit.rule().name,ammo,order,stance]
-		detail.tooltip_text = detail.text
+		detail.tooltip_text = detail.text+"\n"+Clarity.ownership(u,field.orders)+"  /  "+Clarity.status_detail(u)
 	if field.boarding:
 		unit_title.text = "GARRISON"
 		detail.text = "Right-click a building.  /  B cancels."

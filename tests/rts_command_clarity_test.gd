@@ -49,6 +49,35 @@ func run() -> void:
 	right_click(field,valid)
 	hud.refresh(1.)
 	check(friends[0].path_index<friends[0].path.size(),"Actual RTS input installs the route")
+	var moving = friends[0]
+	var waiting = friends[1]
+	check(CLARITY.unit_state(moving)==CLARITY.State.READY,"Installed path is not proof of actual movement")
+	moving.velocity=Vector3(.5,0,0)
+	waiting.task="Advance"
+	waiting.auto_route={"reason":"budget_wait"}
+	check(CLARITY.unit_state(moving)==CLARITY.State.MOVING and CLARITY.unit_state(waiting)==CLARITY.State.WAIT_ROUTE,"Physical movement and queued route are distinct")
+	moving.set_meta("squad_traffic_waiting",true)
+	check(CLARITY.unit_state(moving)==CLARITY.State.WAIT_PASSAGE and CLARITY.status_detail(moving)=="Waiting for passage","Traffic is not an unreachable route")
+	check(CLARITY.ownership(moving,field.orders)=="Player order","Route receipt shows player authorship")
+	hud.select_group([moving,waiting])
+	hud.refresh(1.)
+	check(hud.feedback.tooltip_text.contains("passage wait") and hud.feedback.tooltip_text.contains("route wait"),"Status survives a temporary receipt and is available without opt-in")
+	var font: Font=hud.feedback.get_theme_font("font")
+	var parts:=PackedStringArray(["3 passage wait","2 route wait","2 moving","1 ready","1 holding","1 inside","1 out of ammo"])
+	var width:=font.get_string_size("3 passage wait  /  +6 more",HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+1.
+	var short:=CLARITY.compact_line(parts,font,12,width)
+	check(font.get_string_size(short,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x<=width and short.contains("+6 more"),"Narrow status keeps urgent state and a bounded overflow hint")
+	var enemy = field.units.filter(func(u): return u.team==1 and u.deployed())[0]
+	check(CLARITY.selection_parts([enemy]).is_empty() and not CLARITY.roster_hint(enemy).contains(enemy.kit.spec.name),"Enemy order cannot leak through summary or hover")
+	moving.remove_meta("squad_traffic_waiting")
+	waiting.auto_route.clear()
+	# Keep the test's original accepted receipt intact until its assertion.
+	hud.select_group([moving])
+	if option:
+		field.camera.look_at(start,Vector3.FORWARD)
+		right_click(field,valid)
+		moving.velocity=Vector3(.5,0,0)
+		hud.refresh(1.)
 	if not option:
 		check(not hud.feedback.text.contains("Move assigned") and not is_instance_valid(field.clarity_marker),
 			"Stock path keeps old feedback")
@@ -74,7 +103,7 @@ func run() -> void:
 	reserve[1]=0
 	friends[1].auto_route={"reason":"goal_blocked"}
 	hud.refresh(1.)
-	check(hud.feedback.text=="1 moving  /  1 waiting  /  1 out of ammo","Selected group hides unavailable units.")
+	check(hud.feedback.text=="1 route wait  /  1 moving  /  1 out of ammo","Selected group hides unavailable units.")
 	check(CLARITY.roster_hint(friends[1]).contains("route blocked"),"Blocked AI reason not exposed in its roster item.")
 	reserve[0]=saved_rounds[0]
 	reserve[1]=saved_rounds[1]
@@ -98,9 +127,11 @@ func run() -> void:
 	hud.publish_move_receipt(2,0)
 	var expired: String = hud.command_clarity.visible_receipt(field.selected,Time.get_ticks_msec()+CLARITY.SHOW_MS)
 	check(expired.is_empty(),"Receipts expire independently of paused tactical time")
+	waiting.auto_route={"reason":"goal_blocked"}
 	hud.stop_units()
+	moving.velocity=Vector3.ZERO
 	hud.refresh(1.)
-	check(hud.feedback.text=="2 holding","Existing Stop order updates the whole cohort")
+	check(hud.feedback.text=="2 holding","Existing Stop order updates whole cohort even with an older route record")
 	field.free()
 	await process_frame
 	print("RTS command clarity: flag on, failures=",faults)
