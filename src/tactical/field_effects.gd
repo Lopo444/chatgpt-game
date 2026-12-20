@@ -17,6 +17,10 @@ var flake := Fracture.fragment(true)
 var splinter := Fracture.fragment(false,true)
 var plume := QuadMesh.new()
 var puff: Texture2D
+const SOFT_MASK := preload("res://src/tactical/soft_smoke_mask.gd")
+const SOFT_FLAG := "--layered-field-smoke"
+static var soft_puff: Texture2D
+var use_soft_puff := false
 static var flame: Texture2D
 var brass := CylinderMesh.new()
 var scar := QuadMesh.new()
@@ -44,6 +48,9 @@ func _ready() -> void:
     tex.width = 64
     tex.height = 64
     puff = tex
+    use_soft_puff = SOFT_FLAG in OS.get_cmdline_user_args()
+    if use_soft_puff and not soft_puff:
+        soft_puff = ImageTexture.create_from_image(SOFT_MASK.image())
     brass.radial_segments = 14
     brass.top_radius = .415
     brass.rings = 1
@@ -86,7 +93,7 @@ func recycle(index: int) -> void:
     pool.append(item.node)
     live.remove_at(index)
 
-func emit_piece(mesh: Mesh, at: Vector3, color: Color, size: float, velocity: Vector3, seconds: float, red := false) -> void:
+func emit_piece(mesh: Mesh, at: Vector3, color: Color, size: float, velocity: Vector3, seconds: float, red := false, smoky := false) -> void:
     if live.size() >= LIMIT:
         recycle(0)
     var node: MeshInstance3D
@@ -107,6 +114,10 @@ func emit_piece(mesh: Mesh, at: Vector3, color: Color, size: float, velocity: Ve
     mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED if mesh == plume else BaseMaterial3D.BILLBOARD_DISABLED
     mat.billboard_keep_scale = true
     mat.albedo_texture = mark if mesh == plane else (puff if mesh in [plume,scar] else null)
+    # Choose only at spawn, not on a live camera crossing. Flashes, scars
+    # and default runs keep their original textures, including after reuse.
+    if use_soft_puff and smoky and mesh==plume and nearby(at,32.):
+        mat.albedo_texture = soft_puff
     mat.albedo_color = color
     node.mesh = mesh
     node.global_position = at
@@ -128,9 +139,9 @@ func discharge(at: Vector3, direction: Vector3, cannon: bool) -> void:
         emit_piece(plume,at+direction*.36,Color(1.,.95,.72,.98),.89,direction*3.,.055)
         for i in 4:
             var axis := direction.rotated(Vector3.UP,(float(i)-1.5)*.37)
-            emit_piece(plume,at+axis*.57,Color(.68,.61,.48,.32),1.1,axis*2.4+Vector3.UP*.35,.58)
+            emit_piece(plume,at+axis*.57,Color(.68,.61,.48,.32),1.1,axis*2.4+Vector3.UP*.35,.58,false,true)
     else:
-        emit_piece(plume,at+direction*.08,Color(.75,.72,.68,.24),.18,direction*.6+Vector3.UP*.24,.17)
+        emit_piece(plume,at+direction*.08,Color(.75,.72,.68,.24),.18,direction*.6+Vector3.UP*.24,.17,false,true)
 
 func sound(key: String, at: Vector3) -> void:
     if mixer:
@@ -222,7 +233,7 @@ func burst(point: Vector3, large: bool) -> void:
             emit_piece(plume,point+outward*.6,Color(.54,.45,.35,.36),1.3,outward*3.,.82)
         for i in 3:
             var wind := Vector3(.61,.86+.25*i,-.22)
-            emit_piece(plume,point+Vector3.UP*i*.51,Color(.15,.14,.13,.46),2.2+.55*i,wind,5.2+i)
+            emit_piece(plume,point+Vector3.UP*i*.51,Color(.15,.14,.13,.46),2.2+.55*i,wind,5.2+i,false,true)
     for i in (9 if large else 3):
         var dir := Vector3(random.randf_range(-1,1),random.randf_range(.4,1.4),random.randf_range(-1,1))
         emit_piece(chip,point,Color(.36,.31,.24),.05*scale_factor,dir*3.1,0.68)
@@ -267,7 +278,7 @@ func surface_hit(point: Vector3, back: Vector3) -> void:
 
 func dust(point: Vector3) -> void:
     if nearby(point,100) and live.size()<LIMIT-24:
-        emit_piece(plume,point,Color(.68,.56,.39,.31),.88,Vector3.UP*.42,.85)
+        emit_piece(plume,point,Color(.68,.56,.39,.31),.88,Vector3.UP*.42,.85,false,true)
 
 func advance(dt: float) -> void:
     if light_left>0:
