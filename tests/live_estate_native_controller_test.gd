@@ -34,6 +34,7 @@ func exercise(field, _source: Dictionary) -> void:
     if not standoff.is_finite():
         return
     var entry_z: float = trial.profile_size().z*.5
+    check_estate_hits(field,trial,false)
     var old_mask := actor.collision_mask
     var old_mode := actor.motion_mode
     actor.global_position = standoff
@@ -54,6 +55,7 @@ func exercise(field, _source: Dictionary) -> void:
     trial.mobility(actor)
     await physics_frame
     check(trial._leaves[0].is_open and trial._leaves[1].is_open,"Normal E opens both leaves")
+    check_estate_hits(field,trial,true)
     var inside := await drive_live(field,trial,Vector2(0.,-1.),entry_z-1.55)
     check(inside.reached and inside.max_step<.13,"Normal first-person capsule enters and advances into the estate")
     var data: Dictionary = field.snapshot_field()
@@ -86,3 +88,38 @@ func exercise(field, _source: Dictionary) -> void:
             restored_art = true
     check(restored_art,"Retiring restores the untouched stock facade")
     field.orders.leave()
+
+func check_estate_hits(field, trial, opened: bool) -> void:
+    var canonical: Dictionary = {}
+    for row: Dictionary in field.obstacles:
+        if row.get("node")==trial.stock:
+            canonical = row
+            break
+    check(not canonical.is_empty(),"Estate still owns exactly one canonical field obstacle")
+    if canonical.is_empty():
+        return
+    var front: float = trial.profile_size().z*.5
+    var center: Vector3 = trial.stock.to_global(Vector3(0.,1.54,front+.35))
+    var across: Vector3 = trial.stock.to_global(Vector3(0.,1.54,front-.65))
+    var center_state: Dictionary = trial.obstruction_for(canonical,center,across)
+    if ESTATE.ESTATE_HIT_FLAG not in OS.get_cmdline_user_args():
+        check(center_state.state==0,"Movement walkthrough does not enable estate hit overrides")
+        return
+    check(center_state.state==(1 if opened else 2),"The actual door pose controls the canonical center hit")
+    var header: float = trial._hit_bounds.position.y+.28+trial.profile_entry().end.y+.005
+    var high_a: Vector3 = trial.stock.to_global(Vector3(0.,header,front+.35))
+    var high_b: Vector3 = trial.stock.to_global(Vector3(0.,header,front-.65))
+    check(trial.obstruction_for(canonical,high_a,high_b).state==2,
+        "A point 5 mm above the fitted door still hits the fixed wall")
+    var virtual := {"team":0,"type":"ball","seed":.5,"accuracy":1.,"damage":10.,"power":3.,"seat":-1,"breach":0}
+    var before: int = field.field_step
+    field.field_step = 1
+    var speed: float = field.ballistics.rules.rounds.ball.speed
+    var event: Dictionary = field.ballistics.trace(field,center,center.direction_to(across)*speed,
+        center.distance_to(across),virtual,[canonical])
+    var wall: Dictionary = field.ballistics.trace(field,high_a,high_a.direction_to(high_b)*speed,
+        high_a.distance_to(high_b),virtual,[canonical])
+    field.field_step = before
+    var address: int = field.obstacles.find(canonical)
+    check(event.wall==(-1 if opened else address) and wall.wall==address,
+        "Ordinary indexed game event uses a single canonical door or wall result")

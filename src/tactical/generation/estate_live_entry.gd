@@ -2,6 +2,7 @@ extends "res://src/tactical/generation/cottage_live_profile.gd"
 ## Alternative exact-lot mobility pilot. No automatic activation on normal runs.
 const REVIEW_SESSION := &"meridian_estate_isolated_walkthrough"
 const ESTATE_FLAG := "--live-estate-entry"
+const ESTATE_HIT_FLAG := "--estate-profile-hits"
 const ESTATE_NAME := "GeneratedBuilding_69"
 const ESTATE_SIZE := Vector3(7.411929,5.913237,6.456579)
 const ESTATE_CENTER := Vector3(13.04759,-2.678726,146.4474)
@@ -12,6 +13,9 @@ const ESTATE_ENTRY := Rect2(-.665,0.,1.33,2.45)
 const ESTATE_APPROACH := preload("res://src/tactical/generation/structure_approach_survey.gd")
 const ESTATE_PARTS := preload("res://src/tactical/generation/estate_entry_parts.gd")
 const PAIRED_BACKING := preload("res://src/tactical/generation/structure_paired_backing.gd")
+const LIVE_SEGMENT := preload("res://src/tactical/generation/structure_live_segment.gd")
+var _profile_hits := false
+var _hit_bounds: AABB
 var _leaves: Array[StaticBody3D] = []
 var _backing: StaticBody3D
 
@@ -124,6 +128,9 @@ func prepare_estate(field) -> bool:
     _backing = built.backing
     feedback = Callable(field.direct,"hint")
     certified_transform = body.global_transform
+    _profile_hits = ESTATE_HIT_FLAG in OS.get_cmdline_user_args()
+    _hit_bounds = AABB(Vector3(-ESTATE_SIZE.x*.5-.025,floor_y-.28,-ESTATE_SIZE.z*.5-.025),
+        Vector3(ESTATE_SIZE.x+.05,ESTATE_SIZE.y+.30,ESTATE_SIZE.z+survey.length+.16))
     exterior.append(art)
     art.hide()
     return true
@@ -170,6 +177,9 @@ func _apply_pending_door(unit: CharacterBody3D) -> void:
             feedback.call("Doorway occupied")
 
 
-func obstruction_for(_item: Dictionary, _origin: Vector3, _finish: Vector3) -> Dictionary:
-    # Movement-only: normal visibility, route and impact geometry stay stock.
-    return {"state":0}
+func obstruction_for(item: Dictionary, origin: Vector3, finish: Vector3) -> Dictionary:
+    # A separate preview flag is mandatory. Route and ordinary building
+    # interaction still use the unmodified canonical stock obstacle.
+    if not _profile_hits or retired or not is_instance_valid(stock) or not is_instance_valid(shell)             or shell.collision_layer!=LAYER or stock.collision_layer!=1             or not stock.global_transform.is_equal_approx(certified_transform)             or item.get("node")!=stock or item.get("destroyed",false)             or item.has("pieces") or not item.has("garrison") or item.garrison.integrity!=100:
+        return {"state":0}
+    return LIVE_SEGMENT.query(shell,certified_transform,_hit_bounds,LAYER,origin,finish)
