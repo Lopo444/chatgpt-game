@@ -11,6 +11,8 @@ var actor_probe := false
 var no_close_cover := false
 var headless_cpu_probe := false
 var cpu_steps := 60
+var route_slicing_probe := false
+var probe_seed := 442217
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -38,6 +40,10 @@ func run() -> void:
 			render_probe = true
 		elif arg == "--actor-probe":
 			actor_probe = true
+		elif arg == "--route-slicing-probe":
+			route_slicing_probe = true
+		elif arg.begins_with("--cpu-seed="):
+			probe_seed = clampi(int(arg.get_slice("=",1)),1,2147483647)
 		elif arg.begins_with("--cpu-steps="):
 			cpu_steps = clampi(int(arg.get_slice("=",1)),60,300)
 		elif arg == "--headless-cpu-probe":
@@ -64,12 +70,15 @@ func run() -> void:
 		team.append((Vehicle if i<int(float(count)/12.) else Infantry).duplicate())
 	field = load("res://scenes/tactical/rts_demo.tscn").instantiate()
 	field.map_size = "sector"
+	if headless_cpu_probe:
+		field.map_seed = probe_seed
 	field.campaign = {"snapshot":{},"participants":["a","b"],"waves":{},
 		"map_size":"sector","blue_count":team.size(),"counters":team+team.duplicate(true)}
 	field.field_control = true
 	field.profile = true
 	root.add_child(field)
 	field.set_physics_process(false)
+	field.tactics.profile_route_slicing = route_slicing_probe and headless_cpu_probe
 	field.set_local_presentation_active(true)
 	# Match the baseline sector probe: atmospheric lighting stays, but the
 	# local rain audio and splash layer do not vary the handoff sample.
@@ -120,6 +129,9 @@ func run() -> void:
 		await sample("first_person")
 	else:
 		var cpu_times := PackedFloat64Array()
+		var route_steps := PackedFloat64Array()
+		var other_steps := PackedFloat64Array()
+		var peaks: Array[Dictionary] = []
 		var cpu_breakdown := PackedInt64Array()
 		var ticks_before := 0
 		var steps_to_run := cpu_steps if headless_cpu_probe else 60
@@ -130,11 +142,28 @@ func run() -> void:
 				cpu_breakdown = script_breakdown()
 				ticks_before = field.field_step
 			var sample_start := Time.get_ticks_usec() if headless_cpu_probe and i>=warmup else 0
+			var route_before: int = field.tactics.navigation_us if sample_start>0 else 0
+			var tactics_before: int = field.tactics.elapsed_us if sample_start>0 else 0
+			var intel_before: int = field.intel.elapsed_us if sample_start>0 else 0
+			var calls_before: int = field.tactics.decisions if sample_start>0 else 0
 			field._step_field(1./60.)
 			if sample_start>0:
-				cpu_times.append((Time.get_ticks_usec()-sample_start)*.001)
+				var elapsed := (Time.get_ticks_usec()-sample_start)*.001
+				var route: float = (field.tactics.navigation_us-route_before)*.001
+				cpu_times.append(elapsed)
+				if route>0.:
+					route_steps.append(elapsed)
+				else:
+					other_steps.append(elapsed)
+				peaks.append({"step":field.field_step,"total":elapsed,"route":route,
+					"calls":field.tactics.decisions-calls_before,"orders":(field.tactics.elapsed_us-tactics_before)*.001,
+					"intel":(field.intel.elapsed_us-intel_before)*.001})
 		if headless_cpu_probe:
 			print_cpu_probe(cpu_times,cpu_breakdown,field.field_step-ticks_before,steps_to_run-warmup)
+			print_cpu_phases(route_steps,other_steps,peaks)
+			print("HEADLESS_ROUTE_QUEUE enabled=",route_slicing_probe," queued=",field.tactics.profile_queued,
+				" completed=",field.tactics.profile_completed," dropped=",field.tactics.profile_discarded,
+				" highwater=",field.tactics.profile_highwater," max_wait_ticks=",field.tactics.profile_longest_wait)
 	field.direct.handle(key(KEY_W,false))
 	require(lead.position.distance_to(old_pos)>.05,"Direct movement during a live sector did not advance the actor")
 	if graphics:
@@ -160,14 +189,27 @@ func print_cpu_probe(samples: PackedFloat64Array, before: PackedInt64Array, step
 	if not require(steps==expected and samples.size()==expected,"Unexpected post-warmup simulation sample count"):
 		return
 	samples.sort()
-	print("HEADLESS_SIM units=%d view=first_person steps=%d median_ms=%.3f p95_ms=%.3f worst_ms=%.3f excludes=draw_gpu,draw_cpu,frame_wait" % [
-		count,steps,percentile(samples,.50),percentile(samples,.95),samples[-1]])
+	print("HEADLESS_SIM units=%d seed=%d view=first_person steps=%d median_ms=%.3f p95_ms=%.3f worst_ms=%.3f excludes=draw_gpu,draw_cpu,frame_wait" % [
+		count,probe_seed,steps,percentile(samples,.50),percentile(samples,.95),samples[-1]])
 	var after := script_breakdown()
 	var stats := PackedStringArray()
 	var names := ["tactics","routing","intel","scan","movement","collision","reservation","hud"]
 	for i in names.size():
 		stats.append("%s=%.3f" % [names[i],(after[i]-before[i])*.001/maxi(1,steps)])
 	print("HEADLESS_PROFILES ms_per_simulation_step ", " ".join(stats))
+
+
+func print_cpu_phases(route_steps: PackedFloat64Array, other_steps: PackedFloat64Array, peaks: Array[Dictionary]) -> void:
+	for phase in [{"tag":"route_active","times":route_steps},{"tag":"route_idle","times":other_steps}]:
+		var times: PackedFloat64Array = phase.times
+		if not times.is_empty():
+			times.sort()
+			print("HEADLESS_PHASE %s n=%d median_ms=%.3f p95_ms=%.3f" % [
+				phase.tag,times.size(),percentile(times,.50),percentile(times,.95)])
+	peaks.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.total>b.total)
+	for row in peaks.slice(0,5):
+		print("HEADLESS_PEAK step=%d total_ms=%.3f route_ms=%.3f route_calls=%d orders_ms=%.3f intel_ms=%.3f" % [
+			row.step,row.total,row.route,row.calls,row.orders,row.intel])
 
 
 func sample(mode: String) -> void:

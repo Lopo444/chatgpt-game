@@ -500,6 +500,8 @@ func _step_field(dt: float) -> void:
 		var slices := tactics.SLICES if battlefield_half>=1000 and units.size()>=64 else 1
 		next_order = time_elapsed+.5/slices
 		tactics.advance(self,slices)
+	if tactics.profile_route_slicing:
+		tactics.drain_profile_routes(self)
 	var presenting := campaign.is_empty() or field_control
 	if presenting:
 		damage.present(self)

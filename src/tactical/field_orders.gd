@@ -6,6 +6,15 @@ var next_risk := 0.
 var cohort := 0
 var route_slice := 0
 const SLICES := 5
+const PROFILE_ROUTE_BUDGET := 5
+const PROFILE_QUEUE_LIMIT := 64
+var profile_route_slicing := false
+var profile_queue: Array[Dictionary] = []
+var profile_queued := 0
+var profile_completed := 0
+var profile_discarded := 0
+var profile_highwater := 0
+var profile_longest_wait := 0
 const Entry = preload("res://src/tactical/entry_zone.gd")
 const POST_MARGIN := 12.
 
@@ -370,13 +379,47 @@ func advance(field, slices := 1) -> void:
 		var tolerance := 2.5 if unit.task in ["Defend","Regroup","Support"] else 5.
 		if unit.position.distance_to(goal)<=tolerance:
 			continue
-		var before := Time.get_ticks_usec()
-		var path: Array[Vector3] = field.replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id)
-		navigation_us += Time.get_ticks_usec()-before
-		if not path.is_empty():
-			unit.order_move(path,unit.suppression<0.48)
-		decisions += 1
+		if profile_route_slicing and automatic and not follow and profile_queue.size()<PROFILE_QUEUE_LIMIT:
+			profile_queue.append({"unit":unit,"goal":goal,"path":unit.path,"index":unit.path_index,
+				"autonomy":unit.autonomy,"step":field.field_step,"team":unit.team,
+				"go":unit.move_goal,"task":unit.task,"intent":unit.intent})
+			profile_queued += 1
+			profile_highwater = maxi(profile_highwater,profile_queue.size())
+		else:
+			_route_and_apply(field,unit,goal)
 	route_slice = (route_slice+1)%slices
 	if route_slice==0:
 		cohort = (cohort+1)%4
 	elapsed_us += Time.get_ticks_usec()-start
+
+
+func _route_and_apply(field, unit, goal: Vector3) -> void:
+	var before := Time.get_ticks_usec()
+	var path: Array[Vector3] = field.replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id)
+	navigation_us += Time.get_ticks_usec()-before
+	if not path.is_empty():
+		unit.order_move(path,unit.suppression<0.48)
+	decisions += 1
+
+
+## Isolated performance prototype. Only existing autonomous, non-follow route requests
+## can enter the queue; the field always processes player commands directly.
+func drain_profile_routes(field) -> void:
+	if not profile_route_slicing or profile_queue.is_empty():
+		return
+	var begin := Time.get_ticks_usec()
+	for i in PROFILE_ROUTE_BUDGET:
+		if profile_queue.is_empty():
+			break
+		var job: Dictionary = profile_queue.pop_front()
+		var unit = job.unit
+		if not is_instance_valid(unit) or not unit.deployed() or unit.possessed or unit.team!=job.team \
+				or field.operation.retreat[unit.team] or unit.target!=null or \
+				unit.shelter>=0 or not is_same(unit.path,job.path) or unit.path_index!=job.index \
+				or unit.autonomy!=job.autonomy or unit.move_goal!=job.go or unit.task!=job.task or unit.intent!=job.intent:
+			profile_discarded += 1
+			continue
+		_route_and_apply(field,unit,job.goal)
+		profile_completed += 1
+		profile_longest_wait = maxi(profile_longest_wait,field.field_step-job.step)
+	elapsed_us += Time.get_ticks_usec()-begin

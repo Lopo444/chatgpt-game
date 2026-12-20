@@ -49,3 +49,40 @@ learn about GPU or presentation cost, not a different engine by default.
 An experimental per-tick nearby-unit range cache preserved query order
 but did not help the same 300-unit workload consistently; the compared
 runs worsened both median and p95. It was not included in production.
+
+## Experimental automatic-route queue
+
+On 300-unit headless samples, the five slowest representative steps each
+contained 14–15 routes, totaling roughly 9–11 ms inside the step. Long
+samples grouped by phase measured about 22 ms p95 on routing steps and
+12–13 ms p95 otherwise. An exact weighted-route cache saw zero hits and
+was not included. The headless benchmark records both groups, the five
+worst steps and route counts alongside existing overlapping counters.
+
+The optional queue only distributes automatic, non-follow routes. Direct
+player commands and existing follow requests stay synchronous. A frame
+drains up to five queued candidates in order and declines stale
+actor/possession/goal/path/intent changes. Max storage is 64; if a batch is
+already full, a new candidate uses the synchronous route to avoid silently
+losing it. Neither the cap nor the two-tick wait observed here is an
+unconditional product guarantee. This option is off in all ordinary games
+and can only be requested by the headless benchmark.
+
+    godot --headless --script res://tests/sector_handoff_benchmark.gd -- --units=300 --headless-cpu-probe --cpu-steps=300 --route-slicing-probe
+
+The two 300-unit prototype repeats had 13.4–13.6 ms p95 simulation-step
+time, similar median (~7.8–8.0 ms), max tested backlog 15, all 375 routes
+completed in each run, and max two ticks' delay. Adjacent controls were
+noisier (17.3 and 22.8 ms p95), with previous controls often 15–17 ms.
+An alternate layout (seed 442218; 135 measured steps) had 29.2–31.3 ms p95
+without slicing and 19.8–20.5 ms with slicing. Median rose from 9.4–9.5 to
+10.2–10.4 ms, so this is a tail/median tradeoff. All 313 queued routes
+completed in each repeat, with a two-tick maximum delay. Select that fixture
+only in the headless probe using `--cpu-seed=442218`.
+
+The measured scheduling result is promising, not a rendered FPS gain or
+proof of unchanged route choices. Follow up with multiple seeds, a
+controlled native capture, and responsiveness/behavior review before any
+default switch.
+
+    godot --headless --script res://tests/autonomous_route_queue_test.gd
