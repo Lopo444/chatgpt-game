@@ -57,7 +57,13 @@ func run() -> void:
 	check(field.orders.yaw<yaw,"Outdoor E still turns the first-person camera.")
 
 	field.direct.focus(false)
+	field.hud.refresh(1.)
+	check(field.hud.control_badge.text.contains("INPUT RELEASED") and not field.direct.captured,
+		"Focus release must not advertise live first-person input.")
 	field.direct.focus(true)
+	field.hud.refresh(1.)
+	check(not field.hud.control_badge.text.contains("INPUT RELEASED") and field.direct.captured,
+		"Focus regain must restore live direct-control feedback.")
 	key(KEY_W,true,true)
 	key(KEY_E,true,true)
 	field.direct.poll()
@@ -109,7 +115,24 @@ func run() -> void:
 	key(KEY_W,true)
 	check(field.direct.allows_rts_camera_key(KEY_W) and Input.is_key_pressed(KEY_W),"Fresh RTS pan resumes after release.")
 	key(KEY_W,false)
+	var vehicles: Array = field.units.filter(func(u): return u.team==0 and u.kind=="vehicle" and u.deployed())
+	check(not vehicles.is_empty(),"Normal Quick Battle needs a vehicle witness.")
+	if not vehicles.is_empty():
+		field.hud.select_all(vehicles[0])
+		field._unhandled_input(_control_event(KEY_V))
+		field.hud.refresh(1.)
+		check(field.orders.actor==vehicles[0] and field.hud.control_badge.get_parent().visible
+			and field.hud.control_badge.text.contains("VEHICLE CONTROL"),"Vehicle possession lacked authoritative direct feedback.")
+		field.orders.leave()
+		field.hud.refresh(1.)
+		check(not field.hud.control_badge.get_parent().visible,"RTS feedback must release the direct badge.")
 	field.free()
 	await process_frame
 	print("Direct input ownership normal battle errors=",errors)
 	quit(0 if errors==0 else 1)
+
+func _control_event(code: Key) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode=code
+	event.pressed=true
+	return event

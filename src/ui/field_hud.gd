@@ -788,12 +788,19 @@ func refresh(dt: float) -> void:
 		if support.item_count==0 and waves.item_count==0:
 			status.text += "   /   None available"
 	var direct: bool = field.orders.first_person and actor and actor.kit.fire
-	control_badge.get_parent().visible = direct and not field.ended
-	if direct:
-		control_badge.modulate = GOLD if field.paused else MINT
-		var first_line := "FIRST PERSON   /   %s #%d" % [str(actor.kind).to_upper(),actor.tactical_id]
-		var hint := "PAUSED   /   Space resume   /   V return to RTS" if field.paused else "V return to RTS   /   Space pause"
-		if field.FirstBattle.applies(field.campaign):
+	# Actor ownership and live pointer capture are distinct.
+	control_badge.get_parent().visible = actor!=null and not field.ended
+	if actor:
+		var input_live: bool = field.direct.captured and not field.paused
+		control_badge.modulate = MINT if input_live else GOLD
+		var title := "FIRST PERSON" if field.orders.first_person else "VEHICLE CONTROL"
+		var first_line := "%s   /   #%d" % [title,actor.tactical_id]
+		var hint := "V return to RTS   /   Space pause"
+		if field.paused:
+			hint = "PAUSED   /   Space resume   /   V return to RTS"
+		elif not input_live:
+			hint = "INPUT RELEASED   /   Refocus window" if not field.direct.focused else "INPUT RELEASED   /   Waiting for control"
+		if direct and field.FirstBattle.applies(field.campaign):
 			first_line = field.FirstBattle.status(field.time_elapsed,obj.objectives)
 		control_badge.text = first_line+"\n"+hint
 	var rts: bool = not field.orders.actor
