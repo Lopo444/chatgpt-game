@@ -1,5 +1,8 @@
 extends "res://tests/live_grade_c_cottage_test.gd"
 const VILLAGE_GLASS := preload("res://src/tactical/generation/village_house.gd")
+const SESSION_GAME := preload("res://tools/estate_review_game_manager.gd")
+const REVIEW_HANDOFF := preload("res://src/tactical/generation/scoped_review_handoff.gd")
+var review_manager: GameManager
 const ESTATE := preload("res://src/tactical/generation/estate_live_entry.gd")
 
 func run() -> void:
@@ -11,6 +14,34 @@ func run() -> void:
     Engine.remove_meta(ESTATE.REVIEW_SESSION)
     print("Estate native controller failures: ",int(failed))
     quit(int(failed))
+
+func campaign_case() -> void:
+    if "--estate-save-guard-test" not in OS.get_cmdline_user_args():
+        await super.campaign_case()
+        return
+    var main := MAIN.instantiate()
+    var game_node := main.get_node("GameManager")
+    game_node.set_script(SESSION_GAME)
+    review_manager = game_node as GameManager
+    var nonce := str(Time.get_ticks_usec())
+    review_manager.save_system = SaveSystem.new("user://estate_save_guard_fixture_"+nonce)
+    root.add_child(main)
+    review_manager.set_process(false)
+    review_manager.start_new_game("usa")
+    await process_frame
+    check(review_manager.order_formation(FORMATION,SITE),"Estate save test route accepted")
+    check(review_manager.negotiate("gbr","war"),"Estate save test battle fixture")
+    GameState.Forces.settle(review_manager.game_state.formations[OTHER],review_manager.formation_location(FORMATION),
+        review_manager.game_state.simulation_unix_time)
+    if review_manager.intercept(FORMATION):
+        var field = review_manager.battle_host.field
+        field.set_physics_process(false)
+        field.set_process(false)
+        field.orders = REVIEW_HANDOFF.new(field)
+        await exercise(field,{})
+    else:
+        check(false,"Estate save test battle did not open")
+    main.free()
 
 func exercise(field, _source: Dictionary) -> void:
     for i in 5:
@@ -60,6 +91,13 @@ func exercise(field, _source: Dictionary) -> void:
     var inside := await drive_live(field,trial,Vector2(0.,-1.),entry_z-1.55)
     check(inside.reached and inside.max_step<.13,"Normal first-person capsule enters and advances into the estate")
     check_generated_furnishing(trial)
+    if is_instance_valid(review_manager):
+        var key: String = review_manager.battle_host.key
+        var before := (review_manager.game_state.battles[key].snapshot as Dictionary).duplicate(true)
+        check(SESSION_GAME.indoors(field) and not review_manager.save_game(3)
+            and review_manager.game_state.battles[key].snapshot==before
+            and not review_manager.get_save_slot_info(3).valid,
+            "Manual save inside the estate refuses before changing state or writing a slot")
     var data: Dictionary = field.snapshot_field()
     var packed: Array = data.units[actor.tactical_id-1].pos
     var saved := Vector3(packed[0],packed[1],packed[2])
@@ -74,6 +112,10 @@ func exercise(field, _source: Dictionary) -> void:
     check(not actor.possessed and not trial.overlaps_stock(actor) and actor.collision_mask==old_mask
         and actor.motion_mode==old_mode and not actor.get_collision_exceptions().has(trial.stock),
         "Leaving first person restores the stock actor and places it safely outside")
+    if is_instance_valid(review_manager):
+        check(not SESSION_GAME.indoors(field) and review_manager.save_game(3)
+            and review_manager.get_save_slot_info(3).valid,
+            "An isolated estate save still succeeds after the actor returns safely to RTS")
     actor.global_position = standoff
     field.hud.select_all(actor)
     toggle(field)

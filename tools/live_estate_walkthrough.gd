@@ -1,6 +1,8 @@
 extends SceneTree
 ## Explicit, isolated playable entry using the real Campaign field/input path.
 const MAIN := preload("res://scenes/main.tscn")
+const SESSION_GAME := preload("res://tools/estate_review_game_manager.gd")
+const REVIEW_HANDOFF := preload("res://src/tactical/generation/scoped_review_handoff.gd")
 const FORMATION := "formation_usa_line"
 const OTHER := "formation_gbr_line"
 const SITE := Vector2(-121.49,38.58)
@@ -22,7 +24,9 @@ func run() -> void:
         return
     Engine.set_meta(&"meridian_estate_isolated_walkthrough",true)
     var main := MAIN.instantiate()
-    var game: GameManager = main.get_node("GameManager")
+    var game_node := main.get_node("GameManager")
+    game_node.set_script(SESSION_GAME)
+    var game := game_node as GameManager
     # This tool never loads or writes the ordinary campaign save.
     game.save_system = SaveSystem.new("user://estate_playable_walkthrough")
     root.add_child(main)
@@ -53,6 +57,7 @@ func run() -> void:
     if trial.stock.name!="GeneratedBuilding_69":
         fail("Unexpected generated lot; the ordinary map is unchanged.")
         return
+    field.orders = REVIEW_HANDOFF.new(field)
     var actor: TacticalUnit
     for unit: TacticalUnit in field.units:
         if unit.team==0 and unit.kind=="infantry" and unit.deployed() and unit.shelter<0:

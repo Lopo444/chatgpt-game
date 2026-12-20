@@ -101,3 +101,10 @@ the initial calibrated implementation, 5.5–6.5 ms after caching and grouping,
 and 4.4–5.5 ms for the simpler movement-shape query. The calibrated hit count
 was unchanged by optimization; the simpler path has different coverage.
 This is a headless query microbenchmark, not whole-game FPS.
+
+The estate review's manual RTS handoff refuses to leave a standing actor
+inside the house when it cannot currently find a clear yard anchor. Walk
+out or wait for a clear spot and retry. The isolated Campaign review also
+declines saves while its active infantry is inside, before snapshot or
+slot mutation; saving after a safe RTS return remains available. This
+does not change normal campaigns, autosave rules, or forced teardown.
