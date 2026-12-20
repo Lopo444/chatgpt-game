@@ -1,6 +1,8 @@
 extends SceneTree
 ## Explicit, isolated playable entry using the real Campaign field/input path.
 const MAIN := preload("res://scenes/main.tscn")
+const COTTAGE_ORDER := preload("res://src/tactical/generation/cottage_indoor_order_service.gd")
+const COTTAGE_REVIEW := preload("res://src/tactical/generation/cottage_indoor_order_review.gd")
 const FORMATION := "formation_usa_line"
 const OTHER := "formation_gbr_line"
 const SITE := Vector2(-121.49,38.58)
@@ -21,6 +23,9 @@ func run() -> void:
         fail("Requires FIELD_PORTABLE=1 and both opt-in flags; add --walkthrough-dry-run for headless only.")
         return
     var main := MAIN.instantiate()
+    var use_cottage_order := COTTAGE_ORDER.FLAG in args
+    if use_cottage_order:
+        main.get_node("GameManager").set_script(preload("res://tools/estate_review_game_manager.gd"))
     root.add_child(main)
     current_scene = main
     var game: GameManager = main.get_node("GameManager")
@@ -61,6 +66,9 @@ func run() -> void:
     if not approach.is_finite():
         fail("No collider-checked native-ground doorstep placement.")
         return
+    if use_cottage_order:
+        approach=trial.stock.to_global(Vector3(0.,0.,trial.profile_size().z*.5+1.65))
+        approach.y=field.terrain_height_at(approach)+.08
     # Setup in this disposable walkthrough only; no normal Campaign spawn change.
     actor.global_position = approach
     actor.move_goal = actor.position
@@ -74,5 +82,45 @@ func run() -> void:
     field.feedback = "Cottage walkthrough: V to take control; Space to resume; WASD to walk; E at the door."
     print("Grade C playable walkthrough ready: ",trial.stock.name," actor=",actor.tactical_id,
         " checked approach=",approach," controls=V/Space/WASD/E")
+    var panel: CanvasLayer
+    if use_cottage_order:
+        panel=COTTAGE_REVIEW.new()
+        panel.field=field
+        panel.infantry=actor
+        field.add_child(panel)
     if dry:
-        quit(0)
+        if panel and "--cottage-order-ui-test" in args:
+            await exercise_cottage_order(game,field,trial,panel,"--cottage-order-cancel-test" in args)
+        else:
+            quit(0)
+
+func exercise_cottage_order(game: GameManager, field, trial, panel, cancel: bool) -> void:
+    var actor: TacticalUnit = panel.infantry
+    var mask := actor.collision_mask
+    panel.action.pressed.emit()
+    var seen := false
+    for i in 1000:
+        await physics_frame
+        if (cancel and trial.overlaps_stock(actor) and panel.controller.phase==panel.ORDER.Phase.ENTER) \
+                or (not cancel and panel.controller.phase==panel.ORDER.Phase.HOLD):
+            seen=field.has_meta(panel.LOCK) and not game.save_game(3) and not game.load_game(3)
+            panel.return_button.pressed.emit()
+            break
+        if not panel.is_physics_processing():
+            break
+    if not seen:
+        fail("Cottage button did not admit an actor safely: "+panel.notice.text)
+        return
+    for i in 1000:
+        await physics_frame
+        if panel.finished or not panel.is_physics_processing():
+            break
+    if not panel.finished or panel.controller.cancelled!=cancel or field.has_meta(panel.LOCK) \
+            or actor.collision_mask!=mask or trial.overlaps_stock(actor) or actor.get_collision_exceptions().has(trial.stock):
+        fail("Cottage button could not release the actor after return: "+panel.notice.text)
+        return
+    print("Cottage order UI verified: GeneratedBuilding_70, cancelled=",cancel)
+    current_scene.queue_free()
+    for i in 3:
+        await process_frame
+    quit(0)
