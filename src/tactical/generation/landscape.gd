@@ -337,6 +337,7 @@ func ground(mat: ShaderMaterial) -> void:
     mat.set_shader_parameter("row_axis",rows)
     mat.set_shader_parameter("detail_level",0 if preset=="performance" else (2 if preset=="high" and forward else 1))
     mat.set_shader_parameter("arid",climate=="desert")
+    mat.set_shader_parameter("puddle_finish",preset!="performance" and not "--core-puddles-stock" in OS.get_cmdline_user_args())
     mat.set_shader_parameter("battle_crop",battle_crop)
     if battle_crop>=0:
         mat.set_shader_parameter("region_grass_grade",REGIONAL_GRASS_GRADE.get(climate,Vector3.ONE))

@@ -5,6 +5,8 @@ uniform sampler2D atlas : repeat_disable, filter_linear_mipmap;
 #include "res://src/tactical/generation/field_water.gdshaderinc"
 uniform sampler2D water_atlas : repeat_disable, filter_linear_mipmap;
 uniform bool has_water_atlas = false;
+uniform sampler2D stream_flow : repeat_disable, filter_linear;
+uniform bool stream_flow_enabled = false;
 uniform bool road_surfaces = false;
 uniform bool road_normals = false;
 uniform sampler2D upper_bank : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -16,6 +18,7 @@ uniform float span = 0.0;
 uniform bool mapped = false;
 uniform bool near_surfaces = false;
 uniform bool landform_finish = false;
+uniform bool puddle_finish = false;
 uniform sampler2D landform_map : repeat_disable, filter_linear;
 uniform sampler2D farm_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D grass_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -189,6 +192,8 @@ void fragment() {
             ALBEDO *= mix(verge,vec3(1.),land_blend);
         }
     }
+    float standing_water = 0.;
+    float puddle_substrate = 0.;
     if(span>0. && boundary > -network_fade){
         // Roads and streams keep their center color inside the playable field.
         float networks = smoothstep(-network_fade,0.,boundary);
@@ -314,6 +319,13 @@ void fragment() {
                 ROUGHNESS = clamp(ROUGHNESS+eye_grade*(.045*form.g-.075*form.r),.0,1.);
             }
         }
+        if (puddle_finish && wet>.5 && snow<.1 && !arid && zone.a<.96 && view_distance<78. && camera_height<25.) {
+            // Grass retains its single regional identity. Wet patches are limited
+            // to compacted tracks, worn road edges and exposed cultivated soil.
+            float access_compaction = smoothstep(.17,.78,access_signal);
+            float shoulder_compaction = smoothstep(-1.16,-.54,road_edge)*(1.-smoothstep(-.42,.26,road_edge));
+            puddle_substrate = max(max(access_compaction,shoulder_compaction),crop ? .59 : 0.)*land_blend;
+        }
         if (access_signal>.015) {
             float edge_breakup = (field-.50)*.11+grain*.13;
             float worn = smoothstep(.14,.90,access_signal+edge_breakup)*land_blend;
@@ -332,6 +344,7 @@ void fragment() {
             float body = smoothstep(.435,.577,bank_mask);
             float shore_mask = smoothstep(.06,.34,bank_mask)*(1.-smoothstep(.35,.57,bank_mask))*networks;
             float water_mask = body*networks;
+            standing_water = water_mask;
             if (shore_mask > .01 && detail_level > 0 && footprint < .30 && near_water_detail>.07) {
                 vec3 mud = texture(upper_bank,ground*.48).rgb;
                 vec3 grit = texture(lower_bank,ground*.58).rgb;
@@ -339,8 +352,16 @@ void fragment() {
                 ALBEDO = mix(ALBEDO,bank,shore_mask*(1.-smoothstep(.085,.30,footprint))*near_water_detail*.82);
             }
             if (water_mask > .001) {
-                FieldWaterLook stream = field_water_look(ground,vec2(.91,.41),TIME,max(footprint,(1.-near_water_detail)*.24),
-                    (1.-body)*.27,wet,detail_level > 0 && near_water_detail>.07);
+                float stream_footprint = max(footprint,(1.-near_water_detail)*.24);
+                bool ripple_detail = detail_level > 0 && near_water_detail>.07;
+                vec4 flow = vec4(0.);
+                if (stream_flow_enabled && ripple_detail && stream_footprint < .28) {
+                    flow = texture(stream_flow,ground/span+.5)*2.-1.;
+                }
+                bool flowing = length(flow.xy)>.20;
+                float shallows = flowing ? (1.-smoothstep(.48,.87,bank_mask)) : (1.-body)*.27;
+                FieldWaterLook stream = field_water_look(ground,vec2(.91,.41),TIME,stream_footprint,
+                    shallows,wet,ripple_detail,flow,abs(dot(normalize(NORMAL),VIEW)));
                 vec3 water_color = OUTPUT_IS_SRGB ? stream.color : stream.color*stream.color;
                 ALBEDO = mix(ALBEDO,water_color,water_mask);
                 ROUGHNESS = mix(ROUGHNESS,stream.roughness,water_mask);
@@ -397,5 +418,21 @@ void fragment() {
         float damp = wet*smoothstep(.13,.7,forest*.45+field*.55-relief.y*1.75);
         ALBEDO *= 1.-.34*damp;
         ROUGHNESS = mix(ROUGHNESS,.42,.68*damp);
+    }
+    if (puddle_substrate>.02 && standing_water<.01 && COLOR.a>.995) {
+        // The heightfield's existing concavity map is derived from real terrain,
+        // not a gameplay wetness or movement mask. Avoid an additional pass.
+        float hollow = landform_finish ? texture(landform_map,ground/span+.5).r : 0.;
+        float level = 1.-smoothstep(.018,.13,relief.y);
+        float distance_fade = (1.-smoothstep(28.,78.,view_distance))*(1.-smoothstep(11.,25.,camera_height));
+        float accumulated = smoothstep(.57,.84,field*.78+forest*.22+hollow*.24);
+        float film = puddle_substrate * level * distance_fade * accumulated;
+        float grazing = 1.-smoothstep(.14,.63,abs(dot(normalize(NORMAL),VIEW)));
+        vec3 glint = vec3(.247,.284,.300);
+        if (!OUTPUT_IS_SRGB) { glint *= glint; }
+        ALBEDO = mix(ALBEDO*(1.-.17*film),glint,.25*film*grazing);
+        ROUGHNESS = mix(ROUGHNESS,.245,.82*film);
+        SPECULAR = mix(SPECULAR,.43,.62*film);
+        NORMAL_MAP = mix(NORMAL_MAP,vec3(.5,.5,1.),.62*film);
     }
 }

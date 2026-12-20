@@ -6,6 +6,7 @@ render_mode cull_disabled, depth_draw_never;
 uniform vec2 size_metres = vec2(100.,12.);
 uniform float wetness = 0.;
 uniform bool ripples_enabled = true;
+uniform bool directional_current = false;
 varying vec2 field_water_metres;
 
 void vertex() {
@@ -20,7 +21,13 @@ void fragment() {
     float bank_distance = size_metres.y * .5 - abs(field_water_metres.y);
     float end_distance = size_metres.x * .5 - abs(field_water_metres.x);
     float shallow = 1. - smoothstep(.15,min(1.6,size_metres.y * .32),bank_distance);
-    FieldWaterLook water = field_water_look(field_water_metres,vec2(1.,0.),TIME,footprint,shallow,wetness,ripples_enabled);
+    vec4 flow = vec4(0.);
+    if (directional_current && footprint < .28) {
+        float phase = field_water_metres.x*.42;
+        flow = vec4(1.,0.,cos(phase),sin(phase));
+    }
+    FieldWaterLook water = field_water_look(field_water_metres,vec2(1.,0.),TIME,footprint,
+        shallow,wetness,ripples_enabled,flow,abs(dot(normalize(NORMAL),VIEW)));
     ALBEDO = OUTPUT_IS_SRGB ? water.color : water.color * water.color;
     NORMAL_MAP = water.tangent_normal;
     ROUGHNESS = water.roughness;

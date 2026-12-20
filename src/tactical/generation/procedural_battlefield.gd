@@ -357,6 +357,11 @@ func _create_heightfield() -> void:
             if water_atlas:
                 surface.set_shader_parameter("water_atlas",water_atlas)
                 surface.set_shader_parameter("has_water_atlas",true)
+                if landscape.preset!="performance" and not "--core-stream-stock" in OS.get_cmdline_user_args():
+                    var flow := preload("res://src/tactical/generation/stream_flow_atlas.gd").bake(district.water_lines,half_extent)
+                    if flow:
+                        surface.set_shader_parameter("stream_flow",ImageTexture.create_from_image(flow))
+                        surface.set_shader_parameter("stream_flow_enabled",true)
     landscape.log_material_coverage()
     terrain_body.add_child(terrain_visual)
     # District roads are painted in the ground shader. Legacy roads use a
