@@ -20,25 +20,35 @@ static func key(units: Array) -> String:
 static func unit_state(unit) -> int:
 	if unit.seated:
 		return 0
-	if unit.stuck_seconds>1.:
+	if unit.stuck_seconds>1. or (not unit.auto_route.is_empty() and unit.auto_route.reason not in ["active","nearby"]):
 		return 1
 	return 2 if unit.path_index<unit.path.size() else 3
 
 static func selection_line(units: Array) -> String:
 	var counts := [0,0,0,0]
+	var empty := 0
 	for unit in units:
 		if is_instance_valid(unit) and unit.deployed():
 			counts[unit_state(unit)] += 1
+			if unit.team==0:
+				var ammo: Array = unit.kit.rounds()
+				if ammo[0]==0 and ammo[1]==0:
+					empty+=1
 	var words := PackedStringArray()
 	for i in [2,3,1,0]:
 		if counts[i]>0:
 			words.append("%d %s" % [counts[i],STATES[i].to_lower()])
+	if empty>0:
+		words.append("%d out of ammo" % empty)
 	return "  /  ".join(words)
 
 static func roster_hint(unit) -> String:
 	var state := unit_state(unit)
 	var facts: String = STATES[state]
-	if state in [1,2] and unit.move_goal.is_finite():
+	if state==1 and not unit.auto_route.is_empty() and unit.auto_route.reason not in ["active","nearby"]:
+		var why: String = unit.auto_route.reason
+		facts += " for a new route" if why in ["budget_wait","identical_route","nearby_wait"] else ": route blocked"
+	elif state in [1,2] and unit.move_goal.is_finite():
 		facts += " to grid %d, %d" % [unit.move_goal.x,unit.move_goal.z]
 	return "%s  /  %s\nSelect this unit" % [unit.kit.spec.name,facts]
 

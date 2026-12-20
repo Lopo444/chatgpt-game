@@ -38,8 +38,11 @@ func run() -> void:
 	var supplied: Array=f.obstacles.duplicate()
 	supplied.append(first)
 	supplied.append(second)
+	var initial_revision: int=nav.revision
 	nav.refresh_blocker(first,supplied)
-	check(grid.is_point_solid(test),"Structure didn't contribute a blocking layer.")
+	check(grid.is_point_solid(test) and nav.revision==initial_revision+1,"Structure didn't add exactly one blocking revision.")
+	nav.refresh_blocker(first,supplied)
+	check(nav.revision==initial_revision+1,"No-op refresh incorrectly changed the topology revision.")
 	nav.pits[test]=true
 	nav.refresh_impact(spot,1.)
 	check(not nav.pits.has(test) and grid.is_point_solid(test),"Clearing the terrain layer reopened a live obstacle.")

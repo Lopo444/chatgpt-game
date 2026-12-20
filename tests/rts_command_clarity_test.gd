@@ -68,6 +68,17 @@ func run() -> void:
 	hud.select_group([friends[0],friends[1]])
 	hud.refresh(1.)
 	check(hud.feedback.text=="1 moving  /  1 holding","Group summary shows both active and idle actors")
+	var reserve: Array = friends[1].kit.rounds()
+	var saved_rounds := reserve.duplicate()
+	reserve[0]=0
+	reserve[1]=0
+	friends[1].auto_route={"reason":"goal_blocked"}
+	hud.refresh(1.)
+	check(hud.feedback.text=="1 moving  /  1 waiting  /  1 out of ammo","Selected group hides unavailable units.")
+	check(CLARITY.roster_hint(friends[1]).contains("route blocked"),"Blocked AI reason not exposed in its roster item.")
+	reserve[0]=saved_rounds[0]
+	reserve[1]=saved_rounds[1]
+	friends[1].auto_route.clear()
 	var card: Button = hud.roster.get_child(0)
 	hud.hover.begin(card)
 	hud.hover._process(.35)
