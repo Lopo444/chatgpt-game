@@ -22,6 +22,18 @@ func staged(unit: TacticalUnit) -> bool:
 	_pending[identity] = {"actor":weakref(unit),"channel":channel}
 	return true
 
+## A view which appears mid-action reads the same eased visual phase.
+func motion_weight(unit: TacticalUnit) -> float:
+	if not is_instance_valid(unit) or _pending.is_empty():
+		return 0.
+	var row: Dictionary = _pending.get(unit.get_instance_id(),{})
+	if row.is_empty():
+		return 0.
+	var phase: float = row.channel.normalized_phase()
+	# Bell shape with flat endpoint slopes, zero effect outside the action.
+	var envelope := sin(PI*clampf(phase,0.,1.))
+	return envelope*envelope
+
 func advance(dt: float, field) -> void:
 	if _pending.is_empty():
 		return
@@ -34,5 +46,5 @@ func advance(dt: float, field) -> void:
 		for cue: StringName in row.channel.advance(dt):
 			emitted += 1
 			field.effects.sound(str(cue),unit.global_position+Vector3.UP*.65)
-		if row.channel.state().phase >= 1.:
+		if row.channel.normalized_phase() >= 1.:
 			_pending.erase(identity)

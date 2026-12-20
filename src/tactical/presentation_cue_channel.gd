@@ -67,8 +67,11 @@ func unbind(view: StringName, epoch: int) -> bool:
 	_epoch += 1
 	return true
 
+func normalized_phase() -> float:
+	return _elapsed/maxf(_duration,.00001)
+
 func state() -> Dictionary:
-	return {"sequence":_sequence,"action":_action,"phase":_elapsed/maxf(_duration,.00001),"view":_view,"epoch":_epoch}
+	return {"sequence":_sequence,"action":_action,"phase":normalized_phase(),"view":_view,"epoch":_epoch}
 
 func retire() -> void:
 	_retired = true

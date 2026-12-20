@@ -1,4 +1,5 @@
 extends SceneTree
+const VIEW := preload("res://src/tactical/arm_view.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -28,23 +29,28 @@ func run() -> void:
 	checks.append(actor.kit.posture==(original+1)%3)
 	field.orders.command(KEY_V)
 	checks.append(field.orders.actor==actor)
+	var require_full_art := "--require-pose-rig" in OS.get_cmdline_user_args()
+	if require_full_art: checks.append(field.orders.view is VIEW)
 	field.paused=true
 	field._step_field(.3)
 	if expected:
-		checks.append(director.emitted==0)
+		checks.append(director.emitted==0 and is_zero_approx(director.motion_weight(actor)))
 	field.paused=false
 	for step in 9:
 		await physics_frame
 		field._step_field(1./60.)
 	if expected:
-		checks.append(director.emitted==1)
+		checks.append(director.emitted==1 and director.motion_weight(actor)>.60)
+		if require_full_art and field.orders.view is VIEW:
+			field.orders.view.update_pose(actor,1./60.)
+			checks.append(field.orders.view.stance_motion_weight>.15)
 	field.orders.command(KEY_Z)
 	field.orders.command(KEY_V)
 	for step in 18:
 		await physics_frame
 		field._step_field(1./60.)
 	if expected:
-		checks.append(director.emitted==2)
+		checks.append(director.emitted==2 and is_zero_approx(director.motion_weight(actor)))
 	checks.append(field.orders.actor==null)
 	var failures := checks.count(false)
 	print("Shared posture cue field flag=",expected," checks=",checks.size()," failures=",failures)

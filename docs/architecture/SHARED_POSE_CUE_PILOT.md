@@ -19,3 +19,16 @@ Test with `tests/presentation_cue_channel_test.gd` and
 uses an actual generated field, ordinary RTS/first-person controls and
 handoff in both directions. It verifies cue dispatch and readable game
 state, not audio quality or frames per second.
+
+The detailed first-person view now reads the same visual phase when the
+pilot is enabled. A small eased offset peaks near the fabric cue, returns
+smoothly to zero, and is attenuated in focused view. Switching views does
+not reset the clock; stock animations, posture state, and simulation
+parameters remain authoritative and unchanged. The calculation is only
+read by the local detailed view, not by each world actor.
+
+For the detailed asset proof, run the field test with
+`--require-pose-rig --shared-pose-cues` against the local detailed game
+assets. The real foreground assembly must be present and apply a nonzero
+visual transition during the cue. This verifies timing and binding, not
+visual quality or FPS.

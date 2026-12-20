@@ -21,6 +21,7 @@ var pace := 0.
 var drift := Vector2.ZERO
 var prior := Vector3.INF
 var posture_dip := 0.
+var stance_motion_weight := 0.
 
 static func available() -> bool:
     if OS.get_environment("FIELD_SIMPLE_VIEW")=="1":
@@ -129,18 +130,24 @@ func update_pose(unit,dt: float) -> void:
     posture_dip = lerpf(posture_dip,unit.kit.posture*.009,1.-exp(-dt*12.))
     ads = move_toward(ads,1. if kit.fire.aiming and not reloading else 0.,dt*5.7)
     var settle := smoothstep(0.,1.,ads)
+    var field: Node = unit.get_parent()
+    var body_presentation: RefCounted
+    if is_instance_valid(field) and field.has_method("player_posture"):
+        body_presentation = field.get("posture_presentation")
+    stance_motion_weight = body_presentation.motion_weight(unit)*(1.-settle*.75) if body_presentation else 0.
     var hip := socket(family.hip)
     var line := socket(config.get("sight",family.sight))
     var gain: float = kit.fire.impulse
     impulse = gain*(.65*exp(-age*14.)+.35)*(1.-exp(-age*128.))
     var sway := Vector3(.007*sin(phase)*pace,.005*cos(2.*phase)*pace+.0015*sin(elapsed*2.2),0.)*(1.-settle*.85)
     sway -= Vector3(drift.x*.004,drift.y*.004+posture_dip,0.)*(1.-settle)
+    sway.y -= .008*stance_motion_weight
     var dip := maxf(lift,draw)
     var compact: bool = family.source=="pistol"
     position = hip.lerp(line,settle)+sway+Vector3(-.085*lift,-.14*draw+.105*lift,profile.kick*impulse+.026*lift)
     # Keep the rear of the assembly ahead of the camera during high cant.
     position.z = minf(position.z,-.315 if compact else -.342)
-    rotation = Vector3(.056*(1.-settle)+impulse*profile.rise-dip*.17,.14*(1.-settle)+lift*(.13 if compact else .27),-.07*(1.-settle)+dip*(.46 if compact else .69)+impulse*.012)
+    rotation = Vector3(.056*(1.-settle)+impulse*profile.rise-dip*.17+.014*stance_motion_weight,.14*(1.-settle)+lift*(.13 if compact else .27),-.07*(1.-settle)+dip*(.46 if compact else .69)+impulse*.012)
 
 func cycle_parts(kit, slide: float, remove: float, progress: float) -> void:
     var extract := socket(pose.extract)*remove
