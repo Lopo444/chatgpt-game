@@ -5,9 +5,12 @@ const MAX_PAIRS := 384
 const MAX_ISLANDS := 12
 const PROBES_PER_REVISION := 16
 const FLOOD_LIMIT := 96
+const PROBES_PER_SLICE := 4
 const ORTHOGONAL := [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
 
 var revision := -1
+var grid_owner := 0
+var slice_probes := 0
 var failed := {}
 var fifo: Array[Vector4i] = []
 var islands := {}
@@ -17,10 +20,15 @@ var hits := 0
 var dfs_cells := 0
 var island_count := 0
 
-func sync(next_revision: int) -> void:
-    if revision==next_revision:
+func begin_slice() -> void:
+    slice_probes=0
+
+func sync(next_revision: int, grid: AStarGrid2D) -> void:
+    var owner := grid.get_instance_id()
+    if revision==next_revision and grid_owner==owner:
         return
     revision=next_revision
+    grid_owner=owner
     failed.clear()
     fifo.clear()
     islands.clear()
@@ -42,6 +50,9 @@ func proves_disconnected(a: Vector2i,b: Vector2i) -> bool:
     return false
 
 func observe_failure(grid: AStarGrid2D,a: Vector2i,b: Vector2i) -> void:
+    if grid.get_instance_id()!=grid_owner or a==b or not grid.region.has_point(a) or not grid.region.has_point(b) \
+            or grid.is_point_solid(a) or grid.is_point_solid(b) or grid.diagonal_mode!=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES:
+        return
     var pair := pair_for(a,b)
     if not failed.has(pair):
         if fifo.size()>=MAX_PAIRS:
@@ -50,15 +61,14 @@ func observe_failure(grid: AStarGrid2D,a: Vector2i,b: Vector2i) -> void:
         failed[pair]=true
     # A legal diagonal always has a corresponding two-step cardinal path
     # in this grid mode. The four-neighbor flood is therefore exact.
-    if grid.diagonal_mode!=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES:
-        return
     explore(grid,b)
     explore(grid,a)
 
 func explore(grid: AStarGrid2D,seed: Vector2i) -> void:
-    if probes>=PROBES_PER_REVISION or island_count>=MAX_ISLANDS or probed.has(seed) or islands.has(seed):
+    if slice_probes>=PROBES_PER_SLICE or probes>=PROBES_PER_REVISION or island_count>=MAX_ISLANDS or probed.has(seed) or islands.has(seed):
         return
     probes+=1
+    slice_probes+=1
     probed[seed]=true
     if grid.is_point_solid(seed):
         return

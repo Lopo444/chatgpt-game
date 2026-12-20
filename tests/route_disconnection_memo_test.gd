@@ -11,7 +11,53 @@ func check(ok: bool, message: String) -> void:
         errors+=1
         printerr(message)
 
+func verify_small_grids() -> void:
+    var oracle := AStarGrid2D.new()
+    oracle.region=Rect2i(0,0,3,3)
+    oracle.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+    oracle.update()
+    var successes := 0
+    for mask in 512:
+        var cells: Array[Vector2i] = []
+        for i in 9:
+            var cell := Vector2i(i%3,i/3)
+            var solid := (mask & (1<<i))!=0
+            oracle.set_point_solid(cell,solid)
+            if not solid:
+                cells.append(cell)
+        var memo := Memo.new()
+        memo.sync(mask,oracle)
+        for ai in cells.size():
+            for bi in range(ai+1,cells.size()):
+                var a := cells[ai]
+                var b := cells[bi]
+                var disconnected := oracle.get_id_path(a,b).is_empty()
+                if memo.proves_disconnected(a,b):
+                    check(disconnected,"A memo rejected a valid route in a 3x3 configuration.")
+                elif disconnected:
+                    memo.observe_failure(oracle,a,b)
+                else:
+                    successes+=1
+    check(successes>1000,"Exhaustive memo test missed reachable cases.")
+    for count in [95,96,97]:
+        var grid := AStarGrid2D.new()
+        grid.region=Rect2i(0,0,count+3,1)
+        grid.diagonal_mode=AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+        grid.update()
+        grid.set_point_solid(Vector2i(count,0),true)
+        var memo := Memo.new()
+        memo.sync(2,grid)
+        memo.explore(grid,Vector2i.ZERO)
+        check(memo.islands.size()==(count if count<=Memo.FLOOD_LIMIT else 0),"Flood published a partially explored component.")
+        var other := AStarGrid2D.new()
+        other.region=grid.region
+        other.diagonal_mode=grid.diagonal_mode
+        other.update()
+        memo.sync(2,other)
+        check(memo.islands.is_empty() and not memo.proves_disconnected(Vector2i.ZERO,Vector2i(count+1,0)),"A replacement grid reused a stale proof.")
+
 func run() -> void:
+    verify_small_grids()
     var field=FIELD.instantiate()
     field.map_seed=81214
     field.map_size="small"

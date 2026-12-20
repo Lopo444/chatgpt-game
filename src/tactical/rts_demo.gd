@@ -505,7 +505,7 @@ func _step_field(dt: float) -> void:
 	if not campaign.is_empty():
 		operation.tick(self)
 	if time_elapsed+.000001>=next_order:
-		var slices := tactics.SLICES if battlefield_half>=1000 and units.size()>=64 else 1
+		var slices := tactics.slices_for(battlefield_half,units.size())
 		next_order = time_elapsed+.5/slices
 		tactics.advance(self,slices)
 	var presenting := campaign.is_empty() or field_control
@@ -1111,7 +1111,6 @@ func restore_field(snap: Dictionary) -> void:
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))
 	tactics.route_slice = int(snap.get("route_slice",0))
-	tactics.restore_objectives(snap.get("objective_claims",[]),units.size(),objectives.objectives.size(),time_elapsed,navigation.revision)
 	next_order = time_elapsed+snap.get("next_ai",0)
 	for team in 2:
 		objectives.tickets[team] = snap.tickets[team]
@@ -1159,7 +1158,6 @@ func restore_field(snap: Dictionary) -> void:
 		for p in row.path:
 			path.append(Vector3(p[0],p[1],p[2]))
 		u.order_move(path,row.attack)
-		tactics.recovery.restore(u,row.get("auto_route",[]),time_elapsed,navigation)
 		if u.kit.vehicle:
 			u.velocity = Vector3.FORWARD.rotated(Vector3.UP,u.kit.facing)*u.kit.vehicle.speed
 		u.pending_motion = row.get("pending_motion",0)
@@ -1188,4 +1186,12 @@ func restore_field(snap: Dictionary) -> void:
 				if u.seated:
 					u.collision_layer = 0
 					u.collision_mask = 0
+	# Restore objective provenance only after restoring obstacle topology.
+	# Otherwise loading a damaged map masquerades as a live graph change.
+	navigation.clear_derived_route_proofs()
+	tactics.restore_objectives(snap.get("objective_claims",[]),units.size(),objectives.objectives.size(),time_elapsed,navigation.revision)
+	for i in units.size():
+		var u: TacticalUnit = units[i]
+		if u.deployed() and not u.possessed and u.shelter<0 and not u.intent.is_finite():
+			tactics.recovery.restore(u,snap.units[i].get("auto_route",[]),time_elapsed,navigation)
 	intel.refresh_view(self)

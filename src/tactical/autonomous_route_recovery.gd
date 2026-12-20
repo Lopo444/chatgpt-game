@@ -1,21 +1,25 @@
 extends RefCounted
 ## Game-only AI route retries. Does not operate on player-issued routes.
 const SEARCH_BUDGET := 8
+const FRESH_SEARCH_BUDGET := 12
 const LOOKAHEAD := 3
 const SquadPolicy := preload("res://src/tactical/squad_objective_recovery.gd")
 const DELAYS := [2.,4.,8.]
 var remaining := SEARCH_BUDGET
+var fresh_remaining := -1
+var fresh_deferred := 0
 var queries := 0
 var retry_queries := 0
 var reasons := {}
 
-func begin_slice() -> void:
+func begin_slice(busy := false) -> void:
 	remaining = SEARCH_BUDGET
+	fresh_remaining = FRESH_SEARCH_BUDGET if busy else -1
 
 func eligible(_field, unit: TacticalUnit, follow: bool) -> bool:
 	return not follow and not unit.possessed and unit.shelter<0 and not unit.intent.is_finite() and (unit.team==1 or unit.autonomy==2) and unit.task not in ["Aid","Hold"]
 
-func pending(field, unit: TacticalUnit) -> bool:
+func pending(field, unit: TacticalUnit, current_objective := -2) -> bool:
 	var state := unit.auto_route
 	var nav = field.navigation
 	var now: float = field.time_elapsed
@@ -40,6 +44,15 @@ func pending(field, unit: TacticalUnit) -> bool:
 			invalid = true
 			break
 		previous = cell
+	var old_objective := int(state.get("objective",-1))
+	if (invalid or unit.stuck_seconds>=2.) and current_objective!=-2 and old_objective>=0 and current_objective!=old_objective:
+		# Allow an existing safe path to finish. Once invalid, its obsolete
+		# authority must not consume a retry or write a new stale route.
+		field.release_route_reservation(unit.tactical_id)
+		unit.order_move([],false)
+		unit.auto_route.clear()
+		_note("obsolete_objective")
+		return false
 	if invalid and remaining<=0:
 		_park(field,unit,state.goal,state.attack,int(state.get("failures",0)),"budget_wait",int(state.get("objective",-1)),_objective_failures(state,nav))
 		return true
@@ -86,6 +99,12 @@ func dispatch(field, unit: TacticalUnit, goal: Vector3, attack: bool, retry: boo
 		if destination==from:
 			route.append(finish)
 		else:
+			if not retry and fresh_remaining==0:
+				# No route/goal state was committed. A later cohort can submit it.
+				fresh_deferred+=1
+				return
+			if not retry and fresh_remaining>0:
+				fresh_remaining-=1
 			if retry:
 				remaining-=1
 				retry_queries+=1
@@ -118,7 +137,7 @@ func _park(field, unit: TacticalUnit, goal: Vector3, attack: bool, failures: int
 	field.release_route_reservation(unit.tactical_id)
 	unit.order_move([],false)
 	unit.move_goal = unit.position
-	unit.auto_route = {"goal":goal,"attack":attack,"reason":status,"failures":mini(failures+1,3),
+	unit.auto_route = {"goal":goal,"attack":attack,"reason":status,"failures":mini(failures+int(status!="budget_wait"),3),
 		"next":now+(0. if status=="budget_wait" else DELAYS[mini(failures,2)]+float(unit.tactical_id%5)*.1),"min_next":now+1.,"revision":_revision(field.navigation)}
 	if objective>=0:
 		unit.auto_route.objective=objective

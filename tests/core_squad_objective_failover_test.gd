@@ -92,12 +92,29 @@ func run() -> void:
 		and not lead.path.is_empty(),"The normal native squad slice must adopt a reachable substitute, not retry the old goal.")
 	var snapshot: Dictionary=JSON.parse_string(JSON.stringify(field.snapshot_field()))
 	var history: Array=field.tactics.objective_snapshot(field.time_elapsed)
+	var nav_before: int=navigation.revision
+	for i in field.obstacles.size():
+		var item: Dictionary=field.obstacles[i]
+		if item.has("garrison") and not item.destroyed:
+			snapshot.structures.append([i,0,[]])
+			break
 	field.restore_field(snapshot)
+	check(navigation.revision>nav_before,"Test did not reconstruct changed geometry during restore.")
+	check(lead.auto_route.get("revision",-1)==navigation.revision,"Loaded route evidence used the pre-restore navigation revision.")
 	field.tactics.coordinate(field)
 	check(field.tactics.objective_claims.get(key,-1)==replacement
 		and field.tactics.squad_recovery.rejected(key,original)
 		and field.tactics.objective_snapshot(field.time_elapsed)==history,
 		"Actual field serialization must restore the same substitute and remaining rejection.")
+	var active_path: Array[Vector3]=lead.path.duplicate()
+	var queries: int=field.tactics.recovery.queries
+	check(not field.tactics.recovery.pending(field,lead,original) and lead.path==active_path,
+		"A newer objective canceled a still-safe active route.")
+	var changed_cell: Vector2i=navigation.to_cell(active_path.front())
+	grid.set_point_solid(changed_cell,true)
+	check(not field.tactics.recovery.pending(field,lead,original) and lead.path.is_empty() and field.tactics.recovery.queries==queries,
+		"An obsolete and now blocked active route spent a retry on its old objective.")
+	grid.set_point_solid(changed_cell,false)
 	for unit: TacticalUnit in field.units:
 		if unit.team==key.x and unit.kind=="infantry" and unit.kit.squad==key.y:
 			unit.intent=unit.position+Vector3(6.,0.,2.)

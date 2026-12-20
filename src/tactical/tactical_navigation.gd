@@ -51,6 +51,14 @@ func rebuild(obstacles: Array) -> void:
         if terrain:
             _apply_costs(kind)
 
+func begin_path_slice() -> void:
+    for memo: DisconnectionMemo in disconnection_memos.values():
+        memo.begin_slice()
+
+func clear_derived_route_proofs() -> void:
+    for kind in disconnection_memos:
+        disconnection_memos[kind]=DisconnectionMemo.new()
+
 # Reserve turning and chord clearance between grid samples on sector maps.
 func routing_clearance(kind: String) -> float:
     return definitions[kind].navigation_clearance+(minf(cell_size*.5,4.) if half_extent>=1000 else 0.)
@@ -109,7 +117,7 @@ func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: in
     if start.x < 0 or finish.x < 0: return result
     var memo: DisconnectionMemo = disconnection_memos.get(kind,disconnection_memos.get("infantry"))
     if memo:
-        memo.sync(revision)
+        memo.sync(revision,grid)
         if memo.proves_disconnected(start,finish):
             return result
     var cache: Dictionary = paths.get(kind,{}) if risk.is_empty() else {}

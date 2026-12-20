@@ -6,6 +6,10 @@ var next_risk := 0.
 var cohort := 0
 var route_slice := 0
 const SLICES := 5
+const BUSY_ACTORS := 112
+
+static func slices_for(half: float, actors: int) -> int:
+	return SLICES if actors>=BUSY_ACTORS or (half>=1000. and actors>=64) else 1
 const Entry = preload("res://src/tactical/entry_zone.gd")
 const POST_MARGIN := 12.
 const OBJECTIVE_LOAD_COST := 48.
@@ -424,8 +428,6 @@ func choose(field, u: TacticalUnit, witness: Dictionary = {}) -> Vector3:
 			return goal
 	else:
 		goal = objective(field,lead,base)
-		if plan and not u.intent.is_finite() and not plan.has("objective"):
-			plan.goal = goal
 	var lane := float(u.tactical_id%5-2)
 	if u.kind=="vehicle":
 		goal += (base-goal).normalized()*minf(15,u.weapon_range*0.4)
@@ -517,7 +519,8 @@ func objective(field, lead: TacticalUnit, base: Vector3) -> Vector3:
 func advance(field, slices := 1) -> void:
 	var start := Time.get_ticks_usec()
 	coordinate(field)
-	recovery.begin_slice()
+	recovery.begin_slice(slices>1)
+	field.navigation.begin_path_slice()
 	if field.time_elapsed>=next_risk:
 		update_risk(field)
 		next_risk = field.time_elapsed+2.
@@ -539,7 +542,11 @@ func advance(field, slices := 1) -> void:
 			unit.auto_route.clear()
 		if own_motion and unit.target==null and _reconcile_objective_wait(field,unit):
 			continue
-		if unit.team==0 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit):
+		var current_objective := -2
+		if own_motion and unit.auto_route.has("objective"):
+			var current_plan: Dictionary = plans.get(Vector2i(unit.team,unit.kit.squad),{})
+			current_objective=int(current_plan.get("objective",-1)) if current_plan.get("free_lead")==unit else -1
+		if unit.team==0 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit,current_objective):
 			continue
 		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow and unit.shelter<0):
 			continue
@@ -562,7 +569,7 @@ func advance(field, slices := 1) -> void:
 						break
 			if protected:
 				continue
-		if unit.team==1 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit):
+		if unit.team==1 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit,current_objective):
 			continue
 		if unit.target!=null or (unit.path_index<unit.path.size() and unit.suppression<0.48):
 			continue
