@@ -2,10 +2,13 @@ extends RefCounted
 ## Read-only state summaries and short-lived command receipts for the RTS HUD.
 const FLAG := "--rts-command-clarity"
 const SHOW_MS := 2700
+const ENDPOINT_LIMIT := 12
 const STATES := ["In building", "Waiting", "Moving", "Holding"]
 var selection_key := ""
 var expires_at := 0
 var receipt_line := ""
+var destinations := PackedVector3Array()
+var partial := false
 
 static func key(units: Array) -> String:
 	var ids := PackedStringArray()
@@ -39,7 +42,7 @@ static func roster_hint(unit) -> String:
 		facts += " to grid %d, %d" % [unit.move_goal.x,unit.move_goal.z]
 	return "%s  /  %s\nSelect this unit" % [unit.kit.spec.name,facts]
 
-func publish(units: Array, accepted: int, rejected: int, now: int) -> void:
+func publish(units: Array, accepted: int, rejected: int, now: int, confirmed: PackedVector3Array = PackedVector3Array()) -> void:
 	clear()
 	if accepted<0 or rejected<0 or accepted+rejected!=units.size() or units.is_empty():
 		return
@@ -47,6 +50,10 @@ func publish(units: Array, accepted: int, rejected: int, now: int) -> void:
 	if selection_key.is_empty():
 		return
 	expires_at=now+SHOW_MS
+	partial=rejected>0 and accepted>0
+	for i in mini(mini(accepted,ENDPOINT_LIMIT),confirmed.size()):
+		if confirmed[i].is_finite():
+			destinations.append(confirmed[i])
 	if accepted==0:
 		receipt_line="No move assigned"
 	elif rejected==0:
@@ -62,6 +69,8 @@ func visible_receipt(units: Array, now: int) -> String:
 	return receipt_line
 
 func clear() -> void:
+	destinations.clear()
+	partial=false
 	selection_key=""
 	expires_at=0
 	receipt_line=""

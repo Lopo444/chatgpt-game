@@ -626,9 +626,9 @@ func select_all(only = null) -> void:
 		if active:
 			field.selected.append(unit)
 
-func publish_move_receipt(accepted: int, rejected: int) -> void:
+func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array()) -> void:
 	if command_clarity:
-		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec())
+		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed)
 
 func clear_order_receipt() -> void:
 	if command_clarity:
@@ -1023,6 +1023,26 @@ func direct_strip(u) -> void:
 		draw_rect(Rect2(0,49,w,24),Color("0b171dbb"))
 		draw_string(font,Vector2(0,66),label,HORIZONTAL_ALIGNMENT_CENTER,w,14,MINT)
 
+func draw_confirmed_destinations() -> void:
+	if not command_clarity or field.orders.actor or not field.direct.focused or field.ended:
+		return
+	var now := Time.get_ticks_msec()
+	if command_clarity.visible_receipt(field.selected,now).is_empty():
+		return
+	var alpha := clampf(float(command_clarity.expires_at-now)/630.,0.,1.)
+	var ink := GOLD if command_clarity.partial else MINT
+	ink.a = .80*alpha
+	var safe := get_viewport_rect().grow(-8.)
+	for point in command_clarity.destinations:
+		if field.camera.is_position_behind(point):
+			continue
+		var at: Vector2 = field.camera.unproject_position(point)
+		if not safe.has_point(at):
+			continue
+		var corners := PackedVector2Array([at+Vector2(0.,-6.),at+Vector2(6.,0.),at+Vector2(0.,6.),at+Vector2(-6.,0.),at+Vector2(0.,-6.)])
+		draw_polyline(corners,Color(.02,.10,.12,.73*alpha),3.,true)
+		draw_polyline(corners,ink,1.3,true)
+
 func _draw() -> void:
 	if not field or not field.objectives:
 		return
@@ -1035,6 +1055,7 @@ func _draw() -> void:
 		if not field.direct.tool:
 			draw_weapon(field.orders.actor)
 		return
+	draw_confirmed_destinations()
 	for p in field.objectives.objectives:
 		var point: Vector3 = p.position
 		point.y = field.terrain_height_at(point)+1

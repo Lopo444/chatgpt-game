@@ -57,10 +57,14 @@ func run() -> void:
 		quit(int(faults!=0))
 		return
 	check(hud.feedback.text=="Move assigned to 1" and is_instance_valid(field.clarity_marker),"Receipt follows confirmed route, not mouse input alone")
+	var destinations: PackedVector3Array=hud.command_clarity.destinations
+	var actual: Vector3=friends[0].path.back()
+	check(destinations.size()==1 and Vector2(destinations[0].x,destinations[0].z)==Vector2(actual.x,actual.z),"Marker wasn't the actual accepted path endpoint.")
 	field.camera.look_at(field.camera.position+Vector3.UP,Vector3.FORWARD)
 	right_click(field,Vector2(root.size)*.5)
 	hud.refresh(1.)
 	check(hud.feedback.text=="No move assigned" and not is_instance_valid(field.clarity_marker),"A rejected ground click cannot show an accepted marker")
+	check(hud.command_clarity.destinations.is_empty(),"A rejected order kept previous destination glyphs.")
 	hud.select_group([friends[0],friends[1]])
 	hud.refresh(1.)
 	check(hud.feedback.text=="1 moving  /  1 holding","Group summary shows both active and idle actors")

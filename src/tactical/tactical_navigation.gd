@@ -14,6 +14,10 @@ var slot_duration := 0.45
 var reservation_horizon := 36
 
 var pits := {}
+# Each solid source has its own lifetime. Removing one cannot reopen another.
+var obstacle_cells := {}
+var revision := 0
+const Structure := preload("res://src/tactical/structure_damage.gd")
 var definitions: Dictionary
 var terrain: TacticalTerrainServices
 var costs := {}
@@ -29,14 +33,16 @@ func setup(obstacles: Array, requested_half_extent: float, catalog_units: Dictio
     rebuild(obstacles)
 
 func rebuild(obstacles: Array) -> void:
+    revision+=1
     grids.clear()
+    obstacle_cells.clear()
     reservations.clear()
     by_unit.clear()
     paths.clear()
     last_expiry = -3
     for kind in definitions:
         paths[kind] = {}
-        grids[kind] = _build_grid(obstacles, routing_clearance(kind))
+        grids[kind] = _build_grid(obstacles, routing_clearance(kind),kind)
         if terrain:
             _apply_costs(kind)
 
@@ -62,12 +68,14 @@ func _apply_costs(kind: String) -> void:
             else:
                 grid.set_point_weight_scale(cell,weight)
 
-func _build_grid(obstacles: Array, clearance: float) -> AStarGrid2D:
+func _build_grid(obstacles: Array, clearance: float, kind: String) -> AStarGrid2D:
     var grid := AStarGrid2D.new()
     grid.region = Rect2i(0,0,grid_size,grid_size)
     grid.cell_size = Vector2(cell_size,cell_size)
     grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
     grid.update()
+    var occupied := PackedByteArray()
+    occupied.resize(grid_size*grid_size)
     # Only cells inside the expanded obstacle bounds can intersect its circle.
     for item in obstacles:
         if item.get("destroyed", false):
@@ -81,8 +89,10 @@ func _build_grid(obstacles: Array, clearance: float) -> AStarGrid2D:
             for x in range(first.x, last.x + 1):
                 var cell := Vector2i(x, y)
                 var delta := to_world(cell) - center
-                if Vector2(delta.x, delta.z).length() < radius:
+                if delta.x*delta.x+delta.z*delta.z<radius*radius:
                     grid.set_point_solid(cell, true)
+                    occupied[y*grid_size+x]=1
+    obstacle_cells[kind]=occupied
     return grid
 
 func route(from: Vector3, to: Vector3, kind: String = "infantry", lane_index: int = 0, lane_count: int = 1, risk: Dictionary = {}) -> Array[Vector3]:
@@ -187,16 +197,33 @@ func to_world(cell:Vector2i)->Vector3:
     return Vector3(-half_extent+(float(cell.x)+0.5)*cell_size,0,-half_extent+(float(cell.y)+0.5)*cell_size)
 func nearest_open(grid:AStarGrid2D,cell:Vector2i)->Vector2i:
     if not grid.is_point_solid(cell): return cell
+    var nearest := Vector2i(-1,-1)
+    var best := 163
     for radius in range(1,10):
-        for y in range(maxi(0,cell.y-radius),mini(grid_size-1,cell.y+radius)+1):
-            for x in range(maxi(0,cell.x-radius),mini(grid_size-1,cell.x+radius)+1):
-                var test:=Vector2i(x,y)
-                if not grid.is_point_solid(test): return test
-    return Vector2i(-1,-1)
+        # Test each ring once, then stop as soon as the next ring cannot
+        # beat this distance. The tie break remains deterministic.
+        for dy in range(-radius,radius+1):
+            var y := cell.y+dy
+            if y<0 or y>=grid_size:
+                continue
+            var step := 1 if absi(dy)==radius else radius*2
+            for dx in range(-radius,radius+1,step):
+                var x := cell.x+dx
+                var distance := dx*dx+dy*dy
+                if x<0 or x>=grid_size or distance>=best:
+                    continue
+                var test := Vector2i(x,y)
+                if not grid.is_point_solid(test):
+                    nearest=test
+                    best=distance
+        if best <= (radius+1)*(radius+1):
+            break
+    return nearest
 
 # Removing a blocker cannot invalidate a traversable path. Keep issued orders,
 # drop cached plans (a shorter route may now exist) and update the footprint.
 func refresh_impact(center: Vector3, radius: float) -> void:
+    var changed := false
     var first := to_cell(center-Vector3.ONE*radius)
     var last := to_cell(center+Vector3.ONE*radius)
     for kind in grids:
@@ -219,39 +246,63 @@ func refresh_impact(center: Vector3, radius: float) -> void:
                 grid.set_point_weight_scale(cell,maxf(1.,base)+load_factor*(4. if kind=="vehicle" else .65))
                 if kind=="vehicle" and delta>1.28 and slope>.54:
                     pits[cell] = true
+                    changed = changed or not grid.is_point_solid(cell)
                     grid.set_point_solid(cell)
                 elif kind=="vehicle" and pits.erase(cell):
-                    grid.set_point_solid(cell,base<=0)
+                    var occupied: PackedByteArray = obstacle_cells[kind]
+                    var solid: bool = base<=0 or occupied[y*grid_size+x]!=0
+                    changed = changed or grid.is_point_solid(cell)!=solid
+                    grid.set_point_solid(cell,solid)
+    if changed:
+        revision+=1
 
 func remove_blocker(item: Dictionary, obstacles: Array) -> void:
     refresh_blocker(item,obstacles)
 
 # Recompute the affected footprint including overlapping cover and terrain.
 func refresh_blocker(item: Dictionary, obstacles: Array) -> void:
+    var changed := false
     for kind in grids:
         var clearance: float = routing_clearance(kind)
         var radius: float = item.radius+clearance
         var first := to_cell(item.position-Vector3.ONE*radius)
         var last := to_cell(item.position+Vector3.ONE*radius)
         paths[kind].clear()
+        var occupied: PackedByteArray = obstacle_cells[kind]
+        var local := []
+        for other in obstacles:
+            if other.get("destroyed",false):
+                continue
+            var gap: Vector3 = other.position-item.position
+            var range_sq: float = pow(radius+other.radius+clearance,2.)
+            # An authored multi-piece shape can have a shifted collision
+            # footprint; leave those exact shape checks unfiltered.
+            if other.has("pieces") or gap.x*gap.x+gap.z*gap.z<range_sq:
+                local.append(other)
         for y in range(first.y,last.y+1):
             for x in range(first.x,last.x+1):
                 var cell := Vector2i(x,y)
                 var center := to_world(cell)
                 if Vector2(center.x-item.position.x,center.z-item.position.z).length_squared()>=radius*radius:
                     continue
-                var solid: bool = costs.has(kind) and costs[kind][y*grid_size+x]<=0
-                for other in obstacles:
-                    if other.get("destroyed",false):
-                        continue
+                var index := y*grid_size+x
+                var terrain_solid: bool = costs.has(kind) and costs[kind][index]<=0
+                var obstacle_solid := false
+                for other in local:
                     if other.has("pieces"):
-                        if preload("res://src/tactical/structure_damage.gd").occupies(other,center,clearance):
-                            solid = true
+                        if Structure.occupies(other,center,clearance):
+                            obstacle_solid = true
                             break
                         continue
                     var gap: Vector3 = center-other.position
                     var extent: float = other.radius+clearance
                     if gap.x*gap.x+gap.z*gap.z<extent*extent:
-                        solid = true
+                        obstacle_solid = true
                         break
-                grids[kind].set_point_solid(cell,solid or (kind=="vehicle" and pits.has(cell)))
+                occupied[index]=1 if obstacle_solid else 0
+                var solid: bool = terrain_solid or obstacle_solid or (kind=="vehicle" and pits.has(cell))
+                changed = changed or grids[kind].is_point_solid(cell)!=solid
+                grids[kind].set_point_solid(cell,solid)
+        obstacle_cells[kind]=occupied
+    if changed:
+        revision+=1

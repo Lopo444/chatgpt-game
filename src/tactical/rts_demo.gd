@@ -738,6 +738,7 @@ func _order_units(mouse: Vector2) -> void:
 		_show_order_marker(point,marker_color)
 	var plan := GroupNavigation.plan(self,point)
 	var accepted: int=plan.accepted.size()
+	var confirmed := PackedVector3Array()
 	for row: Dictionary in plan.accepted:
 		var unit: TacticalUnit=row.unit
 		# Keep the old order/booking until a replacement path is accepted.
@@ -747,10 +748,14 @@ func _order_units(mouse: Vector2) -> void:
 		unit.intent=row.goal
 		unit.task="Advance"
 		unit.order_move(navigation.reserve_route(unit.tactical_id,row.path,unit.speed,time_elapsed),attack_move_enabled)
+		if hud.command_clarity and confirmed.size()<hud.Clarity.ENDPOINT_LIMIT:
+			var final: Vector3=row.path.back()
+			final.y=terrain_height_at(final)+.20
+			confirmed.append(final)
 	if accepted<selected.size():
 		feedback="No accessible route for some units"
 	if hud.command_clarity:
-		hud.publish_move_receipt(accepted,selected.size()-accepted)
+		hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed)
 		if accepted>0:
 			var paint := marker_color if accepted==selected.size() else Color(1.0,.83,.37,.78)
 			clarity_marker=_show_order_marker(point,paint,true)
