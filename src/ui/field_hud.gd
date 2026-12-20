@@ -34,6 +34,15 @@ var unit_title: Label
 var unit_health := ProgressBar.new()
 var unit_gauge := HBoxContainer.new()
 var health_label: Label
+var condition_label: Label
+var hp_fill: StyleBoxFlat
+var condition_unit := -1
+var previous_hp := 0.
+var recent_loss := 0.
+var feedback_until := 0
+const LOSS_TINT := Color("ffb789")
+const PRESSURE_TINT := Color("ffd684")
+const FEEDBACK_MS := 1250
 var squad_scroll: ScrollContainer
 var roster := HBoxContainer.new()
 var map := Control.new()
@@ -239,13 +248,17 @@ func setup(game) -> void:
 	unit_health.custom_minimum_size.y = 7
 	unit_health.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	unit_health.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Deck.ACCENT
+	hp_fill = StyleBoxFlat.new()
+	hp_fill.bg_color = Deck.ACCENT
 	var backing := StyleBoxFlat.new()
 	backing.bg_color = Color("3c4432")
-	unit_health.add_theme_stylebox_override("fill",fill)
+	unit_health.add_theme_stylebox_override("fill",hp_fill)
 	unit_health.add_theme_stylebox_override("background",backing)
 	unit_gauge.add_child(unit_health)
+	condition_label = heading(unit_gauge,"")
+	condition_label.custom_minimum_size.x = 91.
+	condition_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	condition_label.add_theme_font_size_override("font_size",11)
 	unit_gauge.hide()
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.max_lines_visible = 3
@@ -791,7 +804,9 @@ func refresh(dt: float) -> void:
 	unit_title.text = "UNIT INSPECTOR"
 	unit_gauge.hide()
 	detail.text = "Drag to select  /  WASD pan\nV direct control  /  Space pause"
-	if not field.selected.is_empty():
+	if field.selected.is_empty():
+		condition_unit = -1
+	else:
 		var u = field.selected[0]
 		var infantry: bool = u.kind=="infantry"
 		for i in strip.get_child_count():
@@ -827,9 +842,7 @@ func refresh(dt: float) -> void:
 		unit_title.text = "%s  #%d" % [title,u.tactical_id]
 		unit_title.tooltip_text = unit_title.text
 		unit_gauge.show()
-		health_label.text = "HP %d / %d" % [u.hp,u.max_hp]
-		unit_health.max_value = u.max_hp
-		unit_health.value = u.hp
+		update_selected_condition(u, Time.get_ticks_msec())
 		var state_text: String = group if infantry or u.kit.spec.has("seats") else ("Damaged" if u.hp<u.max_hp*0.5 else "Operational")
 		var ammo: String = "Reload %.1fs" % u.kit.remaining if u.kit.remaining else "%d + %d" % [u.kit.rounds()[0],u.kit.rounds()[1]]
 		var stance: String = ["Hold","Return fire","Fire at will"][u.stance]
@@ -842,6 +855,31 @@ func refresh(dt: float) -> void:
 		detail.text += "   /   Attack move"
 	layout_context()
 	layout_inspector.call_deferred()
+
+# Same existing selected friendly only: no target position, AI event or extra world query.
+func update_selected_condition(unit, now: int) -> void:
+	var identity: int = unit.get_instance_id()
+	var current := float(unit.hp)
+	if condition_unit != identity or current > previous_hp + .01:
+		recent_loss = 0.
+		feedback_until = 0
+	elif current < previous_hp - .01:
+		recent_loss = (recent_loss if now < feedback_until else 0.) + previous_hp-current
+		feedback_until = now + FEEDBACK_MS
+	condition_unit = identity
+	previous_hp = current
+	health_label.text = "HP %d / %d" % [ceili(current),ceili(unit.max_hp)]
+	unit_health.max_value = unit.max_hp
+	unit_health.value = current
+	var remaining := clampf(float(feedback_until-now)/FEEDBACK_MS,0.,1.)
+	var stress := clampf(float(unit.suppression),0.,1.)
+	condition_label.text = "−%d HP" % maxi(1,roundi(recent_loss)) if remaining>0. else ("HIGH STRESS" if stress>=.66 else ("STRESS" if stress>=.33 else ""))
+	condition_label.modulate = LOSS_TINT if remaining>0. else PRESSURE_TINT
+	condition_label.tooltip_text = "Recent health loss; stress is shown below." if remaining>0. else "Stress is independent of health."
+	var steady := Deck.ACCENT if current >= unit.max_hp*.35 else LOSS_TINT.darkened(.10)
+	var tint := steady.lerp(LOSS_TINT,remaining*.7)
+	if hp_fill.bg_color != tint:
+		hp_fill.bg_color = tint
 
 func project(p: Vector3) -> Vector2:
 	return (Vector2(p.x,p.z)/field.battlefield_half+Vector2.ONE)*map.size*0.5

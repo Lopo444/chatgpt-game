@@ -4,6 +4,13 @@ const Surfaces = preload("res://src/tactical/generation/surface_library.gd")
 const SETTINGS := "user://field_presentation.cfg"
 const LIMIT := 96
 const MARK_LIMIT := 24
+# Leave room for unit/large-event cues. Repeated small surface contacts do
+# not recycle the pool's longer-lived effects under load.
+const SURFACE_LIMIT := 72
+const SURFACE_FINE_LIMIT := 54
+const SURFACE_TINTS := {"soil":Color("ab916f"),"mud":Color("736051"),"sand":Color("cfb88f"),
+    "snow":Color("d4dce0"),"wood":Color("aa815a"),"vegetation":Color("789067"),
+    "metal":Color("a7a9ab"),"armor":Color("888e96"),"asphalt":Color("7c8081")}
 var blood := 1
 var live: Array[Dictionary] = []
 var pool: Array[MeshInstance3D] = []
@@ -165,25 +172,42 @@ func bullet_hit(at: Vector3, surface: String, back: Vector3) -> void:
     if key=="vegetation":
         key = "wood"
     sound(key,at)
+    var allowance := SURFACE_LIMIT-live.size()
+    if allowance<=0:
+        return
     var metal := key=="metal"
-    var tint: Color = {"soil":Color("ad916d"),"wood":Color("c89560"),"vegetation":Color("809054"),"metal":Color("a7a9ab"),"armor":Color("888e96")}.get(surface,Color("c2beb5"))
-    var fine := nearby(at,34.)
-    var ground := surface in ["soil","pavement"]
+    var soft_ground := surface in ["soil","mud","sand","snow"]
+    var ground := soft_ground or surface in ["pavement","asphalt"]
+    var timber := surface in ["wood","vegetation"]
+    var tint: Color = SURFACE_TINTS.get(surface,Color("c2beb5"))
+    var fine := live.size()<SURFACE_FINE_LIMIT and nearby(at,34.)
     var normal := Vector3.UP if ground else back
-    if fine and surface not in ["vegetation","armor"] and not normal.is_zero_approx():
-        emit_piece(scar,at+normal*.018,Color(.14,.12,.10,.8),.11,Vector3.ZERO,3.5)
+    if fine and surface not in ["vegetation","armor","snow"] and not normal.is_zero_approx() and allowance>=4:
+        var stamp_size := .085 if soft_ground else .11
+        emit_piece(scar,at+normal*.018,Color(.14,.12,.10,.49 if soft_ground else .7),stamp_size,Vector3.ZERO,2. if soft_ground else 3.5)
         var mark_node: MeshInstance3D = live.back().node
         mark_node.basis = Basis.looking_at(normal,Vector3.RIGHT if absf(normal.y)>.95 else Vector3.UP)*Basis(Vector3.UP,PI)
-        mark_node.scale = Vector3.ONE*.11
-    for i in (3 if fine else 1):
-        var drift := normal*.45+Vector3.UP*(.48+i*.29)+Vector3.RIGHT*random.randf_range(-.26,.26)
-        emit_piece(plume,at+normal*.05,Color(tint,.29 if metal else .54),.27 if metal else .56,drift,.32 if metal else .81)
-    for i in ((10 if metal else 6) if fine else 2):
-        var v := (normal+Vector3(random.randf_range(-1.,1.),random.randf_range(.2,1.4),random.randf_range(-1.,1.)))*(4. if metal else 1.35)
-        emit_piece(chip,at+normal*.04,Color(1.,.76,.28) if metal else tint.darkened(.26),.009 if metal else .033,v,.18 if metal else .38)
+        mark_node.scale = Vector3.ONE*stamp_size
+        allowance -= 1
+    var puffs := mini(allowance,2 if fine and soft_ground else 1)
+    for i in puffs:
+        var drift := normal*.34+Vector3.UP*(.24+i*.18)+Vector3.RIGHT*random.randf_range(-.36,.36)
+        var opacity := .22 if metal else (.48 if soft_ground else .36)
+        var width := .21 if metal else (.45 if soft_ground else .29)
+        var lifetime := .22 if metal else (.64 if soft_ground else .40)
+        if surface=="mud":
+            width *= .7
+            lifetime *= .75
+        emit_piece(plume,at+normal*.045,Color(tint,opacity),width,drift,lifetime)
+    allowance -= puffs
+    var count := mini(allowance,(6 if metal else 4) if fine else 1)
+    var fragment := splinter if timber else (flake if not metal and not soft_ground else chip)
+    for i in count:
+        var v := (normal+Vector3(random.randf_range(-1.,1.),random.randf_range(.2,1.4),random.randf_range(-1.,1.)))*(3.4 if metal else 1.1)
+        emit_piece(fragment,at+normal*.04,Color(1.,.79,.42) if metal else tint.darkened(.20),.012 if metal else (.027 if timber else .023),v,.16 if metal else .33)
         var bit: MeshInstance3D = live.back().node
-        bit.look_at(bit.global_position+v)
-        bit.scale.z *= 15. if metal else (3. if key=="wood" else 1.4)
+        bit.look_at(bit.global_position+v,Vector3.RIGHT if absf(v.normalized().y)>.95 else Vector3.UP)
+        bit.scale.z *= 10. if metal else (2.8 if timber else 1.4)
 
 func impact(at: Vector3, infantry: bool, fatal: bool, seated: bool) -> void:
     if not nearby(at,180):
