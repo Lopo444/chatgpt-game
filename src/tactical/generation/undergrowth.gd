@@ -10,6 +10,11 @@ var seed_id: int
 var plants: Array[Mesh] = []
 var lots := {}
 var grid := {}
+# Park only a small number of already-generated, hidden visual tiles.
+# A walk along a tile boundary should not regenerate the same batches.
+const WARM_TILE_LIMIT := 6
+var warm_tile_limit := WARM_TILE_LIMIT
+var _warm_tiles := {}
 var current := Vector2i(99999,99999)
 var pending_tiles: Array[Vector2i] = []
 var field_noise := FastNoiseLite.new()
@@ -115,7 +120,11 @@ func disturb(p: Vector2,r: float) -> void:
                 scars[key] = []
             scars[key].append([p,r*r])
             crop_row_cache.erase(key)
+            if _warm_tiles.has(key):
+                _warm_tiles[key].queue_free()
+                _warm_tiles.erase(key)
             if grid.has(key):
+                grid[key].hide()
                 grid[key].queue_free()
                 grid.erase(key)
                 current = Vector2i(99999,99999)
@@ -325,6 +334,43 @@ func _process(dt: float) -> void:
         return
     advance_tiles(Vector2(p.x,p.z),dt)
 
+func _retire_tile(key: Vector2i, incoming: Vector2i) -> void:
+    var node: Node3D = grid[key]
+    grid.erase(key)
+    node.hide()
+    if warm_tile_limit<=0:
+        node.queue_free()
+        return
+    _warm_tiles[key] = node
+    while _warm_tiles.size()>warm_tile_limit:
+        # Keep parked nodes that are already in the new camera window.
+        # Otherwise an about-face after two boundary crossings evicts the
+        # very strip we are about to restore.
+        var evict: Vector2i = key
+        for old: Vector2i in _warm_tiles:
+            if absi(old.x-incoming.x)>1 or absi(old.y-incoming.y)>1:
+                evict = old
+                break
+        _warm_tiles[evict].queue_free()
+        _warm_tiles.erase(evict)
+
+func _activate_tile(key: Vector2i) -> void:
+    if not _warm_tiles.has(key):
+        grow(key)
+        return
+    var node: Node3D = _warm_tiles[key]
+    _warm_tiles.erase(key)
+    # A fresh tile enters the near/far hysteresis from the far mesh.
+    # Forget its old camera-relative LOD without rebuilding its instances.
+    for batch in node.get_children():
+        if batch.has_meta("crop_kind"):
+            var variant := int(batch.get_meta("crop_kind"))
+            var far: Mesh = crop_far_meshes[variant]
+            if batch.multimesh.mesh!=far:
+                batch.multimesh.mesh = far
+    grid[key] = node
+    node.show()
+
 func advance_tiles(camera: Vector2, dt: float) -> void:
     var key := cell(camera)
     var changed := current!=key
@@ -333,9 +379,7 @@ func advance_tiles(camera: Vector2, dt: float) -> void:
         pending_tiles.clear()
         for old in grid.keys():
             if absi(old.x-key.x)>1 or absi(old.y-key.y)>1:
-                grid[old].hide()
-                grid[old].queue_free()
-                grid.erase(old)
+                _retire_tile(old,key)
         for x in range(-1,2):
             for y in range(-1,2):
                 var tile := key+Vector2i(x,y)
@@ -349,7 +393,7 @@ func advance_tiles(camera: Vector2, dt: float) -> void:
             return camera.distance_squared_to((Vector2(a)+Vector2.ONE*.5)*SIZE) < camera.distance_squared_to((Vector2(b)+Vector2.ONE*.5)*SIZE))
     var grew := not pending_tiles.is_empty()
     if grew:
-        grow(pending_tiles.pop_front())
+        _activate_tile(pending_tiles.pop_front())
     lod_refresh -= dt
     if changed or grew or lod_refresh<=0.:
         update_crop_detail(camera)
