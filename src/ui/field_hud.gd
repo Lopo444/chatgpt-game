@@ -760,7 +760,11 @@ func refresh(dt: float) -> void:
 		status.text = points+("   /   "+line if not line.is_empty() else "   /   Reserves")
 		status.tooltip_text = status.text
 		if snapshot.get("state","")=="blocked":
-			status.tooltip_text += "\nWill retry when entry clears."
+			if field.dispatch.is_empty():
+				status.text = points+"   /   Entry blocked"
+				status.tooltip_text = status.text+"\nNo wave was bought. Try again when there is room."
+			else:
+				status.tooltip_text += "\nWill retry when entry clears."
 		hover.set_copy(drawer_toggle,"Reinforcements",status.tooltip_text+"\nShow or hide reserves")
 		for b in buttons:
 			b.disabled = field.ended or not field.dispatch.is_empty() or buttons[b].cost>obj.command_points[0] or field.units.size()+buttons[b].count>field.unit_limit
