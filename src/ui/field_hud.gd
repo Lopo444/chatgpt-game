@@ -155,9 +155,9 @@ func setup(game) -> void:
 			attribution.mouse_filter = MOUSE_FILTER_IGNORE
 			add_child(attribution)
 	map.get_parent().clip_contents = true
-	var land := MapCartography.build(field.battlefield_generator.district,field.battlefield_generator.biome)
-	if land:
-		map_land=ImageTexture.create_from_image(land)
+	var chart_image := MapCartography.build(field.battlefield_generator.district,field.battlefield_generator.biome)
+	if chart_image:
+		map_land=ImageTexture.create_from_image(chart_image)
 	map.draw.connect(draw_map_base)
 	map_intel=make_map_layer("LiveIntel",draw_map_intel)
 	map_roads=make_map_layer("StaticRoads",draw_map_roads)

@@ -10,6 +10,9 @@ var complete := {"rts":false,"direct":false}
 var previous := 0
 var previous_mode := ""
 var battle_id := 0
+var sample_size := {"rts":Vector2i.ZERO,"direct":Vector2i.ZERO}
+const PROBES := ["physics_tick_ms","draw_calls","rendered_primitives"]
+var diagnostics := {"rts":{},"direct":{}}
 
 static func summary(rows: PackedFloat32Array) -> Dictionary:
 	if rows.is_empty():
@@ -43,9 +46,16 @@ func _process(_delta: float) -> void:
 	if not complete[mode] and previous>0 and previous_mode==mode:
 		var ms := float(now-previous)*.001
 		if waitable(ms):
+			var size := Vector2i(get_viewport().get_visible_rect().size)
+			if not accept_size(mode,size):
+				previous=now
+				return
 			var slot: PackedFloat32Array = samples[mode]
 			slot.append(ms)
 			samples[mode]=slot
+			observe_probe(mode,"physics_tick_ms",Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000.)
+			observe_probe(mode,"draw_calls",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+			observe_probe(mode,"rendered_primitives",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 			if slot.size()==TARGET:
 				write(mode)
 				complete[mode]=true
@@ -53,6 +63,37 @@ func _process(_delta: float) -> void:
 	previous_mode=mode
 	if complete.rts and complete.direct:
 		set_process(false)
+
+func accept_size(mode: String,new_size: Vector2i) -> bool:
+	if new_size.x<=0 or new_size.y<=0:
+		return false
+	if sample_size[mode]==new_size:
+		return true
+	var from_empty: bool=sample_size[mode]==Vector2i.ZERO
+	sample_size[mode]=new_size
+	samples[mode]=PackedFloat32Array()
+	diagnostics[mode]={}
+	return from_empty
+
+func observe_probe(mode: String,key: String,value: float) -> void:
+	# Some render counters return zero when unsupported or no frame drew.
+	if key not in PROBES or not waitable(value):
+		return
+	var bucket: Dictionary=diagnostics[mode]
+	var values: PackedFloat32Array=bucket.get(key,PackedFloat32Array())
+	if values.size()<TARGET:
+		values.append(value)
+		bucket[key]=values
+
+func probe_summary(mode: String) -> Dictionary:
+	var result := {}
+	for key in PROBES:
+		var values: PackedFloat32Array=diagnostics[mode].get(key,PackedFloat32Array())
+		if values.is_empty():
+			continue
+		var report := summary(values)
+		result[key]={"samples":report.frames,"median":report.median_ms,"p95":report.p95_ms}
+	return result
 
 static func waitable(ms: float) -> bool:
 	# Ignore only clock anomalies. Long in-focus frames are meaningful and
@@ -67,8 +108,8 @@ func write(mode: String) -> void:
 	var gen = field.battlefield_generator
 	var row := {"seed":field.map_seed,"size":field.map_size,"mode":mode,
 		"generator_version":gen.district_version,"quality":gen.landscape.preset,
-		"renderer":RenderingServer.get_current_rendering_method(),"resolution":[get_viewport().get_visible_rect().size.x,get_viewport().get_visible_rect().size.y],
-		"metrics":stats}
+		"renderer":RenderingServer.get_current_rendering_method(),"resolution":[sample_size[mode].x,sample_size[mode].y],
+		"metrics":stats,"diagnostics":probe_summary(mode)}
 	var path := "%s/%s-%s-%s.json" % [OUT,str(int(Time.get_unix_time_from_system())),battle_id,mode]
 	var file := FileAccess.open(path,FileAccess.WRITE)
 	if file:
