@@ -176,6 +176,8 @@ func corridor_width(points:Array[Vector3],kind:String)->float:
                 if not clear: break
             if clear: free=radius
             else: break
+        if free==0:
+            return 0.0
         narrowest=minf(narrowest,float(free)*cell_size*2.0)
     return narrowest
 

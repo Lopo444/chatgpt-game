@@ -9,6 +9,7 @@ const FirstBattle = preload("res://src/tactical/first_battle.gd")
 const ObjectiveScript = preload("res://src/tactical/systems/objective_manager.gd")
 const StatisticsScript = preload("res://src/tactical/systems/battle_statistics.gd")
 var clarity_marker: TacticalOrderMarker
+const GroupNavigation := preload("res://src/tactical/group_navigation.gd")
 const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
 # PROCEDURAL_BATTLEFIELD_FLAGSHIP_V1
 static var requested_sector := ""
@@ -735,38 +736,19 @@ func _order_units(mouse: Vector2) -> void:
 	var marker_color := Color(0.2,0.75,1.0,0.75) if not attack_move_enabled else Color(1.0,0.72,0.15,0.75)
 	if not hud.command_clarity:
 		_show_order_marker(point,marker_color)
-	var accepted := 0
-	var columns := int(ceil(sqrt(float(selected.size()))))
-	var probe_route: Array[Vector3] = navigation.route(selected[0].global_position, point, selected[0].kind, 0, 1)
-	var corridor: float = float(navigation.corridor_width(probe_route, selected[0].kind))
-	var compress: bool = corridor > 0.0 and corridor < float(columns) * 3.0
-	var minimum_lanes: int = 2 if selected.size() >= 4 else 1
-	var lane_count: int = maxi(minimum_lanes, mini(columns, int(floor(corridor / 3.5)))) if compress else columns
-	for i in range(selected.size()):
-		var lane_gap := (5.5 if selected[i].kind == "vehicle" else 3.5) if compress else (8.0 if selected[i].kind == "vehicle" else 5.0)
-		var lane := i % lane_count
-		selected[i].assigned_lane = lane
-		selected[i].formation_compressed = compress
-		if not compress:
-			lane_gap *= orders.spacing
-		var offset := Vector3(float(lane) * lane_gap - float(lane_count - 1) * lane_gap * 0.5, 0, float(int(i / lane_count)) * lane_gap)
-		release_slot(selected[i].tactical_id-1)
-		var destination := point + offset
-		destination.x = clampf(destination.x, 2-battlefield_half,battlefield_half-2)
-		destination.z = clampf(destination.z, 2-battlefield_half,battlefield_half-2)
-		var path: Array[Vector3] = navigation.route(selected[i].global_position, destination, selected[i].kind, lane, lane_count,tactics.risks[0] if selected[i].autonomy>0 else {})
-		path = navigation.reserve_route(selected[i].tactical_id, path, selected[i].speed, time_elapsed)
-		var grid: AStarGrid2D = navigation.grids[selected[i].kind]
-		var cell: Vector2i = navigation.to_cell(destination)
-		if not grid.is_point_solid(cell) and (not path.is_empty() or navigation.to_cell(selected[i].position)==cell):
-			path.append(destination)
-		if path.is_empty():
-			feedback = "No accessible route for some units"
-			continue
-		selected[i].intent = destination
-		selected[i].task = "Advance"
-		selected[i].order_move(path, attack_move_enabled)
-		accepted+=1
+	var plan := GroupNavigation.plan(self,point)
+	var accepted: int=plan.accepted.size()
+	for row: Dictionary in plan.accepted:
+		var unit: TacticalUnit=row.unit
+		# Keep the old order/booking until a replacement path is accepted.
+		release_slot(unit.tactical_id-1)
+		unit.assigned_lane=row.lane
+		unit.formation_compressed=plan.compressed
+		unit.intent=row.goal
+		unit.task="Advance"
+		unit.order_move(navigation.reserve_route(unit.tactical_id,row.path,unit.speed,time_elapsed),attack_move_enabled)
+	if accepted<selected.size():
+		feedback="No accessible route for some units"
 	if hud.command_clarity:
 		hud.publish_move_receipt(accepted,selected.size()-accepted)
 		if accepted>0:
@@ -783,11 +765,13 @@ func _set_stance(stance: int) -> void:
 	for u in selected:
 		u.stance = stance
 
-func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 0, lane: int = 0) -> Array[Vector3]:
+func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 0, _lane: int = 0) -> Array[Vector3]:
 	var u = units[unit_id-1] if unit_id>0 and unit_id<=units.size() else null
 	var risk: Dictionary = tactics.risks[u.team] if u and u.autonomy>0 else {}
-	var route: Array[Vector3] = navigation.route(from, to, kind, lane, 1,risk)
-	return navigation.reserve_route(unit_id, route, catalog.units[kind].movement_speed, time_elapsed)
+	var route: Array[Vector3] = navigation.route(from,to,kind,0,1,risk)
+	if unit_id<=0 or route.is_empty():
+		return route
+	return navigation.reserve_route(unit_id,route,catalog.units[kind].movement_speed,time_elapsed)
 
 func release_route_reservation(unit_id: int) -> void:
 	navigation.release_unit(unit_id)
