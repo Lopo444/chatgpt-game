@@ -32,13 +32,24 @@ static func clear(field, point: Vector3, kind: String) -> bool:
 			return false
 	return field.terrain_movement_multiplier(point,kind)>0
 
-static func positions(field, counters: Array, lane: int, team := 0, initial := false) -> Array:
+static func positions(field, counters: Array, lane: int, team := 0, initial := false, native_clearance := false) -> Array:
 	if lane not in [-1,0,1] or field.units.size()+counters.size()>field.unit_limit:
 		return []
 	var nav = field.navigation
 	var base: Vector3 = field.blue_spawn if team==0 else field.red_spawn
 	var sign_z := 1 if team==0 else -1
 	var slots := []
+	var probes: Dictionary = {}
+	if native_clearance:
+		for kind in ["infantry","vehicle"]:
+			var capsule := CapsuleShape3D.new()
+			capsule.radius = .55 if kind=="infantry" else 1.4
+			capsule.height = 2.2 if kind=="infantry" else 2.8
+			var query := PhysicsShapeQueryParameters3D.new()
+			query.shape = capsule
+			query.collision_mask = 1
+			query.margin = .025
+			probes[kind] = query
 	var large: bool = field.battlefield_half>=1000
 	var inside: float = field.battlefield_half-250. if large else field.battlefield_half*.38
 	var outside: float = field.battlefield_half-(24. if large else 4.)
@@ -91,7 +102,7 @@ static func positions(field, counters: Array, lane: int, team := 0, initial := f
 						if not separated(point,slots[j],kind,counters[j].kind,7. if sector else 0.):
 							available = false
 							break
-					if available and clear(field,point,kind) and not grid.get_id_path(anchor,cell).is_empty():
+					if available and clear(field,point,kind) and (not native_clearance or _native_clear(field,point,kind,probes[kind])) and not grid.get_id_path(anchor,cell).is_empty():
 						slots.append(point)
 						placed = true
 						break
@@ -102,3 +113,8 @@ static func positions(field, counters: Array, lane: int, team := 0, initial := f
 		if not placed:
 			return []
 	return slots
+
+static func _native_clear(field, point: Vector3, kind: String, probe: PhysicsShapeQueryParameters3D) -> bool:
+	point.y = field.terrain_height_at(point)+(1.2 if kind=="infantry" else 1.5)
+	probe.transform = Transform3D(Basis.IDENTITY,point)
+	return field.get_world_3d().direct_space_state.intersect_shape(probe,1).is_empty()

@@ -1,0 +1,7 @@
+# Native clearance for Quick Battle arrivals
+
+The logical entry planner checks terrain, spacing and routes, but native collision can be present before or without a corresponding grid blocker. Ordinary Quick Battle purchases and instant F waves now opt into a final standing-capsule check at each proposed placement. Initial deployments and campaign reinforcement dispatch remain on the existing path. Whole waves still require their full roster and finite placements; no new capacity limit or save field was added.
+
+A paid purchase charges once on acceptance and its clock pauses with the battle. If the whole roster does not fit, it stays pending placement without new charges or arrivals. The retry uses the original offer. The instant wave still spends only after finding complete placements. The status snapshot reports idle, pending, blocked or arrived; it includes no opponent information or guessed ETA while blocked. Arrival is recorded only after the complete roster is added.
+
+Run tests/quick_battle_reinforcement_arrival_test.gd headlessly under Godot 4.4.1. On two generated seeds, the original logical planner chose a cell even after it received a native-only static obstacle. The final probe chose a different cell. A separate native obstruction left one free entry cell: the six-person paid squad stayed intact and waited without being charged again. Reopening delivered six distinct friendly units once. Instant F rejection, reopening, and existing cooldown were also checked. This is headless functional evidence, not an FPS claim.

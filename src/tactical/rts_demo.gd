@@ -89,6 +89,9 @@ var orders = preload("res://src/tactical/command_mode.gd").new(self)
 var hud
 var purchases: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/tactical/purchases.json"))
 var dispatch := {}
+var _arrival_state := "idle"
+var _arrival_count := 0
+var _arrival_reason := ""
 var eta := 0.0
 var selection_box: ColorRect
 var drag_start := Vector2.ZERO
@@ -465,6 +468,16 @@ func _clean_tracers(dt: float) -> void:
 		else:
 			_draw_streak(item)
 
+func reinforcement_status() -> Dictionary:
+	if ended or not campaign.is_empty():
+		return {"state":"idle","count":0,"eta":0.,"reason":""}
+	return {"state":_arrival_state,"count":_arrival_count,"eta":maxf(0.,eta) if _arrival_state=="pending" else 0.,"reason":_arrival_reason}
+
+func _set_arrival(state: String, count: int, reason := "") -> void:
+	_arrival_state=state
+	_arrival_count=count
+	_arrival_reason=reason
+
 func purchase(category: String, title: String) -> bool:
 	var offer: Dictionary = purchases.get(category,{}).get(title,{})
 	if ended or not campaign.is_empty() or not dispatch.is_empty() or offer.is_empty():
@@ -473,7 +486,8 @@ func purchase(category: String, title: String) -> bool:
 		return false
 	if units.size()+offer.count>unit_limit or not catalog.units.has(offer.kind) or not objectives.spend(0,offer.cost):
 		return false
-	dispatch = offer
+	dispatch = offer.duplicate()
+	_set_arrival("pending",offer.count)
 	eta = offer.delay
 	return true
 
@@ -486,9 +500,10 @@ func _deliver(dt: float) -> void:
 	var group := []
 	group.resize(dispatch.count)
 	group.fill(dispatch)
-	var slots := Entry.positions(self,group,0)
-	if slots.is_empty():
+	var slots := Entry.positions(self,group,0,0,false,true)
+	if slots.size()!=group.size() or slots.any(func(p: Vector3): return not p.is_finite()):
 		eta = 1.
+		_set_arrival("blocked",dispatch.count,"entry_clearance_retry")
 		feedback = "Entry blocked / waiting for room"
 		return
 	var fresh := 1
@@ -501,6 +516,7 @@ func _deliver(dt: float) -> void:
 		if dispatch.kind=="infantry" and dispatch.count>1:
 			units.back().kit.squad = fresh
 	statistics.record_reinforcement(0)
+	_set_arrival("arrived",dispatch.count)
 	dispatch = {}
 	feedback = "Arrived at south deployment zone"
 
@@ -1033,13 +1049,15 @@ func _reinforce() -> void:
 	if units.size() + wave.infantry + wave.vehicles > unit_limit:
 		return
 	var group := wave_members(wave.infantry,wave.vehicles)
-	var slots := Entry.positions(self,group,0)
-	if slots.is_empty():
-		feedback = "Entry blocked / wave held"
+	var slots := Entry.positions(self,group,0,0,false,true)
+	if slots.size()!=group.size() or slots.any(func(p: Vector3): return not p.is_finite()):
+		_set_arrival("blocked",group.size(),"entry_clearance_not_queued")
+		feedback = "Entry blocked / wave not ordered"
 		return
 	if not objectives.spend(0, wave.cost):
 		return
 	reinforcement_cooldown = wave.cooldown
+	_set_arrival("arrived",group.size())
 	for i in group.size():
 		_spawn_unit(0,group[i].kind,slots[i])
 	if statistics != null:
