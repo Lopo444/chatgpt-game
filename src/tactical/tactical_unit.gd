@@ -38,6 +38,7 @@ var sprinting := false
 var trigger := false
 var pending_motion := 0.0
 var retry_motion := 0.0
+var auto_route: Dictionary = {}
 var scan_wait := 0.0
 var tracked: TacticalUnit
 var team: int = 0
@@ -203,6 +204,7 @@ func select(value: bool) -> void:
     indicator.visible = value
 
 func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
+    auto_route.clear()
     pending_motion = 0.0
     retry_motion = 0.0
     path = points
@@ -216,6 +218,7 @@ func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
         move_goal = points[points.size() - 1]
 
 func order_attack(enemy: TacticalUnit) -> void:
+    auto_route.clear()
     pending_motion = 0.0
     retry_motion = 0.0
     target = enemy
@@ -569,6 +572,7 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
 
     if (
         stuck_seconds > 2.0
+        and auto_route.is_empty()
         and replan_cooldown <= 0.0
         and target == null
     ):

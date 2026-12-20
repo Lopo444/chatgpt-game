@@ -17,6 +17,7 @@ func set_mode(field, mode: int) -> void:
 		if u.team!=0 or u.possessed or not u.deployed():
 			continue
 		u.autonomy = mode
+		u.auto_route.clear()
 		u.task = MODES[mode]
 		if mode==0:
 			u.intent = Vector3.INF
@@ -83,6 +84,7 @@ var plans := {}
 var cover_claims := {}
 # Squad keys -> objective index. No unit references survive a decision slice.
 var objective_claims: Dictionary = {}
+var recovery = preload("res://src/tactical/autonomous_route_recovery.gd").new()
 
 func _squad_before(a: Vector2i,b: Vector2i) -> bool:
 	return a.x<b.x or (a.x==b.x and a.y<b.y)
@@ -475,6 +477,7 @@ func objective(field, lead: TacticalUnit, base: Vector3) -> Vector3:
 func advance(field, slices := 1) -> void:
 	var start := Time.get_ticks_usec()
 	coordinate(field)
+	recovery.begin_slice()
 	if field.time_elapsed>=next_risk:
 		update_risk(field)
 		next_risk = field.time_elapsed+2.
@@ -490,6 +493,11 @@ func advance(field, slices := 1) -> void:
 		var automatic: bool = unit.team==1 or unit.autonomy==2 or (unit.autonomy==1 and unit.intent.is_finite())
 		var follow: bool = unit.task!="Hold" and field.orders.actor!=null and field.orders.follow and unit.team==0 and unit.kind=="infantry" and not unit.kit.detached and unit.kit.squad==field.orders.actor.kit.squad
 		if not automatic and not follow:
+			continue
+		var own_motion: bool = recovery.eligible(field,unit,follow)
+		if not own_motion and not unit.auto_route.is_empty():
+			unit.auto_route.clear()
+		if unit.team==0 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit):
 			continue
 		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow and unit.shelter<0):
 			continue
@@ -512,6 +520,8 @@ func advance(field, slices := 1) -> void:
 						break
 			if protected:
 				continue
+		if unit.team==1 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit):
+			continue
 		if unit.target!=null or (unit.path_index<unit.path.size() and unit.suppression<0.48):
 			continue
 		# Alternate supporting elements when a squad is in contact.
@@ -529,6 +539,11 @@ func advance(field, slices := 1) -> void:
 		if unit.position.distance_to(goal)<=tolerance:
 			continue
 		var before := Time.get_ticks_usec()
+		if own_motion:
+			recovery.dispatch(field,unit,goal,unit.suppression<0.48,false)
+			navigation_us += Time.get_ticks_usec()-before
+			decisions += 1
+			continue
 		var path: Array[Vector3] = field.replan_unit_route(unit.position,goal,unit.kind,unit.tactical_id)
 		navigation_us += Time.get_ticks_usec()-before
 		if not path.is_empty():

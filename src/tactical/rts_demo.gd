@@ -1072,7 +1072,7 @@ func snapshot_field() -> Dictionary:
 		var saved_pos: Vector3 = live_cottage.snapshot_position(u) if live_cottage else u.position
 		snap.units.append({"identity":u.identity,"medical":u.medical.duplicate(),"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[saved_pos.x,saved_pos.y,saved_pos.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
-			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,
+			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,"auto_route":tactics.recovery.snapshot(u,time_elapsed),
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,
 			"target":u.target.tactical_id-1 if u.target and not u.possessed else -1,"rng":str(u.rng.state),"attack":u.attack_move,"path":path})
 	snap.combat_version = 1
@@ -1159,6 +1159,7 @@ func restore_field(snap: Dictionary) -> void:
 		for p in row.path:
 			path.append(Vector3(p[0],p[1],p[2]))
 		u.order_move(path,row.attack)
+		tactics.recovery.restore(u,row.get("auto_route",[]),time_elapsed,navigation)
 		if u.kit.vehicle:
 			u.velocity = Vector3.FORWARD.rotated(Vector3.UP,u.kit.facing)*u.kit.vehicle.speed
 		u.pending_motion = row.get("pending_motion",0)
