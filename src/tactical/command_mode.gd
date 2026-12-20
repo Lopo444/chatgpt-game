@@ -131,6 +131,7 @@ func leave(play_cue := false) -> void:
 	actor.aim_point = Vector3.INF
 	first_person = false
 	actor.possessed = false
+	actor.direct_run_weight = 0.
 	actor.trigger = false
 	actor.target = null
 	actor.move_goal = actor.position
@@ -193,6 +194,7 @@ func toggle() -> void:
 	actor.pending_motion = 0.0
 	actor.retry_motion = 0.0
 	actor.possessed = true
+	actor.direct_run_weight = 0.
 	pitch = 0.0
 	field.feedback = ("Direct control staged / Space resume" if field.paused
 		else "Direct control / V RTS / Space pause")

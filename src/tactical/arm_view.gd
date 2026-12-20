@@ -120,7 +120,8 @@ func update_pose(unit,dt: float) -> void:
     draw_time = minf(pose.draw,draw_time+dt)
     elapsed += dt
     pace = lerpf(pace,clampf(unit.velocity.length()/5.,0,1),1.-exp(-dt*13.))
-    phase += dt*pace*11.
+    var run: float = unit.direct_run_weight if not world and unit.possessed else 0.
+    phase += dt*pace*lerpf(11.,8.9,run)
     age = kit.fire.age if kit.fire.shot_slot==slot else 10.
     var cycle := clampf(age/profile.cycle_time,0.,1.)
     var slide := sin(PI*pow(cycle,.69))
@@ -148,7 +149,12 @@ func update_pose(unit,dt: float) -> void:
     var line := socket(config.get("sight",family.sight))
     var gain: float = kit.fire.impulse
     impulse = gain*(.65*exp(-age*14.)+.35)*(1.-exp(-age*128.))
-    var sway := Vector3(.007*sin(phase)*pace,.005*cos(2.*phase)*pace+.0015*sin(elapsed*2.2),0.)*(1.-settle*.85)
+    var side := sin(phase)*pace
+    var bounce := cos(2.*phase)*pace
+    # In a run the carried assembly follows a softer lateral shift and
+    # weighted landing, not the same walking bounce sped up.
+    var sway := Vector3(side*lerpf(.007,.0045,run),
+        bounce*lerpf(.005,.0023,run)+run*.0018*cos(phase)*pace+.0015*sin(elapsed*2.2),0.)*(1.-settle*.85)
     sway -= Vector3(drift.x*.004,drift.y*.004+posture_dip,0.)*(1.-settle)
     var dip := maxf(lift,draw)
     var compact: bool = family.source=="pistol"

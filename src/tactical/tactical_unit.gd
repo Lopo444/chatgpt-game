@@ -40,6 +40,18 @@ var primary: Dictionary
 var penetration := 0.0
 var possessed := false
 var sprinting := false
+var direct_run_weight := 0.
+
+func direct_leg_pace(dt: float) -> float:
+    if not possessed or kit.posture!=0:
+        direct_run_weight=0.
+        return 1.
+    if kit.fire.aiming or kit.walking:
+        direct_run_weight=0.
+        return .56 if kit.fire.aiming else .72
+    var target := 1. if sprinting else 0.
+    direct_run_weight=move_toward(direct_run_weight,target,maxf(0.,dt)*(5.8 if sprinting else 8.6))
+    return lerpf(.72,.88,direct_run_weight)
 var trigger := false
 var pending_motion := 0.0
 var retry_motion := 0.0
@@ -407,6 +419,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
     var live_profile = battle.live_cottage if possessed else null
     var cottage_floor: bool = live_profile!=null and live_profile.mobility(self)
     if remaining_distance < arrival_tolerance:
+        if possessed and not sprinting:
+            direct_run_weight=0.
         stuck_seconds = 0.0
         last_position = at
         velocity = Vector3.ZERO
@@ -580,8 +594,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
             kit.vehicle.speed = 0.
             stuck_seconds += dt
     else:
-        if possessed and not sprinting and kit.posture==0:
-            pace *= .56 if kit.fire.aiming else .72
+        if possessed:
+            pace *= direct_leg_pace(dt)
         if medical.zone=="leg":
             pace *= .62
         if kit.walking:
