@@ -5,6 +5,8 @@ const CATALOG := preload("res://src/tactical/generation/rural_facade_catalog.gd"
 const FIT := preload("res://src/tactical/generation/structure_access_clearance.gd")
 const VILLAGE := preload("res://src/tactical/generation/village_house.gd")
 const APPROACH := preload("res://src/tactical/generation/structure_approach_survey.gd")
+const LEAF := preload("res://src/tactical/generation/structure_hinged_leaf.gd")
+const SHELL := preload("res://src/tactical/generation/structure_collision_profile.gd")
 const LOT_NAME := "GeneratedBuilding_69"
 const SEED := 1735689600
 
@@ -115,11 +117,13 @@ func exercise(field, _first_lot: Dictionary) -> void:
         "The variant rejects invalid, out-of-wall, and undersized headers")
     var taller := maker.make_paired_door_preview(6,3.12)
     check(not taller.is_empty(),"A separate taller header can be generated without enabling this lot")
+    var mouth := Rect2()
     if not taller.is_empty():
         var new_faces: PackedVector3Array = taller.shell.mesh.get_faces()
         var headroom := center_headroom(new_faces,floor_height,visual.position.y,visual.scale.y)
         var width := center_width(new_faces,visual.scale.x)
         var fitting := Rect2(-width*.5,0.,width,headroom)
+        mouth = fitting
         check(FIT.fits_standing(fitting,actor_capsule,Vector3.UP*actor_body_offset),
             "Measured taller and wider retained aperture accepts the actual player envelope")
         check(headroom>2.39 and headroom<2.53 and width>1.18 and width<door_width,
@@ -157,11 +161,11 @@ func exercise(field, _first_lot: Dictionary) -> void:
     check(APPROACH.plan(0.,1,.35,1.4,.70,func(_p: Vector3) -> float: return 0.).is_empty(),
         "Floor needing a steep ramp is refused")
     if not front_plan.is_empty():
-        await verify_approach(stock,front_plan,actor_capsule,actor_body_offset)
+        await verify_approach(stock,front_plan,actor_capsule,actor_body_offset,mouth,shape.size)
     check(field.live_cottage==null,"Survey does not activate stock colliders or the other cottage")
 
 func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleShape3D,
-        offset_y: float) -> void:
+        offset_y: float, mouth: Rect2, shell_size: Vector3) -> void:
     const REVIEW_LAYER := 1<<20
     var apron := APPROACH.build_detached(q,REVIEW_LAYER)
     check(apron!=null and apron.get_child_count()==1,"The test approach instantiates one convex shape")
@@ -181,11 +185,24 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     deck_shape.position = Vector3(0.,q.floor_y-.10,q.threshold_z-direction*1.4)
     deck.add_child(deck_shape)
 
+    var plan := SHELL.compile(shell_size,.20,[
+        {"id":"estate_front","face":"front","kind":"door","rect":mouth}
+    ])
+    var walls := SHELL.build(plan,REVIEW_LAYER,0,false)
+    var doors := add_estate_review_leaves(apron,stock,REVIEW_LAYER)
+    check(walls!=null and doors.size()==2,"Detached house, approach and two fitted leaves share the exact field pose")
+    if not walls or doors.size()!=2:
+        if walls:
+            walls.free()
+        apron.free()
+        return
+    apron.add_child(walls)
+    walls.position.y = q.floor_y
     # Disposable capsule, native terrain and exact generated coordinates.
     # Only the diagnostic actor ignores the obstruction; production actors,
     # geometry, ambience and saves are untouched.
     var walker := CharacterBody3D.new()
-    walker.collision_layer = 0
+    walker.collision_layer = 2
     walker.collision_mask = 1|REVIEW_LAYER
     walker.floor_snap_length = .22
     walker.floor_constant_speed = true
@@ -197,6 +214,26 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     walker.add_collision_exception_with(stock)
     walker.position = Vector3(0.,q.toe_y+.28,q.toe_z+direction*.72)
     var forward := stock.global_basis.z*direction
+    await physics_frame
+    await physics_frame
+    check(LEAF.try_toggle_pair(doors[0],doors[1])==LEAF.Toggle.CLOSED,"Real estate paired leaves close with no occupant in their sweep")
+    var held := false
+    for i in 105:
+        await physics_frame
+        walker.velocity = forward*(-2.6 if i>=20 else 0.) + Vector3.UP*(walker.velocity.y-9.8/60.)
+        walker.move_and_slide()
+        for j in walker.get_slide_collision_count():
+            if walker.get_slide_collision(j).get_collider() in doors:
+                held = true
+        if held:
+            break
+    check(held and (walker.position.z-q.threshold_z)*direction>0.,
+        "Closed leaves physically stop the disposable infantry collider outside")
+    walker.position = Vector3(0.,q.toe_y+.28,q.toe_z+direction*.72)
+    walker.velocity = Vector3.ZERO
+    await physics_frame
+    await physics_frame
+    check(LEAF.try_toggle_pair(doors[0],doors[1])==LEAF.Toggle.OPENED,"Reopening clears both estate leaves together")
     var saw_apron := false
     var saw_floor := false
     var largest_step := 0.
@@ -217,9 +254,55 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     var reached: bool = (q.threshold_z-walker.position.z)*direction>.65
     check(reached and saw_apron and saw_floor and largest_step<.10,
         "Production-sized capsule moves from native grade onto the ramp and the isolated raised deck")
-    print("SECOND_LOT disposable approach movement: reached=",reached,
+    print("SECOND_LOT combined approach/door movement: closed_stop=",held," open_reached=",reached,
         " apron=",saw_apron," floor=",saw_floor," max_step=",largest_step)
+    var departed := false
+    for i in 150:
+        await physics_frame
+        walker.velocity = forward*2.6 + Vector3.UP*(walker.velocity.y-9.8/60.)
+        walker.move_and_slide()
+        var local_from_toe: float = (walker.position.z-q.toe_z)*direction
+        if local_from_toe>.45 and walker.is_on_floor():
+            departed = true
+            break
+    check(departed,"Ordinary reverse walk exits the open estate back to native ground")
+    print("SECOND_LOT combined return to native grade: ",departed)
     apron.free()
+
+
+func add_estate_review_leaves(parent: Node3D, stock: StaticBody3D, layer: int) -> Array[StaticBody3D]:
+    var out: Array[StaticBody3D] = []
+    var art: MeshInstance3D
+    for child in stock.get_children():
+        if child is MeshInstance3D and child.has_meta("rural_facade_id"):
+            art = child
+            break
+    if not art:
+        return out
+    var bundle := VILLAGE.new().make_paired_door_preview(6,3.12)
+    if bundle.is_empty():
+        return out
+    for part: Dictionary in bundle.parts:
+        if part.face!="front" or part.role=="backing":
+            continue
+        var body_mesh := ArrayMesh.new()
+        var arrays: Array = part.mesh.surface_get_arrays(0)
+        var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+        for i in vertices.size():
+            vertices[i]=(vertices[i]-part.pivot)*art.scale
+        for i in normals.size():
+            normals[i]=(normals[i]/art.scale).normalized()
+        arrays[Mesh.ARRAY_VERTEX]=vertices
+        arrays[Mesh.ARRAY_NORMAL]=normals
+        body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+        var open_yaw := PI*.5 if part.role=="leaf_left" else -PI*.5
+        var leaf := LEAF.build(body_mesh,art.position+part.pivot*art.scale,open_yaw,0.,layer)
+        if leaf:
+            parent.add_child(leaf)
+            out.append(leaf)
+    bundle.shell.free()
+    return out
 
 
 func center_headroom(faces: PackedVector3Array, floor_height: float,

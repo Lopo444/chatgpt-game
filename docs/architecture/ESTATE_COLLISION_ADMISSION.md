@@ -49,3 +49,12 @@ per physics step after settling was 7.6 mm. Only the disposable capsule
 ignored the stock whole-building collider. The original building's visual,
 door and collider stayed unchanged. This verifies the approach, not a
 production walk-in estate or acceptance of the complete doorway swing.
+
+The follow-up compound diagnostic adds a bounded box shell with the measured
+front opening and the two actual scaled estate meshes/colliders to the same
+detached approach fixture. Closed leaves stop that disposable capsule before
+the threshold. Opening both leaves clears the route: the same capsule moves
+from the native yard, up the apron, through the frame and back onto native
+ground under gravity. The compound test does not alter the real shell,
+instantiate the fitted interior during a normal battle, replace an equipped
+unit's route logic, or treat any painted/visual seam as a gameplay surface.
