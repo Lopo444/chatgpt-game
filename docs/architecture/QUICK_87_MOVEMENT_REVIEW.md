@@ -28,9 +28,7 @@ Only the locally controlled friendly infantry receives the dedicated
 movement layer and canonical-body collision exception. Other units and
 the stock body, garrison and routing data remain unchanged. Leaving
 possession indoors takes the same actor to a collider-checked native yard
-point and clears the exception. The inherited last-safe yard fallback is
-used if every current yard probe is obstructed; it is outside the old hull,
-but can briefly coincide with newly arrived units.
+point and clears the exception. The review checks a bounded wider yard ring if the preferred spots are occupied. If every checked spot is blocked, a manual RTS request leaves the player in control and displays a message. The disposable review has no save UI; its diagnostic snapshot query also returns no position rather than reuse an occupied anchor. This does not broaden forced teardown behavior.
 
 This is one empty movement-review house. No furnishing, transparent window,
 hit routing, persistence feature, asset changes or normal battle activation

@@ -3,6 +3,8 @@ extends SceneTree
 const FIELD := preload("res://scenes/tactical/rts_demo.tscn")
 const REVIEW := preload("res://src/tactical/generation/quick_87_movement_review.gd")
 
+const REVIEW_ORDERS := preload("res://src/tactical/generation/quick_87_review_command.gd")
+
 class NeutralHeadlessView extends Node3D:
     func update_pose(_unit, _dt: float) -> void:
         pass
@@ -36,6 +38,7 @@ func run() -> void:
     if dry:
         field.set_physics_process(false)
         field.set_process(false)
+    field.orders=REVIEW_ORDERS.new(field)
     field.set_meta(REVIEW.SESSION,weakref(self))
     await physics_frame
     await physics_frame

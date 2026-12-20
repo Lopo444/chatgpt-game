@@ -173,18 +173,34 @@ func find_yard(unit: CharacterBody3D) -> Vector3:
     query.shape=shapes[0].shape
     query.collision_mask=1|2|4|LAYER
     query.exclude=[unit.get_rid()]
+    # Preserve all fifteen original choices and the original grade/capsule
+    # checks. The second ring is bounded, still in front of the native apron.
+    var candidates: Array[Vector2] = []
     for x: float in [0.,-.82,.82,-1.65,1.65]:
         for z: float in [4.15,4.4,4.65]:
-            var at := stock.to_global(Vector3(x,0.,QUICK_SIZE.z*.5+z))
-            var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP,1,
-                [unit.get_rid(),stock.get_rid()]))
-            if hit.is_empty() or hit.collider.name!="HeightfieldTerrain" or hit.normal.y<.93:
-                continue
-            var feet: Vector3=hit.position+Vector3.UP*.08
-            query.transform=Transform3D(Basis.IDENTITY,feet+shapes[0].position)
-            if space.intersect_shape(query,1).is_empty():
-                return feet
+            candidates.append(Vector2(x,z))
+    for x: float in [2.5,-2.5,3.12,-3.12]:
+        for z: float in [4.15,4.4,4.65,5.0]:
+            candidates.append(Vector2(x,z))
+    for candidate: Vector2 in candidates:
+        var at := stock.to_global(Vector3(candidate.x,0.,QUICK_SIZE.z*.5+candidate.y))
+        var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP,1,
+            [unit.get_rid(),stock.get_rid()]))
+        if hit.is_empty() or hit.collider.name!="HeightfieldTerrain" or hit.normal.y<.93:
+            continue
+        var feet: Vector3=hit.position+Vector3.UP*.08
+        query.transform=Transform3D(Basis.IDENTITY,feet+shapes[0].position)
+        if space.intersect_shape(query,1).is_empty():
+            return feet
     return Vector3.INF
+
+## The review has no save UI or save caller. If a diagnostic asks for a
+## position anyway, refuse an occupied indoor fallback with a finite-value gate.
+func snapshot_position(unit: CharacterBody3D) -> Vector3:
+    if actor!=unit or not overlaps_stock(unit):
+        return unit.position
+    var feet := find_yard(unit)
+    return unit.get_parent_node_3d().to_local(feet) if feet.is_finite() else Vector3.INF
 
 func request_door(unit: CharacterBody3D) -> bool:
     if retired or leaves.size()!=2 or not is_instance_valid(backing) or not is_instance_valid(stock) \
