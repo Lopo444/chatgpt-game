@@ -93,17 +93,69 @@ func witness(seed: int) -> void:
 	await process_frame
 	await physics_frame
 	await physics_frame
-	_send_x(f,[b,a])
+	# Leave exactly one candidate clear. The lower ID must win regardless of
+	# the selection direction; the other actor's state remains intact.
+	var only: Vector3=preload("res://src/tactical/garrison_exit.gd").pick(f,item,a,[])
+	check(only.is_finite(),"No clear placement for partial fixture")
+	var narrow := _seal_candidates(f,item,only)
+	var b_pos := b.position
+	var b_goal := b.move_goal
+	var b_path := b.path.duplicate()
+	var reserved: Array = f.navigation.by_unit.get(b.tactical_id,[]).duplicate()
+	var thin := StaticBody3D.new()
+	var thin_shape := CollisionShape3D.new()
+	var thin_box := BoxShape3D.new()
+	var wall_mid := threshold.lerp(only,.5)
+	thin_box.size=Vector3(.065,3.,1.4)
+	thin_shape.shape=thin_box
+	thin.add_child(thin_shape)
+	f.add_child(thin)
+	thin.position=wall_mid+Vector3.UP*1.5
+	var wall_normal := only-threshold
+	thin.rotation.y=atan2(-wall_normal.z,wall_normal.x)
+	await physics_frame
+	await physics_frame
+	_send_x(f,[b,a] if seed==81214 else [a,b])
+	var thin_held: bool=a.seated and b.seated
+	check(thin_held,"Free endpoints beyond a thin solid must not be used")
+	thin.queue_free()
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_send_x(f,[b,a] if seed==81214 else [a,b])
+	var partial: bool = not a.seated and b.seated and item.garrison.occupants.keys()==[b.tactical_id-1]
+	check(partial and f.feedback=="Exit blocked / 1 still inside",
+		"Partial evacuation released the wrong actor or failed to report the waiter")
+	check(b.position==b_pos and b.move_goal==b_goal and b.path==b_path
+		and b.collision_layer==0 and f.navigation.by_unit.get(b.tactical_id,[])==reserved,
+		"Partial failure changed the waiter's route, reservation, position or collision")
+	for body: StaticBody3D in narrow:
+		body.queue_free()
+	await process_frame
+	await physics_frame
+	await physics_frame
+	_send_x(f,[b])
 	var gap := _gap(a.position,b.position)
 	var pedestrian_gap := minf(_gap(a.position,pedestrian.position),_gap(b.position,pedestrian.position))
-	check(not a.seated and not b.seated and item.garrison.occupants.is_empty(),
+	check(not a.seated and not b.seated and item.garrison.occupants.is_empty() and f.feedback=="Evacuated / 1 out",
 		"Reopened exits should evacuate both existing occupants")
 	check(gap>=1.58 and pedestrian_gap>=1.12 and a.collision_layer==2 and b.collision_layer==2,
 		"Generated same-door exit overlaps the other occupant or the nearby native body")
 	check(a.path.is_empty() and b.path.is_empty() and a.move_goal==a.position and b.move_goal==b.position,
 		"Exit inherited stale movement")
 	print("GARRISON_EXIT seed=",seed," lot=",chosen," same_door=0 legacy_gap=0 actual_gap=",gap,
-		" resident_gap=",pedestrian_gap," closed_wait=",held," reopened=",not a.seated and not b.seated)
+		" resident_gap=",pedestrian_gap," closed_wait=",held," thin_wait=",thin_held,
+		" partial=",partial," reopened=",not a.seated and not b.seated)
+	# Previous pending-entry cancellation and destruction cleanup are independent.
+	_place(f,a,threshold+outward*5.)
+	check(f.enter_building(chosen,a.tactical_id-1) and not a.seated,"Expected pending entry")
+	_send_x(f,[a])
+	check(a.shelter<0 and item.garrison.occupants.is_empty(),"X failed to cancel entry before arrival")
+	_place(f,a,threshold+outward*5.)
+	check(f.enter_building(chosen,a.tactical_id-1),"Expected a booked actor for existing cleanup")
+	a.take_hit(a.hp,Vector3.ZERO,false,false)
+	check(item.garrison.occupants.is_empty() and a.shelter<0 and a.collision_layer==0,
+		"Unavailable-body cleanup left a garrison reservation")
 	f.queue_free()
 	await process_frame
 
@@ -122,3 +174,27 @@ func _send_x(f, units: Array) -> void:
 
 func _gap(a: Vector3,b: Vector3) -> float:
 	return Vector2(a.x-b.x,a.z-b.z).length()
+func _seal_candidates(f, item: Dictionary, allowed: Vector3) -> Array[StaticBody3D]:
+	var bodies: Array[StaticBody3D]=[]
+	for door in item.garrison.entrances.size():
+		var datum: Vector3=f.doorway_point(item,door)
+		var axis: Vector3=datum-item.position
+		axis.y=0.
+		axis=axis.normalized()
+		var right:=Vector3(-axis.z,0.,axis.x)
+		for depth in 3:
+			for lane in range(-2,3):
+				var point:=datum+(axis*depth+right*lane)*1.6
+				if _gap(point,allowed)<1.25 or (door==0 and depth==0 and lane==0):
+					continue
+				var body:=StaticBody3D.new()
+				var shape:=CollisionShape3D.new()
+				var box:=BoxShape3D.new()
+				box.size=Vector3(.65,3.,.65)
+				shape.shape=box
+				body.add_child(shape)
+				f.add_child(body)
+				point.y=f.terrain_height_at(point)+1.5
+				body.position=point
+				bodies.append(body)
+	return bodies

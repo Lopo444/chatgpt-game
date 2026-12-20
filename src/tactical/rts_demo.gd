@@ -886,6 +886,8 @@ func evacuate() -> void:
 			_leave(id,position)
 	if blocked>0:
 		feedback="Exit blocked / %d still inside" % blocked
+	elif not placed.is_empty():
+		feedback="Evacuated / %d out" % placed.size()
 
 func _leave(id: int, exit := Vector3.INF) -> void:
 	var u: TacticalUnit = units[id]
