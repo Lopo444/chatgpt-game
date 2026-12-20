@@ -68,8 +68,9 @@ func visual(body: Node3D) -> MeshInstance3D:
 func verify(field, houses: Array[Dictionary]) -> void:
 	var new_mesh := visual(houses[0].node).mesh
 	var bounds := new_mesh.get_aabb()
-	check(new_mesh.get_surface_count()==1 and bounds.size.x<9. and bounds.size.z<9.0,
-		"One surface, within the reference roof/step footprint")
+	check(new_mesh.get_surface_count()==1 and bounds.position.is_equal_approx(Vector3(-4.297143,-.47,-4.33)) and
+		bounds.end.is_equal_approx(Vector3(4.297143,6.36,4.33)),
+		"One surface, stock signed roof/step envelope")
 	var mip_paint := visual(houses[0].node).material_override as ShaderMaterial
 	for slot in ["wood_color","wood_data","iron_color","iron_data","brick_color","brick_data"]:
 		var tex := mip_paint.get_shader_parameter(slot) as Texture2D
@@ -81,7 +82,7 @@ func verify(field, houses: Array[Dictionary]) -> void:
 		tags[roundi(c.a*100.)] = true
 	check(tags.has(100) and tags.has(50) and tags.has(29) and tags.has(12),
 		"Imported wood, iron, brick, and trim masks")
-	check((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()<=7800 and
+	check((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()==7698 and
 		not (arrays[Mesh.ARRAY_TEX_UV] as PackedVector2Array).is_empty() and
 		not (arrays[Mesh.ARRAY_TANGENT] as PackedFloat32Array).is_empty(),
 		"Triangle budget and roof UV/tangent basis")
