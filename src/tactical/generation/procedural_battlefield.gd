@@ -54,7 +54,8 @@ const CropFields = preload("res://src/tactical/generation/crop_fields.gd")
 var crop_date := 0
 var crop_month := 8
 const Region = preload("res://src/tactical/generation/regional_relief.gd")
-const DISTRICT_VERSION := 7
+const Frontage := preload("res://src/tactical/generation/district_frontage_v8.gd")
+const DISTRICT_VERSION := 8
 const PINNED_REVIEW_VERSION := 5
 var district_version := DISTRICT_VERSION
 var saved_profile := ""
@@ -797,11 +798,22 @@ func _district_sites() -> void:
                 dimensions.y = rng.randf_range(4.6,6.1) if district.region.name=="ukraine" else rng.randf_range(5.6,7.2)
             district.pad(p,radius,terrain_services.elevation_at(pos))
             district.yard(p,row[1],dimensions.x,dimensions.z)
-        _structure(pos,2 if row[4] else index,dimensions,row[1],cottage,recipe)
+        var heading: float=row[1]
+        var front: Dictionary={}
+        if district_version>=8 and district.region and district.origin.is_empty():
+            front=Frontage.choose(district,p,heading,dimensions.z,recipe)
+            if not front.is_empty():
+                heading=front.angle
+        _structure(pos,2 if row[4] else index,dimensions,heading,cottage,recipe)
+        if not front.is_empty():
+            district.frontages.append(front)
+            obstacles.back().node.set_meta("street_frontage",front.role)
         if half_extent>=500:
             district.access(p,row[1],dimensions.z)
         district.accepted.append([p,radius])
     district.set_back_crops()
+    if not district.frontages.is_empty():
+        Frontage.paint(district)
     report.increment("rejected_sites",district.rejected)
     for target in [Vector2(-.49,-.19),Vector2(.07,.04),Vector2(.48,.21)]:
         var best := INF

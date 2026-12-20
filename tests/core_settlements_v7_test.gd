@@ -55,11 +55,11 @@ func run() -> void:
 	var styles := {}
 	var greens := 0
 	for row in [[81213,"huge","forest"],[81214,"local","temperate"],[81215,"sector","desert"],[81211,"large","urban"],[81210,"small","temperate"]]:
-		var f = field_for(row)
+		var f = field_for(row, {"district_version":7,"profile": row[2] if row[2]!="temperate" else "mixed","legacy_layout":false,"clear_routes":true,"impacts":[],"holes":[],"walls":[],"removed":[],"version":2,"seed":row[0],"map_size":row[1]})
 		var g = f.battlefield_generator
 		var plan = g.district
 		verify(g.district_version==7 and not plan.settlement_style.is_empty() and plan.settlement_centers.size()>=2,
-			"Regular fresh battle did not get the v7 village plan")
+			"Saved v7 battle did not retain the v7 village plan")
 		check_graph(plan)
 		check_routes(f)
 		for patch in plan.settlement_greens:

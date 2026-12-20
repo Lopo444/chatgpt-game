@@ -4,6 +4,7 @@ var extent: float
 var settlement_style := ""
 var settlement_centers: Array = []
 var settlement_greens: Array = []
+var frontages: Array[Dictionary] = []
 var raster: Image
 var render_water: Image
 var scale: float
