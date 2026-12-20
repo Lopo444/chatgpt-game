@@ -8,6 +8,7 @@ uniform bool has_water_atlas = false;
 uniform sampler2D stream_flow : repeat_disable, filter_linear;
 uniform bool stream_flow_enabled = false;
 uniform bool road_surfaces = false;
+uniform bool coherent_verge = true;
 uniform bool road_normals = false;
 uniform sampler2D upper_bank : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D lower_bank : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -226,10 +227,18 @@ void fragment() {
             ALBEDO = mix(ALBEDO,luma*vec3(1.07,.83,.61),soil_grade*.73);
         }
         float road_edge = zone.r*6.-1.4 + (field-.52)*.53;
+        // One continuous coverage signal for ground, road and the shoulder.
+        // Distant raster paths retain their shape without near-screen grain.
+        float verge_breakup = (field-.47)*.58 + grain*.45;
+        float verge_edge = road_edge + verge_breakup;
+        if (coherent_verge) {
+            verge_edge = road_edge + (field-.47)*.47 + grain*.27*(1.-smoothstep(.10,.55,footprint));
+        }
+        float road_coverage = smoothstep(-1.36,-.47,verge_edge);
         float ground_lod = (1.-smoothstep(.065,.33,ground_footprint))
             *(1.-smoothstep(30.,67.,view_distance))*(1.-smoothstep(14.,38.,camera_height));
         if (near_surfaces && snow<.1 && ground_lod>.01 && zone.a<.96 && zone.r<.20 && (zone.a<.63 || zone.a>.70 || access_signal>.015)) {
-            scan_weight = ground_lod*(1.-smoothstep(-1.32,-.69,road_edge))*networks;
+            scan_weight = ground_lod*(1.-(coherent_verge ? road_coverage : smoothstep(-1.32,-.69,road_edge)))*networks;
             if (scan_weight>.01) {
                 // Isotropic world-metre tiles. The rotation follows crop direction
                 // without altering crop rows or stretching along them.
@@ -323,7 +332,8 @@ void fragment() {
             // Grass retains its single regional identity. Wet patches are limited
             // to compacted tracks, worn road edges and exposed cultivated soil.
             float access_compaction = smoothstep(.17,.78,access_signal);
-            float shoulder_compaction = smoothstep(-1.16,-.54,road_edge)*(1.-smoothstep(-.42,.26,road_edge));
+            float shoulder_edge = coherent_verge ? verge_edge : road_edge;
+            float shoulder_compaction = smoothstep(-1.16,-.54,shoulder_edge)*(1.-smoothstep(-.42,.26,shoulder_edge));
             puddle_substrate = max(max(access_compaction,shoulder_compaction),crop ? .59 : 0.)*land_blend;
         }
         if (access_signal>.015) {
@@ -373,9 +383,8 @@ void fragment() {
                 AO = mix(AO,1.,water_mask);
             }
         }
-        float edge = zone.r*6.-1.4 + (field-.52)*.53;
-        float verge_breakup = (field-.47)*.58 + grain*.45;
-        float mask = networks*smoothstep(-1.36,-.47,edge+verge_breakup);
+        float edge = road_edge;
+        float mask = networks*road_coverage;
         if(mask>.001){
             float paved = smoothstep(-.52,.3,edge+grain*.24)*smoothstep(.3,.7,zone.g);
             float road_detail = (1.-smoothstep(.10,.36,footprint))*(1.-smoothstep(23.,48.,camera_height));
@@ -383,7 +392,8 @@ void fragment() {
             vec3 stones = vec3(.30,.26,.205);
             if (!OUTPUT_IS_SRGB) { map_road *= map_road; stones *= stones; }
             vec3 paved_color = map_road;
-            vec2 asphalt_uv = ground*.22+vec2(.08,.05)*forest;
+            vec2 asphalt_uv = ground*.22;
+            if (!coherent_verge) { asphalt_uv += vec2(.08,.05)*forest; }
             if (road_detail>.025 && road_surfaces) {
                 stones = mix(stones,texture(shoulder,ground*.50).rgb,road_detail);
                 vec3 tar = texture(pavement,asphalt_uv).rgb;
@@ -396,12 +406,13 @@ void fragment() {
             road = mix(road,ALBEDO,snow*smoothstep(.46,.79,field+.24*(1.-paved)));
             ALBEDO = mix(ALBEDO,road,mask);
             ROUGHNESS = mix(ROUGHNESS,.83,mask);
-            if(road_normals && road_detail>.025){
+            float relief_weight = coherent_verge ? paved*mask : mask;
+            if(road_normals && road_detail>.025 && (!coherent_verge || relief_weight>.01)){
                 vec4 paving = texture(paving_data,asphalt_uv);
                 vec2 xy = (paving.rg*2.-1.)*(.18+.27*closeup)*road_detail;
                 ROUGHNESS = mix(ROUGHNESS,clamp(paving.b,.57,.92)-.06*wear_band,paved*mask);
-                AO = mix(AO,1.,mask);
-                NORMAL_MAP = mix(NORMAL_MAP,vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5,mask);
+                AO = mix(AO,1.,relief_weight);
+                NORMAL_MAP = mix(NORMAL_MAP,vec3(xy,sqrt(max(.001,1.-dot(xy,xy))))*.5+.5,relief_weight);
             }
         }
     }
