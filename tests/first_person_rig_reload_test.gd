@@ -53,14 +53,22 @@ func run() -> void:
 		var margin: Rect2 = f.get_viewport().get_visible_rect()
 		var camera: Camera3D = f.camera
 		set_phase(view,u,.50)
-		var palm: Vector3 = view.to_global(hand.position)
-		var mouth: Vector3 = view.pouch.to_global(Vector3(0.,.035,0.))
+		var bounds := hand.get_aabb()
+		var grip := bounds.get_center()
+		grip.y += bounds.size.y*.12
+		grip.z = bounds.position.z+bounds.size.z*.19
+		var palm: Vector3 = hand.to_global(grip)
+		var mouth: Vector3 = view.pouch.to_global(Vector3(0.,.020,0.))
+		var mesh_center: Vector3=spare.to_global(spare.get_aabb().get_center())
 		var screen := camera.unproject_position(mouth)
-		check(palm.distance_to(mouth)<.001 and not camera.is_position_behind(mouth) and margin.has_point(screen),"hand or pouch isn't in the pickup frame")
-		check((spare.position+view.socket(view.pose.grab)).distance_to(hand.position)<.001,"fresh prop not coupled at pickup")
+		check(palm.distance_to(mouth)<.045 and mesh_center.distance_to(mouth)<.004 and not camera.is_position_behind(mouth) and margin.has_point(screen),"hand or pouch isn't in the pickup frame")
+		var offset: Vector3=view.global_basis.inverse()*(palm-mesh_center)
+		var hold: Vector3=spare.position
+		view.update_pose(u,0.)
+		check(spare.position.is_equal_approx(hold),"zero-delta view did not freeze pickup")
 		var first: Vector3=spare.position
 		set_phase(view,u,.64)
-		check(not seated.visible and spare.visible and spare.position.distance_to(first)>.08 and (spare.position+view.socket(view.pose.grab)).distance_to(hand.position)<.001,"fresh prop did not travel with hand")
+		check(not seated.visible and spare.visible and spare.position.distance_to(first)>.08 and (view.global_basis.inverse()*(hand.to_global(grip)-spare.to_global(spare.get_aabb().get_center()))).distance_to(offset)<.004,"fresh prop did not travel with hand")
 		set_phase(view,u,.799)
 		check(spare.visible and spare.position.length()<.002,"fresh prop does not align before seat")
 		set_phase(view,u,.81)

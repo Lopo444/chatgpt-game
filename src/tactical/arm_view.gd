@@ -223,7 +223,6 @@ func pouch_piece(dimensions: Vector3, center: Vector3, paint: Color) -> void:
 
 func animate_rig_reload(progress: float) -> void:
     var support := socket(family.support)
-    var grab := socket(pose.grab)
     var extract := socket(pose.extract)
     var p := clampf(progress,0.,1.)
     reload_reveal=smoothstep(.20,.39,p)*(1.-smoothstep(.68,.90,p))
@@ -231,30 +230,43 @@ func animate_rig_reload(progress: float) -> void:
     var pocket_cam := POUCH+Vector3(0.,-.15*(1.-reload_reveal),0.)
     pouch.transform=inverse*Transform3D(Basis.IDENTITY,pocket_cam)
     pouch.visible=reload_reveal>.01
-    var pocket_grip := inverse*(pocket_cam+Vector3(0.,.035,0.))
-    var discard := inverse*Vector3(-.095,-.4,-.32)
-    var seat := grab+extract*.43
+    var primary: MeshInstance3D = parts[family.magazine[0]]
+    var glove: MeshInstance3D = parts.Left
+    var prop_center := primary.basis*primary.get_aabb().get_center()
+    var bounds := glove.get_aabb()
+    var palm := bounds.get_center()
+    palm.y += bounds.size.y*.12
+    palm.z = bounds.position.z+bounds.size.z*.19
+    var flex := smoothstep(.03,.23,p)*(1.-smoothstep(.77,.97,p))
+    glove.rotation.z=-.18*flex
+    glove.rotation.x=.16*flex
+    var palm_offset := glove.basis*palm
+    var grab_hand := prop_center+Vector3(-.019,-.01,.021)-palm_offset
+    var pocket_center := inverse*(pocket_cam+Vector3(0.,.020,0.))
+    var pocket_mag := pocket_center-prop_center
+    var pocket_hand := pocket_center+Vector3(-.019,-.01,.021)-palm_offset
+    var discard := inverse*Vector3(-.095,-.40,-.32)-prop_center
+    var seat := extract*.43
     var hand := support
     var mag := Vector3.ZERO
+    var spare_at := pocket_mag
     if p<.19:
-        hand=support.lerp(grab,smoothstep(0.,.19,p))
+        hand=support.lerp(grab_hand,smoothstep(0.,.19,p))
     elif p<.33:
-        var lower := grab+extract
-        hand=grab.lerp(lower,smoothstep(.19,.27,p)).lerp(discard,smoothstep(.27,.33,p))
-        mag=hand-grab
+        mag=(extract*smoothstep(.19,.27,p)).lerp(discard,smoothstep(.27,.33,p))
+        hand=grab_hand+mag
     elif p<.50:
-        hand=discard.lerp(pocket_grip,smoothstep(.33,.50,p))
+        hand=(grab_hand+discard).lerp(pocket_hand,smoothstep(.33,.50,p))
     elif p<.72:
         var carry := smoothstep(.50,.72,p)
-        hand=pocket_grip.lerp(seat,carry)+Vector3.UP*.022*sin(PI*carry)
+        spare_at=pocket_mag.lerp(seat,carry)+Vector3.UP*.022*sin(PI*carry)
+        hand=grab_hand+spare_at
     elif p<.80:
-        hand=seat.lerp(grab,smoothstep(.72,.80,p))
+        spare_at=seat.lerp(Vector3.ZERO,smoothstep(.72,.80,p))
+        hand=grab_hand+spare_at
     else:
-        hand=grab.lerp(support,smoothstep(.80,.98,p))
-    parts.Left.position=hand
-    var flex := smoothstep(.03,.23,p)*(1.-smoothstep(.77,.97,p))
-    parts.Left.rotation.z=-.18*flex
-    parts.Left.rotation.x=.16*flex
+        hand=grab_hand.lerp(support,smoothstep(.80,.98,p))
+    glove.position=hand
     var seated := p<.33 or p>=.80
     for key in family.magazine:
         parts[key].position=mag
@@ -264,5 +276,5 @@ func animate_rig_reload(progress: float) -> void:
             parts[key].visible=seated
         if replacement.has(key):
             var spare: MeshInstance3D = replacement[key]
-            spare.position=(pocket_grip if p<.50 else hand)-grab
+            spare.position=spare_at
             spare.visible=p>=.33 and p<.80

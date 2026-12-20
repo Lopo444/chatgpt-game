@@ -1188,7 +1188,7 @@ func direct_strip(u) -> void:
 		var title := "%s  %s" % [key_text,item.name] if width>=43. else key_text
 		draw_string(font,Vector2(x+5.,32.),title,HORIZONTAL_ALIGNMENT_LEFT,maxf(0.,width-10.),13,ink)
 		x += width+5.
-	var label: String = "LMB   Treat self or nearby casualty" if input.tool else ("SPRINT" if u.sprinting else "")
+	var label: String = "LMB   Treat self or nearby casualty" if input.tool else ("RUN" if u.sprinting else "")
 	if input.until>Time.get_ticks_msec():
 		label = input.message
 	if label:

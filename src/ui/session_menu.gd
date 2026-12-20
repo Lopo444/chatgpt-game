@@ -261,7 +261,7 @@ func controls() -> void:
 	option("Invert vertical look","controls","invert")
 	option("Toggle aim instead of hold","controls","toggle_ads")
 	var help := Label.new()
-	help.text = "V   Direct / RTS      Esc   Pause\nMouse   Look      Left   Fire      Right   Aim\n1–9   Equipment      R   Reload      M   Fire mode\nWASD   Move      Shift   Sprint\nCtrl   Crouch      Z   Prone      F6   Squad autonomy"
+	help.text = "V   Direct / RTS      Esc   Pause\nMouse   Look      Left   Fire      Right   Aim\n1–9   Equipment      R   Reload      M   Fire mode\nWASD   Move      Shift   Run\nCtrl   Crouch      Z   Prone      F6   Squad autonomy"
 	if ui:
 		help.text += "\n\nEarth   Drag to pan, scroll to zoom, click land to inspect\nTab   Layers     Space   Time     E   Economy     D   Diplomacy\nM   Forces     Ctrl-click   Group     Right-click   Move\nShift-right-click   Halt"
 	list.add_child(help)
