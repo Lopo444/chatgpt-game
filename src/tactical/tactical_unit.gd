@@ -17,6 +17,11 @@ var shelter := -1
 var doorway := 0
 var seated := false
 const Kit = preload("res://src/tactical/loadout.gd")
+const Traffic = preload("res://src/tactical/squad_traffic.gd")
+var traffic_axis := Vector3.ZERO
+var traffic_lane := 0.
+var traffic_hold := 0.
+var traffic_probe_cooldown := 0.
 var kit
 var profile := false
 var scans_us := 0
@@ -204,6 +209,7 @@ func select(value: bool) -> void:
     indicator.visible = value
 
 func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
+    clear_traffic()
     auto_route.clear()
     pending_motion = 0.0
     retry_motion = 0.0
@@ -217,7 +223,14 @@ func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
     if not points.is_empty():
         move_goal = points[points.size() - 1]
 
+func clear_traffic() -> void:
+    traffic_hold=0.
+    traffic_probe_cooldown=0.
+    if has_meta(&"squad_traffic_waiting"):
+        remove_meta(&"squad_traffic_waiting")
+
 func order_attack(enemy: TacticalUnit) -> void:
+    clear_traffic()
     auto_route.clear()
     pending_motion = 0.0
     retry_motion = 0.0
@@ -280,6 +293,8 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         return
     var carry := pending_motion
     pending_motion = 0.0
+    if has_meta(&"squad_traffic_waiting"):
+        remove_meta(&"squad_traffic_waiting")
     vicinity = neighborhood
     var before: float = kit.remaining
     kit.advance(dt)
@@ -415,11 +430,24 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 tangent = -tangent
             var weight := clampf((limit+3.-distance)/3.,0.,1.)
             direction += (outward+tangent)*weight
-    # Priority/yield: same-team units temporarily yield to the nearer unit's progress.
+    # Friendly local courtesy is based on physical direction and gap, never
+    # on another unit's unrelated waypoint count.
     # Collision remains enabled for both teams. No permanent collision-mask changes.
     var neighbor_pressure := 0
     var gap_limit := 4.2 if kind=="vehicle" else (3.2 if bounds>=1000 else 2.5)
     var here := position
+    var traffic_active := kind=="infantry" and not possessed and path_index<path.size() and target==null
+    var route_heading := Traffic.heading(self,here) if traffic_active else Vector3.ZERO
+    var opposing := false
+    var closest_opposing := INF
+    var passing_midline := here
+    var following := false
+    var following_stop := false
+    if not traffic_active:
+        clear_traffic()
+    else:
+        traffic_hold=maxf(0.,traffic_hold-dt)
+        traffic_probe_cooldown=maxf(0.,traffic_probe_cooldown-dt)
     var gap_sq := gap_limit*gap_limit
     var body_radius := 1.4 if kind=="vehicle" else 0.55
     for other: TacticalUnit in (neighborhood.candidates(here,gap_limit,neighborhood.nearby) if neighborhood else enemies):
@@ -444,8 +472,63 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
                 var across := lateral.dot(ahead)
                 if direction.dot(ahead)>0. and absf(across)<reach:
                     direction += lateral*(-1.6 if across>.001 else 1.6)
-            if other.path_index > path_index and yield_seconds <= 0.0:
+            if traffic_active and other.kind=="infantry" and not other.possessed and not other.seated:
+                var along := Traffic.flat(other.position-here)
+                var forward_gap := route_heading.dot(along)
+                if forward_gap>.15:
+                    var side_gap := absf(route_heading.cross(along).y)
+                    if side_gap<1.05:
+                        var other_heading := Traffic.heading(other,other.position)
+                        var similarity := route_heading.dot(other_heading)
+                        if similarity<-.55 and gap<closest_opposing:
+                            opposing=true
+                            closest_opposing=gap
+                            passing_midline=(here+other.position)*.5
+                        following = following or (similarity>.65 and forward_gap<1.68 and side_gap<.74)
+                        following_stop = following_stop or (similarity>.65 and forward_gap<1.40 and side_gap<.64)
+            elif kind=="vehicle" and not possessed and other.path_index > path_index and yield_seconds <= 0.0:
                 yield_seconds = 0.18
+    if traffic_active and opposing and traffic_hold<=0. and traffic_probe_cooldown<=0.:
+        traffic_probe_cooldown=.14+.025*float(tactical_id%4)
+        var right := Vector3(-route_heading.z,0.,route_heading.x)
+        if not right.is_zero_approx():
+            var lane := passing_midline.dot(right)+Traffic.PASS_WIDTH
+            # Sample both real sides at body height before assuming there is
+            # passing room. Standard collision still owns the swept motion.
+            var waist := global_position+Vector3.UP*1.2
+            var world_space := get_world_3d().direct_space_state
+            var a := world_space.intersect_ray(PhysicsRayQueryParameters3D.create(waist,waist+right*2.25,1))
+            var b := world_space.intersect_ray(PhysicsRayQueryParameters3D.create(waist,waist-right*2.25,1))
+            if not a.is_empty() and not b.is_empty():
+                var low: float = (b.position as Vector3).dot(right)
+                var high: float = (a.position as Vector3).dot(right)
+                if high-low>=2.29:
+                    lane=clampf((low+high)*.5+Traffic.PASS_WIDTH,low+.59,high-.59)
+                else:
+                    # Truly single-file geometry cannot support reciprocal
+                    # lane offsets. Leave routes and physical collision intact.
+                    lane=INF
+            if is_finite(lane):
+                traffic_axis=right
+                traffic_lane=lane
+                traffic_hold=Traffic.HOLD_TIME
+    elif opposing and traffic_hold>0.:
+        traffic_hold=Traffic.HOLD_TIME
+    if traffic_active and traffic_hold>0.:
+        var lane_error := clampf(traffic_lane-here.dot(traffic_axis),-.48,1.15)
+        var advance := Vector3(-traffic_axis.z,0.,traffic_axis.x)
+        if advance.dot(route_heading)<0.:
+            advance=-advance
+        var guided := advance+traffic_axis*lane_error*2.35
+        direction=direction.normalized().lerp(guided.normalized(),.91)
+    if following and not opposing and traffic_hold<=0.:
+        yield_seconds=maxf(yield_seconds,.16)
+        if following_stop:
+            set_meta(&"squad_traffic_waiting",true)
+            last_position=at
+            velocity=Vector3.ZERO
+            stuck_seconds=maxf(0.,stuck_seconds-dt)
+            return
     var slowdown := 0.35 if yield_seconds > 0.0 else 1.0
     if neighbor_pressure >= 3:
         slowdown = minf(slowdown, 0.55)

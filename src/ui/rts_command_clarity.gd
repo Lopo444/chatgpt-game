@@ -16,8 +16,9 @@ var partial := false
 static func key(units: Array) -> String:
 	var ids := PackedStringArray()
 	for unit in units:
-		if is_instance_valid(unit) and unit.deployed():
+		if friendly(unit):
 			ids.append(str(unit.get_instance_id()))
+	ids.sort()
 	return ",".join(ids)
 
 static func friendly(unit) -> bool:
@@ -33,11 +34,11 @@ static func unit_state(unit) -> int:
 		return State.WAIT_PASSAGE
 	if not path_active and unit.task=="Hold" and unit.autonomy==0:
 		return State.HOLDING
-	var reason: String = unit.auto_route.get("reason","")
-	if (not reason.is_empty() and reason not in ["active","nearby"]) or unit.stuck_seconds>1. or unit.task=="Await Route":
-		return State.WAIT_ROUTE
 	if Vector2(unit.velocity.x,unit.velocity.z).length_squared()>.01:
 		return State.MOVING
+	var reason: String = unit.auto_route.get("reason","")
+	if reason in ["goal_blocked","source_blocked","disconnected","budget_wait","nearby_wait","identical_route"] or unit.stuck_seconds>1. or unit.task=="Await Route":
+		return State.WAIT_ROUTE
 	return State.READY if path_active else State.HOLDING
 
 static func ownership(unit, orders = null) -> String:
