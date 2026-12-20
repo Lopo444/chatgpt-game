@@ -779,7 +779,9 @@ func _order_units(mouse: Vector2) -> void:
 		return
 	var point := _ground_at(mouse)
 	if not point.is_finite():
-		hud.publish_move_receipt(0,selected.size())
+		var retained := selected.filter(func(u): return u.deployed() and u.path_index<u.path.size()).size()
+		feedback="No battlefield destination"
+		hud.publish_move_receipt(0,selected.size(),PackedVector3Array(),retained)
 		return
 	var marker_color := Color(0.2,0.75,1.0,0.75) if not attack_move_enabled else Color(1.0,0.72,0.15,0.75)
 	if not hud.command_clarity:
@@ -787,7 +789,9 @@ func _order_units(mouse: Vector2) -> void:
 	var plan := GroupNavigation.plan(self,point)
 	var accepted: int=plan.accepted.size()
 	var confirmed := PackedVector3Array()
+	var replaced := {}
 	for row: Dictionary in plan.accepted:
+		replaced[row.unit.tactical_id]=true
 		var unit: TacticalUnit=row.unit
 		# Keep the old order/booking until a replacement path is accepted.
 		release_slot(unit.tactical_id-1)
@@ -800,10 +804,13 @@ func _order_units(mouse: Vector2) -> void:
 			var final: Vector3=row.path.back()
 			final.y=terrain_height_at(final)+.20
 			confirmed.append(final)
-	if accepted<selected.size():
-		feedback="No accessible route for some units"
+	feedback="" if accepted==selected.size() else "No accessible route for some units"
 	if hud.command_clarity:
-		hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed)
+		var retained := 0
+		for unit: TacticalUnit in selected:
+			if unit.deployed() and not replaced.has(unit.tactical_id) and unit.path_index<unit.path.size():
+				retained+=1
+		hud.publish_move_receipt(accepted,selected.size()-accepted,confirmed,retained)
 		if accepted>0:
 			var paint := marker_color if accepted==selected.size() else Color(1.0,.83,.37,.78)
 			clarity_marker=_show_order_marker(point,paint,true)

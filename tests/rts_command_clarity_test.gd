@@ -89,11 +89,19 @@ func run() -> void:
 	var destinations: PackedVector3Array=hud.command_clarity.destinations
 	var actual: Vector3=friends[0].path.back()
 	check(destinations.size()==1 and Vector2(destinations[0].x,destinations[0].z)==Vector2(actual.x,actual.z),"Marker wasn't the actual accepted path endpoint.")
+	var old_route: Array=moving.path.duplicate()
+	var old_goal: Vector3=moving.move_goal
 	field.camera.look_at(field.camera.position+Vector3.UP,Vector3.FORWARD)
 	right_click(field,Vector2(root.size)*.5)
 	hud.refresh(1.)
-	check(hud.feedback.text=="No move assigned" and not is_instance_valid(field.clarity_marker),"A rejected ground click cannot show an accepted marker")
+	check(hud.feedback.text=="No new move  /  1 kept route" and not is_instance_valid(field.clarity_marker),"A rejected ground click cannot show an accepted marker")
 	check(hud.command_clarity.destinations.is_empty(),"A rejected order kept previous destination glyphs.")
+	check(moving.path==old_route and moving.move_goal==old_goal,"Rejected replacement did not retain the actual prior route.")
+	field.camera.look_at(start,Vector3.FORWARD)
+	right_click(field,valid)
+	hud.refresh(1.)
+	check(hud.feedback.text=="Move assigned to 1" and not hud.feedback.tooltip_text.contains("No battlefield destination"),
+		"New success must erase the previous rejection from the tooltip.")
 	hud.select_group([friends[0],friends[1]])
 	hud.refresh(1.)
 	check(hud.feedback.text=="1 moving  /  1 holding","Group summary shows both active and idle actors")

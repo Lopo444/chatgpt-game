@@ -97,9 +97,9 @@ static func roster_hint(unit, orders = null) -> String:
 	return "%s  /  %s
 %s  /  Select this unit" % [unit.kit.spec.name,ownership(unit,orders),status_detail(unit)]
 
-func publish(units: Array, accepted: int, rejected: int, now: int, confirmed: PackedVector3Array = PackedVector3Array()) -> void:
+func publish(units: Array, accepted: int, rejected: int, now: int, confirmed: PackedVector3Array = PackedVector3Array(), retained := 0) -> void:
 	clear()
-	if accepted<0 or rejected<0 or accepted+rejected!=units.size() or units.is_empty():
+	if accepted<0 or rejected<0 or retained<0 or retained>rejected or accepted+rejected!=units.size() or units.is_empty():
 		return
 	selection_key=key(units)
 	if selection_key.is_empty():
@@ -110,11 +110,15 @@ func publish(units: Array, accepted: int, rejected: int, now: int, confirmed: Pa
 		if confirmed[i].is_finite():
 			destinations.append(confirmed[i])
 	if accepted==0:
-		receipt_line="No move assigned"
+		receipt_line="No move assigned" if retained==0 else "No new move  /  %d kept route" % retained
 	elif rejected==0:
 		receipt_line="Move assigned to %d" % accepted
-	else:
+	elif retained==0:
 		receipt_line="%d assigned  /  %d no new route" % [accepted,rejected]
+	elif retained==rejected:
+		receipt_line="%d assigned  /  %d kept route" % [accepted,retained]
+	else:
+		receipt_line="%d assigned  /  %d kept  /  %d blocked" % [accepted,retained,rejected-retained]
 
 func visible_receipt(units: Array, now: int) -> String:
 	if receipt_line.is_empty():

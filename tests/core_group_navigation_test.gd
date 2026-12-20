@@ -82,6 +82,10 @@ func run() -> void:
 				replaced+=1
 		if denied_kind=="vehicle":
 			check(formerly>0 and replaced>0,"Need a real partial success, not an all-or-nothing denial")
+			if f.hud.command_clarity:
+				var receipt: String=f.hud.command_clarity.visible_receipt(f.selected,Time.get_ticks_msec())
+				check(receipt.contains("%d kept route"%formerly) and receipt.contains("%d assigned"%replaced),
+					"Real partial rejection did not distinguish retained from accepted routes")
 		var snapshot: Dictionary=f.snapshot_field()
 		check(snapshot.units.size()==f.units.size(),"Group destinations are not carried in the normal snapshot")
 		print("Group navigation seed=",row[0]," units=",friends.size()," accepted=",first.size()," unique=",used.size(),

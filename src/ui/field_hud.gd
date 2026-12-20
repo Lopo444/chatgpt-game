@@ -681,9 +681,9 @@ func select_all(only = null) -> void:
 		if active:
 			field.selected.append(unit)
 
-func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array()) -> void:
+func publish_move_receipt(accepted: int, rejected: int, confirmed: PackedVector3Array = PackedVector3Array(), retained := 0) -> void:
 	if command_clarity:
-		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed)
+		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec(),confirmed,retained)
 
 func clear_order_receipt() -> void:
 	if command_clarity:

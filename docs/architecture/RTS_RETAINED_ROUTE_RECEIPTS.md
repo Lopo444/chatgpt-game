@@ -1,0 +1,5 @@
+# RTS replacement receipts distinguish retained movement
+
+The existing ground-order commit still replaces only paths it can confirm. The optional compact receipt now distinguishes a rejected replacement whose actor retained a prior active path from a rejection with no route to keep. An entirely rejected click never displays new destination marks. An accepted subsequent ground order clears the stale generic rejection text, including its tooltip. No new panels, command authority, movement, or selection behavior were added.
+
+The headless normal Quick Battle test drives a successful click, invalid ground replacement while an old path is active, and another successful click. The generated group test forces a real mixed acceptance result and checks the receipt against exactly the rejected units that still own old paths and reservations. These tests measure logic and text state, not rendered layout.
