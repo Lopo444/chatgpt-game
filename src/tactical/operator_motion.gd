@@ -40,8 +40,7 @@ var frame_dt := 0.
 var velocity := Vector3.ZERO
 var direction := Vector3.BACK
 var twist := 0.
-var turn := 0.
-var pivot_phase := 0.
+var pivot_yaw_delta := 0.
 var intent := 0.
 var lean := 0.
 var flinch := 0.
@@ -53,7 +52,6 @@ var falling := false
 var foot_weight := 0.
 var aim_tracks := {}
 var target_point := Vector3.INF
-var last_yaw := 0.
 const Continuity := preload("res://src/tactical/operator_stride_continuity.gd")
 var gait_state := Continuity.new()
 var upper_action := 0.
@@ -81,13 +79,10 @@ func face(view: Node3D, unit, motion: Vector3, dt: float) -> void:
             heading = yaw+clampf(angle_difference(yaw,heading),-.45,.45)
         elif not active:
             heading = yaw
-    view.rotation.y = rotate_toward(view.rotation.y,heading,dt*(7.8 if active else 5.2))
+    var prior_heading := view.rotation.y
+    view.rotation.y = rotate_toward(prior_heading,heading,dt*(7.8 if active else 5.2))
     var gain := 1.-exp(-dt*17.)
-    var delta := angle_difference(last_yaw,view.rotation.y)
-    last_yaw = view.rotation.y
-    var rate := clampf(delta/maxf(dt,.001),-5.,5.)
-    turn = lerpf(turn,0. if active else rate*.2,gain)
-    pivot_phase += absf(delta)*5.1
+    pivot_yaw_delta = 0. if active else angle_difference(prior_heading,view.rotation.y)
     var local := motion.normalized().rotated(Vector3.UP,-view.rotation.y-PI) if active else Vector3.BACK
     direction = direction.lerp(local,gain)
     twist = lerpf(twist,clampf(angle_difference(view.rotation.y,yaw),-.54,.54) if has_aim else 0.,gain)
@@ -110,7 +105,7 @@ func correct_body(clip: String) -> void:
     var transitional := clip in ["ops/down","ops/up"]
     var grounded: bool = posture!=2 and not transitional and not unit.seated
     if foot_weight>0. or feet.influence>.01:
-        feet.plant(field,dt,velocity.length(),foot_weight if grounded else 0.,direction.x,direction.z,sin(pivot_phase)*absf(turn))
+        feet.plant(field,dt,velocity.length(),foot_weight if grounded else 0.,direction.x,direction.z,pivot_yaw_delta,posture==0)
     var amount := (1.-smoothstep(.0,.2,draw)) if draw>0. else 1.
     var active := not transitional and not reload_active and clip!="ops/hit"
     var mask := intent*amount if active and posture==0 and velocity.length()>.1 else 0.

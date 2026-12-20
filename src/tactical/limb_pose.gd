@@ -13,6 +13,9 @@ var origin := Vector3.INF
 var samples := 0
 const AdaptiveContact := preload("res://src/tactical/adaptive_foot_contact.gd")
 var adaptive_contacts := false
+const PivotStep := preload("res://src/tactical/operator_pivot_step.gd")
+var pivot := PivotStep.new()
+var solved := [Vector3.INF,Vector3.INF]
 
 func _init(skeleton: Skeleton3D) -> void:
     rig = skeleton
@@ -28,12 +31,13 @@ func _init(skeleton: Skeleton3D) -> void:
 func clear_contacts() -> void:
     previous.fill(Vector3.INF)
     locks.fill(Vector3.INF)
+    solved.fill(Vector3.INF)
+    pivot.clear()
 
 func release() -> void:
     influence = 0.
     origin = Vector3.INF
-    previous.fill(Vector3.INF)
-    locks.fill(Vector3.INF)
+    clear_contacts()
     normals.fill(Vector3.UP)
 
 # Phase 4 clips key rotations and hip translation, not scale. Writing a full
@@ -82,7 +86,7 @@ static func solve(s: Skeleton3D, upper: int, joint: int, tip: int, point: Vector
     middle.basis = Basis(Quaternion((end-middle.origin).normalized(),to_tip.normalized()))*middle.basis
     orient(s,joint,middle.basis)
 
-func plant(field, dt: float, speed: float, weight: float, lateral: float, forward: float, turn: float) -> void:
+func plant(field, dt: float, speed: float, weight: float, lateral: float, forward: float, yaw_delta: float, standing: bool) -> void:
     if legs.size()!=2 or hips<0 or not field or not field.has_method("terrain_height_at"):
         return
     var frame := rig.global_transform
@@ -96,6 +100,15 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
         release()
         return
     samples += 1
+    var available := standing and speed<=.10 and weight>.01
+    var was_stepping := pivot.swing>=0
+    var turning := absf(yaw_delta)>dt*.55
+    if was_stepping or turning:
+        pivot.advance(dt,yaw_delta,available,solved)
+    var tracking := available and (turning or was_stepping)
+    if not tracking and (solved[0] as Vector3).is_finite():
+        solved.fill(Vector3.INF)
+        pivot.clear()
     var inv := frame.affine_inverse()
     var targets: Array[Vector3] = []
     var rotations: Array[Quaternion] = []
@@ -117,20 +130,30 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
         # Redirect the sagittal stride into the travel plane. Preserve stance width.
         goal.x += lateral*stride*.78
         goal.z += (forward-1.)*stride*.76
-        var pivot := maxf(0.,turn*(1. if i==0 else -1.))
-        goal.y += .057*pivot
-        contact *= 1.-pivot
         var world := frame*goal
+        var swing_lift := 0.
+        var stepping := pivot.swing>=0
+        var swinging := pivot.swing==i
+        var arc := pivot.phase() if stepping else 0.
+        if swinging:
+            var progress := smoothstep(0.,1.,arc)
+            world.x = lerpf(pivot.from.x,world.x,progress)
+            world.z = lerpf(pivot.from.z,world.z,progress)
+            var envelope := sin(PI*arc)
+            swing_lift = PivotStep.HEIGHT*envelope*envelope
+            contact *= 1.-envelope
         var anchor: Vector3 = locks[i]
         if weight<=0. or contact<.38 or speed>4.8 or anchor.distance_squared_to(world)>.085:
             anchor = Vector3.INF
         if weight>0. and not anchor.is_finite() and contact>.79 and speed<=4.8:
             anchor = world
+        if stepping:
+            anchor = Vector3.INF if swinging else pivot.support
         locks[i] = anchor
         if anchor.is_finite():
             var offset := anchor-world
             offset.y = 0.
-            world += offset.limit_length(.145)*contact
+            world += offset.limit_length(.34 if stepping else .145)*(1. if stepping else contact)
         var floor_y: float = field.terrain_height_at(world)
         # Shorten the downhill step before the leg runs out of reach on a rim.
         var shorten := smoothstep(.14,.47,ground-floor_y)
@@ -149,7 +172,7 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
         var foot_span := frame.basis*(rotation*(toe-ankle))
         var toe_y: float = field.terrain_height_at(world+foot_span)
         var lift := maxf(.0,gap-.008)*(1.-contact)
-        world.y = maxf(floor_y+.138,toe_y+.029-foot_span.y)+lift+.028*pivot
+        world.y = maxf(floor_y+.138,toe_y+.029-foot_span.y)+lift+swing_lift
         var local := inv*world
         # Lower the pelvis when the downhill leg would have to stretch.
         var thigh := rig.get_bone_global_pose(chain[0]).origin
@@ -172,3 +195,5 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
         var target := foot.origin.lerp(targets[i],influence)
         solve(rig,chain[0],chain[1],chain[2],target,Vector3.BACK)
         orient(rig,chain[2],Basis(rotations[i])*foot.basis)
+        if tracking:
+            solved[i] = frame*rig.get_bone_global_pose(chain[2]).origin
