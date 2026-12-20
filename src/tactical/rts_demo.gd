@@ -1086,7 +1086,7 @@ func snapshot_field() -> Dictionary:
 	snap.bodies = remains.snapshot()
 	snap.cohort = tactics.cohort
 	snap.route_slice = tactics.route_slice
-	snap.objective_claims = tactics.objective_snapshot()
+	snap.objective_claims = tactics.objective_snapshot(time_elapsed)
 	snap.next_ai = maxf(0,next_order-time_elapsed)
 	snap.district_version = battlefield_generator.district_version
 	snap.clear_routes = battlefield_generator.clear_routes
@@ -1111,7 +1111,7 @@ func restore_field(snap: Dictionary) -> void:
 	time_elapsed = snap.elapsed
 	tactics.cohort = int(snap.get("cohort",0))
 	tactics.route_slice = int(snap.get("route_slice",0))
-	tactics.restore_objectives(snap.get("objective_claims",[]),units.size(),objectives.objectives.size())
+	tactics.restore_objectives(snap.get("objective_claims",[]),units.size(),objectives.objectives.size(),time_elapsed,navigation.revision)
 	next_order = time_elapsed+snap.get("next_ai",0)
 	for team in 2:
 		objectives.tickets[team] = snap.tickets[team]

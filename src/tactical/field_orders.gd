@@ -43,7 +43,7 @@ func update_risk(field) -> void:
 			var cell: Vector2i = field.navigation.to_cell(field.intel.B.vec(cloud.p))
 			risks[team].erase(cell)
 
-func assigned(field,u) -> Vector3:
+func assigned(field,u, witness: Dictionary = {}) -> Vector3:
 	var goal: Vector3 = u.intent
 	var plan: Dictionary = plans.get(Vector2i(u.team,u.kit.squad),{}) if u.kind=="infantry" and not u.kit.detached else {}
 	if goal.is_finite() and u.autonomy>0:
@@ -70,7 +70,7 @@ func assigned(field,u) -> Vector3:
 				break
 			return cover(field,u,threat)
 		return goal
-	var local := choose(field,u)
+	var local := choose(field,u,witness)
 	if u.intent.is_finite():
 		# Keep autonomous maneuvers inside the player's objective area.
 		return goal+(local-goal).limit_length(22.)
@@ -85,33 +85,47 @@ var cover_claims := {}
 # Squad keys -> objective index. No unit references survive a decision slice.
 var objective_claims: Dictionary = {}
 var recovery = preload("res://src/tactical/autonomous_route_recovery.gd").new()
+const SquadRecovery := preload("res://src/tactical/squad_objective_recovery.gd")
+var squad_recovery := SquadRecovery.new()
 
 func _squad_before(a: Vector2i,b: Vector2i) -> bool:
 	return a.x<b.x or (a.x==b.x and a.y<b.y)
 
-func objective_snapshot() -> Array:
+func objective_snapshot(now := 0.) -> Array:
 	var rows: Array = []
 	var keys := objective_claims.keys()
+	for key in squad_recovery.blocked:
+		if not objective_claims.has(key):
+			keys.append(key)
+	for key in squad_recovery.sticky:
+		if key not in keys:
+			keys.append(key)
 	keys.sort_custom(_squad_before)
 	for key: Vector2i in keys:
-		rows.append([key.x,key.y,objective_claims[key]])
+		var claim: int = objective_claims.get(key,-1)
+		var extra: Array = squad_recovery.snapshot_for(key,now)
+		if not extra[0].is_empty() or not extra[1].is_empty():
+			rows.append([key.x,key.y,claim,extra[0],extra[1]])
+		elif claim>=0:
+			rows.append([key.x,key.y,claim])
 	return rows
 
-func restore_objectives(rows: Variant, max_squads: int, point_count: int) -> void:
+func restore_objectives(rows: Variant, max_squads: int, point_count: int, now := 0., revision := 0) -> void:
 	objective_claims.clear()
+	squad_recovery.reset()
 	if not rows is Array:
 		return
 	for index in mini(rows.size(),max_squads):
 		var row: Variant = rows[index]
-		if not row is Array or row.size()!=3:
+		if not row is Array or row.size() not in [3,5]:
 			continue
-		var numeric := true
-		for value in row:
-			if (not value is int and not value is float) or not is_finite(float(value)) or float(value)<0. or float(value)>2147483647. or floorf(float(value))!=float(value):
-				numeric = false
-				break
-		if numeric and int(row[0]) in [0,1] and int(row[1])>=0 and int(row[2])>=0 and int(row[2])<point_count:
-			objective_claims[Vector2i(int(row[0]),int(row[1]))] = int(row[2])
+		if not SquadRecovery.valid_point(row[0],2) or not SquadRecovery.valid_point(row[1],2147483647):
+			continue
+		var key := Vector2i(int(row[0]),int(row[1]))
+		if SquadRecovery.valid_point(row[2],point_count):
+			objective_claims[key]=int(row[2])
+		if row.size()==5:
+			squad_recovery.restore_for(key,row[3],row[4],point_count,now,revision)
 
 # Rebuild from live units each decision pass. No persistent second roster.
 func coordinate(field) -> void:
@@ -366,7 +380,7 @@ func cover(field, u: TacticalUnit, threat: Vector3) -> Vector3:
 		cover_claims[chosen] = cover_claims.get(chosen,0)+1
 	return goal
 
-func choose(field, u: TacticalUnit) -> Vector3:
+func choose(field, u: TacticalUnit, witness: Dictionary = {}) -> Vector3:
 	var plan: Dictionary = plans.get(Vector2i(u.team,u.kit.squad),{}) if u.kind=="infantry" and not u.kit.detached else {}
 	var base: Vector3 = field.blue_spawn if u.team==0 else field.red_spawn
 	if u.kit.rounds()[0]+u.kit.rounds()[1]==0:
@@ -390,6 +404,9 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return lead.position+(base-lead.position).normalized()*7
 	if lead!=u and lead.shelter<0 and lead.position.distance_to(u.position)>12:
 		return lead.position+Vector3.BACK.rotated(Vector3.UP,u.tactical_id*TAU/7)*4
+	if plan.get("await_objective",false) and not u.intent.is_finite():
+		u.task="Await Route"
+		return u.position
 	var goal := base
 	u.task = "Screen" if u.kind=="infantry" else "Overwatch"
 	var weakest := 1.0
@@ -400,9 +417,14 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return u.position
 	if plan and not u.intent.is_finite() and plan.goal.is_finite():
 		goal = plan.goal
+		if plan.has("objective") and lead==u:
+			# The leader is the single reachability witness. Give that
+			# dispatch the actual point, never a follower's lane offset.
+			witness.objective=int(plan.objective)
+			return goal
 	else:
 		goal = objective(field,lead,base)
-		if plan:
+		if plan and not u.intent.is_finite() and not plan.has("objective"):
 			plan.goal = goal
 	var lane := float(u.tactical_id%5-2)
 	if u.kind=="vehicle":
@@ -425,6 +447,9 @@ func _assign_objectives(field) -> void:
 	var keys := plans.keys()
 	keys.sort_custom(_squad_before)
 	var advances := [can_advance(field,0),can_advance(field,1)]
+	var now: float = field.time_elapsed
+	var revision: int = recovery._revision(field.navigation)
+	squad_recovery.expire(plans,now,revision)
 	for key: Vector2i in keys:
 		var plan: Dictionary = plans[key]
 		var lead: TacticalUnit = plan.free_lead
@@ -432,16 +457,26 @@ func _assign_objectives(field) -> void:
 			continue
 		var base: Vector3 = field.blue_spawn if key.x==0 else field.red_spawn
 		var previous: int = objective_claims.get(key,-1)
+		if previous>=0 and previous<points.size() and lead.position.distance_to(points[previous].position)>field.objectives.capture_radius:
+			squad_recovery.observe(key,previous,lead.auto_route,now,revision)
+		var locked := squad_recovery.held(key)
+		var skipped := false
 		var best := -1
 		var best_score := INF
 		for index in points.size():
 			var point: Dictionary = points[index]
 			if advances[key.x] and point.owner==key.x:
 				continue
+			if squad_recovery.rejected(key,index):
+				skipped=true
+				continue
 			var cost := _objective_cost(field,lead,base,point)
 			cost += OBJECTIVE_LOAD_COST*mini(loads[key.x].get(index,0),OBJECTIVE_LOAD_CAP)
 			if index==previous:
 				cost -= OBJECTIVE_SWITCH_MARGIN
+			if index==locked:
+				best=index
+				break
 			if cost<best_score:
 				best_score = cost
 				best = index
@@ -449,6 +484,11 @@ func _assign_objectives(field) -> void:
 			loads[key.x][best] = int(loads[key.x].get(best,0))+1
 			next[key] = best
 			plan.goal = points[best].position
+			plan.objective=best
+			if best!=previous and (skipped or squad_recovery.blocked.has(key)):
+				squad_recovery.lock_substitute(key,best,now)
+		elif skipped:
+			plan.await_objective=true
 	objective_claims = next
 
 func _objective_cost(field, lead: TacticalUnit, base: Vector3, point: Dictionary) -> float:
@@ -497,6 +537,8 @@ func advance(field, slices := 1) -> void:
 		var own_motion: bool = recovery.eligible(field,unit,follow)
 		if not own_motion and not unit.auto_route.is_empty():
 			unit.auto_route.clear()
+		if own_motion and unit.target==null and _reconcile_objective_wait(field,unit):
+			continue
 		if unit.team==0 and own_motion and unit.target==null and not unit.auto_route.is_empty() and recovery.pending(field,unit):
 			continue
 		if unit.target or (unit.team==0 and unit.path_index<unit.path.size() and not follow and unit.shelter<0):
@@ -529,18 +571,20 @@ func advance(field, slices := 1) -> void:
 		if not follow and unit.autonomy!=1 and plan.get("threat") and unit.tracked and unit.tactical_id%2==int(field.time_elapsed/4)%2:
 			unit.task = "Covering"
 			continue
-		var goal: Vector3 = assigned(field,unit) if not follow else field.orders.actor.position+Vector3.BACK.rotated(Vector3.UP,unit.tactical_id*TAU/6)*4
+		var witness := {}
+		var goal: Vector3 = assigned(field,unit,witness) if not follow else field.orders.actor.position+Vector3.BACK.rotated(Vector3.UP,unit.tactical_id*TAU/6)*4
 		if automatic and unit.kind=="infantry" and unit.kit.rounds()[0]+unit.kit.rounds()[1]==0:
 			for carrier in field.units:
 				if carrier.deployed() and carrier.team==unit.team and carrier.cargo>0 and unit.position.distance_to(carrier.position)<35:
 					goal = carrier.position
+					witness.clear()
 					break
 		var tolerance := 2.5 if unit.task in ["Defend","Regroup","Support"] else 5.
 		if unit.position.distance_to(goal)<=tolerance:
 			continue
 		var before := Time.get_ticks_usec()
 		if own_motion:
-			recovery.dispatch(field,unit,goal,unit.suppression<0.48,false)
+			recovery.dispatch(field,unit,goal,unit.suppression<0.48,false,int(witness.get("objective",-1)))
 			navigation_us += Time.get_ticks_usec()-before
 			decisions += 1
 			continue
@@ -553,3 +597,21 @@ func advance(field, slices := 1) -> void:
 	if route_slice==0:
 		cohort = (cohort+1)%4
 	elapsed_us += Time.get_ticks_usec()-start
+
+## Retire only obsolete, parked squad decisions. A successful route or any
+## player/escort/defense route is never canceled by assignment churn.
+func _reconcile_objective_wait(field, unit: TacticalUnit) -> bool:
+	var state: Dictionary = unit.auto_route
+	var old: int = state.get("objective",-1)
+	if old<0 or state.reason in ["active","nearby"]:
+		return false
+	var key := Vector2i(unit.team,unit.kit.squad)
+	var plan: Dictionary = plans.get(key,{})
+	if int(plan.get("objective",-1))!=old or plan.get("free_lead")!=unit:
+		unit.auto_route.clear()
+		return false
+	# A nearby route that already delivered the leader within its capture
+	# radius is not evidence of an unreachable point or a reason to retry.
+	if state.reason!="nearby_wait" or old>=field.objectives.objectives.size():
+		return false
+	return unit.position.distance_to(field.objectives.objectives[old].position)<=field.objectives.capture_radius
