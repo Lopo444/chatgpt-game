@@ -19,6 +19,8 @@ var staged_slot := -1
 var staged_configuration := ""
 var normal_fov := 57.
 var eye_height := 1.65
+var eye_velocity := 0.0
+const EYE_RESPONSE := 11.0
 var pitch := 0.0
 var yaw := 0.0
 var follow := false
@@ -179,6 +181,7 @@ func toggle() -> void:
 	old_camera_angles = Vector2(field.camera_pitch,field.camera_yaw)
 	normal_fov = field.camera.fov
 	eye_height = unit.kit.eye_height()
+	eye_velocity = 0.0
 	yaw = unit.kit.vehicle.yaw if unit.kit.vehicle else field.camera_yaw
 	actor = unit
 	first_person = actor.kind=="infantry"
@@ -195,10 +198,27 @@ func toggle() -> void:
 	camera_step(0)
 	field.play_control_cue()
 
+# Closed-form critically damped eye offset. Carries velocity across stance
+# reversals, with the same path at any frame rate for a fixed target.
+func step_eye_height(target: float, dt: float) -> void:
+	if dt<=0.:
+		return
+	var offset := eye_height-target
+	var slope := eye_velocity+EYE_RESPONSE*offset
+	var decay := exp(-EYE_RESPONSE*dt)
+	var next_offset := (offset+slope*dt)*decay
+	var next_velocity := (eye_velocity-EYE_RESPONSE*slope*dt)*decay
+	if offset*next_offset<0. or (absf(next_offset)<.001 and absf(next_velocity)<.015):
+		eye_height=target
+		eye_velocity=0.
+		return
+	eye_height=target+next_offset
+	eye_velocity=next_velocity
+
 func camera_step(dt: float) -> void:
 	yaw += field.direct.turn_axis()*dt*1.8
 	var back := Vector3.BACK.rotated(Vector3.UP,yaw)
-	eye_height = move_toward(eye_height,actor.kit.eye_height(),dt*3.7)
+	step_eye_height(actor.kit.eye_height(),dt)
 	var eye: Vector3 = actor.position+Vector3.UP*eye_height
 	var forward := (-back).rotated(Vector3.RIGHT.rotated(Vector3.UP,yaw),pitch)
 	if actor.kit.vehicle:
