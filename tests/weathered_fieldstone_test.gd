@@ -50,10 +50,11 @@ func verify(field, rocks: Array) -> void:
 	check(material != null and material.albedo_texture != null and
 		material.normal_enabled and material.normal_texture != null,"Both PBR maps imported")
 	var arrays := shared.surface_get_arrays(0)
-	check((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() <= 2100,"Within 700-triangle budget")
+	check((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() == 1914,"Exact 638-triangle fieldstone budget")
 	check(not (arrays[Mesh.ARRAY_TANGENT] as PackedFloat32Array).is_empty(),"Normal map tangents present")
 	var aabb := shared.get_aabb()
-	check(aabb.position.y < -.5 and aabb.end.y > .4 and aabb.end.y < .66,
+	check(aabb.position.distance_to(Vector3(-.5356003,-.6871723,-.4999590)) < .0004 and
+		aabb.end.distance_to(Vector3(.5922225,.6163698,.5267565)) < .0004,
 		"Rock retains a buried foot and compatible height")
 	for entry in rocks:
 		var node: StaticBody3D = entry.node

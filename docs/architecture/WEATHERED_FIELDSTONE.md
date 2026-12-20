@@ -25,3 +25,27 @@ temperate, forest, desert, and snow maps. Run the same script without
 existing writable directory to capture eye-height and overhead views.
 The procedural district matrix and Orchard Crossing tests check the surrounding
 integration. The geometry budget, not an FPS gain, is the performance claim.
+
+## Bedded core model refinement
+
+The modern portable production slot now uses the same original rock shaped
+into an asymmetric erosion ledge and upper bedding shelf. The edit moves
+236 existing vertices by more than 23 mm (maximum 133 mm at reference size);
+it is geometry, not a brightness pass. The 226 buried/base vertices, signed
+bounds, all UVs, triangles, UV islands, baked images, and original material
+are unchanged. Normal and tangent frames follow the deformation; the original
+geometry LOD import settings are unchanged. No additional instance, render
+surface, texture, or renderer feature is introduced.
+
+The canonical stock input is the exact prior GLB from Git revision
+3ddbc74fac017a9e247b7591dc8acf5ff966d504. Extract it to a scratch file; to
+reproduce the byte-verified model with Blender's bundled NumPy, run:
+
+    blender -b --threads 2 --python-exit-code 1 --python tools/build_bedded_fieldstone.py -- <stock.glb> <new.glb>
+
+The original texture credit above still applies; the refit introduces no
+sources. The editable Blender object has both shipped maps packed. The
+generated binary (rather than Blender's generic re-export) preserves the
+exact stock UV/index/material/atlas payloads. Placement, cover, colliders and
+transform invariance were compared through the normal large battlefield
+scene for temperate 81210, forest 81213, desert 81215 and snow 81212.
