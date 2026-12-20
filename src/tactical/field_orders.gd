@@ -163,6 +163,85 @@ func free_post(field, u, p: Vector3) -> bool:
 			return false
 	return Entry.clear(field,p,u.kind)
 
+## Explicit player order. Uses existing authored outdoor cover features; it
+## does not add armor, change stances, or alter legacy garrison reservations.
+func find_cover_for_selection(field) -> int:
+	if field.ended or field.orders.actor or field.selected.is_empty():
+		return 0
+	var selected: Array = field.selected.duplicate()
+	selected.sort_custom(func(a: TacticalUnit,b: TacticalUnit) -> bool: return a.tactical_id<b.tactical_id)
+	var sent := 0
+	for u: TacticalUnit in selected:
+		if u.team!=0 or u.kind!="infantry" or u.possessed or u.seated or u.shelter>=0 or not u.deployed():
+			continue
+		if _send_to_cover(field,u):
+			sent += 1
+	field.feedback = "Find Cover / %d assigned" % sent if sent else "Find Cover / No reachable free positions"
+	return sent
+
+func _send_to_cover(field, u: TacticalUnit) -> bool:
+	var nav = field.navigation
+	var grid: AStarGrid2D = nav.grids.get("infantry")
+	if not grid or not field.terrain_services:
+		return false
+	var start: Vector2i = nav.to_cell(u.global_position)
+	if not grid.region.has_point(start) or grid.is_point_solid(start):
+		return false
+	var candidates: Dictionary = {}
+	const RANGE_SQ := 22. * 22.
+	for i in field.terrain_services.cover_features.size():
+		var feature: Dictionary = field.terrain_services.cover_features[i]
+		var center: Vector3 = feature.position
+		var range_m: float = clampf(float(feature.get("influence",7.)),1.,12.)
+		var offset := center-u.position
+		offset.y = 0.
+		if offset.length_squared() > pow(22.+range_m,2.):
+			continue
+		for index in 8:
+			var offset_point := center+Vector3.RIGHT.rotated(Vector3.UP,TAU*index/8.)*maxf(.8,range_m-1.)
+			var key: Vector2i = nav.to_cell(offset_point)
+			if not grid.region.has_point(key) or grid.is_point_solid(key):
+				continue
+			var world: Vector3 = nav.to_world(key)
+			var distance := Vector2(world.x-u.position.x,world.z-u.position.z).length_squared()
+			var feature_distance := Vector2(world.x-center.x,world.z-center.z).length_squared()
+			if distance>RANGE_SQ or feature_distance>range_m*range_m or feature_distance<.8*.8:
+				continue
+			var score := distance+12.*float(feature.get("damage_factor",.7))
+			if not candidates.has(key) or candidates[key].score>score:
+				candidates[key] = {"cell":key,"point":world,"score":score}
+	var ranked: Array = candidates.values()
+	ranked.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
+		if a.score!=b.score:
+			return a.score<b.score
+		var left: Vector2i = a.cell
+		var right: Vector2i = b.cell
+		return left.x<right.x or (left.x==right.x and left.y<right.y))
+	var route_checks := 0
+	for row: Dictionary in ranked:
+		var destination: Vector3 = row.point
+		destination.y = field.terrain_height_at(destination)
+		if not free_post(field,u,destination):
+			continue
+		if row.cell==start and u.position.distance_squared_to(destination)<1.:
+			# Already in a suitable place. Don't spend a route or change intent.
+			return false
+		route_checks += 1
+		var path: Array[Vector3] = nav.route(u.global_position,destination,u.kind)
+		if (not path.is_empty() and nav.to_cell(path[-1])==row.cell) or row.cell==start:
+			if path.is_empty():
+				path.append(destination)
+			else:
+				path[-1] = destination
+			path = nav.reserve_route(u.tactical_id,path,u.speed,field.time_elapsed)
+			u.intent = destination
+			u.task = "Find Cover"
+			u.order_move(path,false)
+			return true
+		if route_checks>=4:
+			break
+	return false
+
 func defensive_position(field, u, center: Vector3, approach: Vector3, anchor := true) -> Vector3:
 	var nav = field.navigation
 	var grid: AStarGrid2D = nav.grids[u.kind]

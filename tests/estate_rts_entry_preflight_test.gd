@@ -1,0 +1,58 @@
+extends "res://tests/live_estate_native_controller_test.gd"
+
+const CLEAR := preload("res://src/tactical/generation/structure_traversal_clearance.gd")
+const SLOTS := preload("res://src/tactical/generation/indoor_interaction_slots.gd")
+const WALKIN_FIXTURE := preload("res://src/tactical/generation/cottage_walkin_fixture.gd")
+
+func check_estate_hits(field, trial, opened: bool) -> void:
+	super.check_estate_hits(field,trial,opened)
+	var top := NAN
+	var table: CollisionShape3D
+	for node in trial.shell.get_children():
+		if node is CollisionShape3D:
+			if node.get_meta("role","")=="floor":
+				top = node.position.y+node.shape.size.y*.5
+			if str(node.get_meta("id","")).ends_with(":table:top"):
+				table = node
+	var capsule_node: CollisionShape3D
+	for node in actor.get_children():
+		if node is CollisionShape3D and node.shape is CapsuleShape3D:
+			capsule_node = node
+			break
+	check(is_finite(top) and is_instance_valid(table) and is_instance_valid(capsule_node),
+		"Uses real estate furnishing, floor datum, and the walking unit's real capsule")
+	if not is_finite(top) or not table or not capsule_node:
+		return
+	var front: float = trial.profile_size().z*.5
+	var pose: Transform3D = trial.stock.global_transform
+	var capsule := capsule_node.shape as CapsuleShape3D
+	var offset := capsule_node.position
+	var mask: int = 1|2|4|ESTATE.LAYER
+	var omit: Array[RID] = [trial.stock.get_rid(),actor.get_rid()]
+	var space: PhysicsDirectSpaceState3D = trial.shell.get_world_3d().direct_space_state
+	var sill := PackedVector3Array([pose*Vector3(0,top,front+.13),pose*Vector3(0,top,front-.70)])
+	var sill_clear := CLEAR.can_traverse(space,sill,capsule,offset,mask,omit)
+	check(sill_clear==opened,"RTS capsule query follows actual estate leaf state")
+	print("Estate RTS preflight door_open=",opened," swept_center=",sill_clear)
+	if not opened:
+		return
+	var p: Vector3 = table.position
+	var into_table := PackedVector3Array([pose*Vector3(0,top,p.z),pose*Vector3(p.x,top,p.z)])
+	check(not CLEAR.can_traverse(space,into_table,capsule,offset,mask,omit),"Physical furniture blocks the proposed route")
+	var size: Vector3 = trial.profile_size()
+	var lot := Vector2(trial.stock.position.x,trial.stock.position.z)
+	var layout := ESTATE.ROOM.furnish(Vector2(size.x,size.z),ESTATE.SEED,lot)
+	var rows := SLOTS.build({"version":WALKIN_FIXTURE.VERSION,"size":size,"door_x":0.,"layout":layout},
+		"estate-69",top,true)
+	var clear := 0
+	for row in rows:
+		var hold: Vector3 = row.hold
+		var approach: Vector3 = row.approach
+		var aisle := Vector3(0.,top,approach.z)
+		var route := PackedVector3Array([sill[0],sill[1],pose*aisle,pose*approach,pose*hold])
+		if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
+			route.reverse()
+			if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
+				clear += 1
+	check(clear>0,"At least one authored candidate is reachable in both directions on the real fitted estate")
+	print("Estate RTS preflight bidirectional_candidates=",clear," of ",rows.size())

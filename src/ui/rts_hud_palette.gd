@@ -11,6 +11,7 @@ const SHAPES := {
 	"stance":"<path d='M12 3 20 6v6c0 4-4 7-8 9-4-2-8-5-8-9V6z'/><path d='m8 12 3 3 5-6'/>",
 	"inside":"<path d='m3 10 9-6 9 6M6 9v11h12V9m-6 11v-7m-3 3 3-3 3 3'/>",
 	"outside":"<path d='M4 5h10v4m0 7v3H4zm5 7h12m-4-4 4 4-4 4'/>",
+	"cover":"<path d='M4 19v-6h16v6M7 13V9h10v4'/><circle cx='12' cy='6' r='2'/>",
 	"select":"<path d='M9 4H4v5m11-5h5v5m0 6v5h-5M4 15v5h5'/><circle cx='12' cy='12' r='3'/>",
 	"person":"<circle cx='12' cy='6' r='3'/><path d='M6 21v-5a6 6 0 0 1 12 0v5m-15 0h18'/>",
 	"squad":"<circle cx='12' cy='6' r='3'/><path d='M7 21v-6a5 5 0 0 1 10 0v6M4 10a2 2 0 1 1 0-4m16 4a2 2 0 1 0 0-4M2 20v-5c0-2 2-3 3-3m17 8v-5c0-2-2-3-3-3'/>",

@@ -279,13 +279,15 @@ func setup(game) -> void:
 	column.add_child(scroll)
 	scroll.add_child(roster)
 	column.add_child(feedback)
-	commands.columns = 6
+	commands.columns = 7
 	orders_frame = box(Rect2(846,668,210,32),commands,true,true)
 	action(commands,"Stop",stop_units,"Clear queued movement","stop",true)
 	action(commands,"Attack move",func(): field.attack_move_enabled = not field.attack_move_enabled,"G  /  Toggle attack move","move",true).toggle_mode = true
 	action(commands,"Fire stance",field._cycle_stance,"H  /  Change fire stance","stance",true)
 	action(commands,"Garrison",func(): field.boarding = not field.boarding,"B  /  Choose a building","inside",true).toggle_mode = true
 	action(commands,"Leave building",field.evacuate,"X  /  Cancel entry or leave","outside",true)
+	var find_cover := action(commands,"Find Cover",func(): field.tactics.find_cover_for_selection(field),"Move selected infantry to nearby reachable cover","cover",true)
+	find_cover.name = "FindCover"
 	action(commands,"Select all",select_all,"Select all available friendly units","select",true)
 	resized.connect(layout_rts)
 	layout_rts()
@@ -309,7 +311,7 @@ func layout_rts() -> void:
 	var w := size.x
 	var h := size.y
 	var left := 234.
-	var orders_width := 6.*CHIP+20.
+	var orders_width := float(commands.columns)*CHIP+20.
 	var middle := minf(410.,maxf(242.,w-left-orders_width-60.))
 	var center := (w-middle)*.5
 	layout_inspector()
