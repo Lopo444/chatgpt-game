@@ -23,6 +23,8 @@ var grip := -1
 var support := -1
 var palm := -1
 var posture := -1
+const StanceWindows := preload("res://src/tactical/operator_stance_windows.gd")
+static var stance_windows: StanceWindows
 var hold := 0.0
 var action := ""
 var reload_active := false
@@ -174,6 +176,8 @@ func bind(view: Node3D) -> bool:
     if not library or library.get_animation_list().size()!=24:
         return false
     player.add_animation_library("ops",library)
+    if not stance_windows:
+        stance_windows=StanceWindows.new(player)
     weapon.hide()
     var copy := MeshInstance3D.new()
     copy.mesh = weapon.mesh
@@ -427,7 +431,24 @@ func step(unit, speed: float, dt: float) -> void:
         reload_active = false
         if posture>=0 and (stance==2 or posture==2):
             action = "down" if stance==2 else "up"
-            hold = clampf(player.get_animation("ops/"+action).length/2.15,.27,.79)
+            var length := player.get_animation("ops/"+action).length
+            var duration := length
+            var seek := 0.
+            if stance_windows and stance_windows.crouch_gate>0.:
+                if stance==1:
+                    duration=minf(length,stance_windows.crouch_gate)
+                var previous := player.current_animation
+                if previous in [&"ops/up",&"ops/down"] and feet.hips>=0:
+                    # Match the current blended height when a player reverses
+                    # mid-transition, not the beginning of the other clip.
+                    var current_hip := rig.get_bone_pose_position(feet.hips).y
+                    seek=minf(stance_windows.resume_at(stance!=2,current_hip),duration*.94)
+                if feet.influence>0.:
+                    feet.clear_contacts()
+            hold = clampf((duration-seek)/StanceWindows.RATE,.16,.79) if duration<length or seek>0. else clampf(length/StanceWindows.RATE,.27,.79)
+            if seek>0.:
+                start(action,StanceWindows.RATE)
+                player.seek(seek,false)
         posture = stance
     if unit.kit.remaining>0:
         var key: String = ["reload","low_reload","flat_reload"][stance]
@@ -449,7 +470,7 @@ func step(unit, speed: float, dt: float) -> void:
         start(action,1.0,0.045,true)
     if hold>0:
         if action in ["up","down"]:
-            start(action,2.15)
+            start(action,StanceWindows.RATE)
         return
     if not moving:
         var aim: bool = unit.possessed or intent>.38 or unit.target!=null or unit.cooldown_left>0

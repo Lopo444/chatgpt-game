@@ -25,6 +25,10 @@ func _init(skeleton: Skeleton3D) -> void:
         if not chain.has(-1):
             legs.append(chain)
 
+func clear_contacts() -> void:
+    previous.fill(Vector3.INF)
+    locks.fill(Vector3.INF)
+
 func release() -> void:
     influence = 0.
     origin = Vector3.INF
@@ -118,9 +122,9 @@ func plant(field, dt: float, speed: float, weight: float, lateral: float, forwar
         contact *= 1.-pivot
         var world := frame*goal
         var anchor: Vector3 = locks[i]
-        if contact<.38 or speed>4.8 or anchor.distance_squared_to(world)>.085:
+        if weight<=0. or contact<.38 or speed>4.8 or anchor.distance_squared_to(world)>.085:
             anchor = Vector3.INF
-        if not anchor.is_finite() and contact>.79 and speed<=4.8:
+        if weight>0. and not anchor.is_finite() and contact>.79 and speed<=4.8:
             anchor = world
         locks[i] = anchor
         if anchor.is_finite():
