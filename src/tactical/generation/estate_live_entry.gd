@@ -3,6 +3,7 @@ extends "res://src/tactical/generation/cottage_live_profile.gd"
 const REVIEW_SESSION := &"meridian_estate_isolated_walkthrough"
 const ESTATE_FLAG := "--live-estate-entry"
 const ESTATE_HIT_FLAG := "--estate-profile-hits"
+const ESTATE_FURNISH_FLAG := "--estate-generated-furnishings"
 const ESTATE_NAME := "GeneratedBuilding_69"
 const ESTATE_SIZE := Vector3(7.411929,5.913237,6.456579)
 const ESTATE_CENTER := Vector3(13.04759,-2.678726,146.4474)
@@ -14,6 +15,9 @@ const ESTATE_APPROACH := preload("res://src/tactical/generation/structure_approa
 const ESTATE_PARTS := preload("res://src/tactical/generation/estate_entry_parts.gd")
 const PAIRED_BACKING := preload("res://src/tactical/generation/structure_paired_backing.gd")
 const LIVE_SEGMENT := preload("res://src/tactical/generation/structure_live_segment.gd")
+const ROOM := preload("res://src/tactical/generation/rural_room_layout.gd")
+const FURNITURE_COLLISION := preload("res://src/tactical/generation/rural_room_furniture_collision.gd")
+const FURNITURE_ART := preload("res://src/tactical/generation/estate_furnishing_art.gd")
 var _profile_hits := false
 var _hit_bounds: AABB
 var _leaves: Array[StaticBody3D] = []
@@ -89,11 +93,24 @@ func prepare_estate(field) -> bool:
             break
     if survey.is_empty():
         return _skip("front approach cannot be fitted")
-    var plan := PROFILE.compile(ESTATE_SIZE,.20,[{"id":"estate_front","face":"front",
-        "kind":"door","rect":ESTATE_ENTRY}])
+    var openings := [{"id":"estate_front","face":"front","kind":"door","rect":ESTATE_ENTRY}]
+    var plan := PROFILE.compile(ESTATE_SIZE,.20,openings)
+    var furniture_visual: MeshInstance3D
+    if ESTATE_FURNISH_FLAG in OS.get_cmdline_user_args():
+        var layout := ROOM.furnish(Vector2(ESTATE_SIZE.x,ESTATE_SIZE.z),SEED,Vector2(body.position.x,body.position.z))
+        var props := FURNITURE_COLLISION.compile(layout)
+        if not props.is_empty():
+            var furnished := PROFILE.compile(ESTATE_SIZE,.20,openings,.24,0.,props)
+            if not furnished.is_empty():
+                furniture_visual = FURNITURE_ART.build(layout,floor_y)
+                if furniture_visual:
+                    plan = furnished
+                    furniture_visual.set_meta("validated_plan",layout.id)
     var compound := PROFILE.build(plan,LAYER,0,false)
     var ramp := ESTATE_APPROACH.build_detached(survey,LAYER)
     if not compound or not ramp:
+        if furniture_visual:
+            furniture_visual.free()
         if compound:
             compound.free()
         if ramp:
@@ -103,6 +120,8 @@ func prepare_estate(field) -> bool:
     for shape: CollisionShape3D in compound.get_children():
         shape.position.y += floor_y
     compound.add_child(ramp)
+    if furniture_visual:
+        compound.add_child(furniture_visual)
     var bridge := CollisionShape3D.new()
     var lip := BoxShape3D.new()
     lip.size = Vector3(1.33,.20,.24)

@@ -41,3 +41,21 @@ The normal indexed game event recognizes closed-door coverage and a wall
 5 mm above the opening, and recognizes the clear center when the leaves
 and backing move out of the way. This does not demonstrate a frame-rate
 gain or alter the damage rules.
+
+## Experimental generated furnishings
+
+`--estate-generated-furnishings` is independently opt-in in the estate
+review. It pairs the existing materialized room recipe with a certified
+set of simple furniture boxes on the native floor. Invalid layouts return
+no prop colliders or visible furnishings; the ordinary empty estate
+walkthrough remains as before. The actual estate seed chooses the farm
+kitchen, with 26 collision boxes for major furniture pieces. The visual
+mesh comes from the same renderer, omitting the cutaway floor and trim,
+so existing larger walls and floor are not duplicated.
+
+Godot 4.4.1 verified all three detached layouts in 12 sample plans, with
+rotated aliases, sustained standing aisle traversal and table contact.
+The actual isolated estate also passed normal first-person travel in and
+out, table collision, paired-door operation, and safe release. There are
+no changes to other buildings, regular games or saves; no window
+transparency or inventory behavior is added by this option.

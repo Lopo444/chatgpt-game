@@ -58,6 +58,7 @@ func exercise(field, _source: Dictionary) -> void:
     check_estate_hits(field,trial,true)
     var inside := await drive_live(field,trial,Vector2(0.,-1.),entry_z-1.55)
     check(inside.reached and inside.max_step<.13,"Normal first-person capsule enters and advances into the estate")
+    check_generated_furnishing(trial)
     var data: Dictionary = field.snapshot_field()
     var packed: Array = data.units[actor.tactical_id-1].pos
     var saved := Vector3(packed[0],packed[1],packed[2])
@@ -123,3 +124,41 @@ func check_estate_hits(field, trial, opened: bool) -> void:
     var address: int = field.obstacles.find(canonical)
     check(event.wall==(-1 if opened else address) and wall.wall==address,
         "Ordinary indexed game event uses a single canonical door or wall result")
+
+func check_generated_furnishing(trial) -> void:
+    var art := trial.shell.get_node_or_null("GeneratedEstateFurnishings") as MeshInstance3D
+    var wanted := ESTATE.ESTATE_FURNISH_FLAG in OS.get_cmdline_user_args()
+    check(is_instance_valid(art)==wanted,"Generated furnishing is explicitly opt-in")
+    if not wanted or not is_instance_valid(art):
+        return
+    var table: CollisionShape3D
+    var floor_top := NAN
+    var count := 0
+    for part in trial.shell.get_children():
+        if not part is CollisionShape3D:
+            continue
+        var id: String = part.get_meta("id","")
+        if part.get_meta("role","")=="floor":
+            floor_top = part.position.y+part.shape.size.y*.5
+        elif part.get_meta("role","")=="prop":
+            count += 1
+            if id.ends_with(":table:top"):
+                table = part
+    check(is_finite(floor_top) and absf(art.position.y+.09-floor_top)<.0001 and count<=32 and count>0,
+        "The visual furniture and all bounded prop boxes share one real floor datum")
+    check(table!=null,"Generated props include the real render table profile")
+    if not table:
+        return
+    var from := actor.global_transform
+    from.origin = trial.stock.to_global(Vector3(0.,floor_top+.025,table.position.z))
+    var toward: Vector3 = trial.stock.global_basis*Vector3(table.position.x,0.,0.)
+    var hit := KinematicCollision3D.new()
+    var contacted := actor.test_move(from,toward,hit)
+    var matched := false
+    if contacted and hit.get_collider()==trial.shell:
+        var owner: int = trial.shell.shape_find_owner(hit.get_collider_shape_index())
+        var shape: Object = trial.shell.shape_owner_get_owner(owner)
+        matched = String(shape.get_meta("id","")).contains(":table:")
+    check(matched,"The normal possessed capsule contacts the rendered table, not an invisible wall")
+    print("Estate generated furniture variant=",art.get_meta("validated_plan")," shapes=",count,
+        " normal_capsule_hit_table=",matched)
