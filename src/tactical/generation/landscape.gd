@@ -66,6 +66,9 @@ var preset := "balanced"
 var fir_distance := 178
 var shadow_range := 184
 var forward := false
+const StratifiedSky := preload("res://src/tactical/generation/stratified_sky_atlas.gd")
+var sky_map_seed: int
+var layered_core_sky := false
 const CoreLight := preload("res://src/tactical/generation/field_lighting_response.gd")
 var core_lighting_used := false
 var lighting_enabled := true
@@ -114,6 +117,8 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     set_physics_process(false)
     pilot_enabled = not "--weather-pilot-off" in OS.get_cmdline_user_args()
     climate = g.biome
+    sky_map_seed = g.seed_value
+    layered_core_sky = false
     if g.district:
         rows = Vector2.from_angle(g.district.field_angle)
         battle_crop = g.district.battle_crop
@@ -230,6 +235,14 @@ func configure_visual_sky(sun: DirectionalLight3D, env: Environment, day: float)
     detailed_sky.set_shader_parameter("sun_power",sun_power)
     detailed_sky.set_shader_parameter("cloud_amount",cover)
     detailed_sky.set_shader_parameter("cloud_phase",seed_offset * .0625)
+    if StratifiedSky.FLAG_OFF not in OS.get_cmdline_user_args():
+        var atlas := StratifiedSky.build(sky_map_seed)
+        if atlas:
+            detailed_sky.set_shader_parameter("cloud_layers",ImageTexture.create_from_image(atlas))
+            detailed_sky.set_shader_parameter("cloud_wind",wind)
+            detailed_sky.set_shader_parameter("layer_profile",StratifiedSky.profile(sky_state))
+            detailed_sky.set_shader_parameter("layered_weather",true)
+            layered_core_sky=true
     env.sky.sky_material = detailed_sky
 
 
