@@ -196,21 +196,35 @@ func cleanup_reservations(now: float) -> void:
 func corridor_width(points:Array[Vector3],kind:String)->float:
     if points.is_empty(): return 0.0
     var grid:AStarGrid2D=grids.get(kind,grids.get("infantry"))
-    var narrowest:=99.0
+    var minimum_radius := 4
+    var edge := grid_size-1
     for point in points:
-        var cell:=to_cell(point); var free:=0
-        for radius in range(1,5):
-            var clear:=true
-            for y in range(maxi(0,cell.y-radius),mini(grid_size-1,cell.y+radius)+1):
-                for x in range(maxi(0,cell.x-radius),mini(grid_size-1,cell.x+radius)+1):
-                    if grid.is_point_solid(Vector2i(x,y)): clear=false; break
-                if not clear: break
-            if clear: free=radius
-            else: break
-        if free==0:
+        var cell := to_cell(point)
+        # Check center once. Each larger square then only adds its new ring.
+        # A later waypoint cannot increase the running minimum.
+        if grid.is_point_solid(cell):
             return 0.0
-        narrowest=minf(narrowest,float(free)*cell_size*2.0)
-    return narrowest
+        for r in range(1,minimum_radius+1):
+            var left := cell.x-r
+            var right := cell.x+r
+            var top := cell.y-r
+            var bottom := cell.y+r
+            var blocked := false
+            for x in range(maxi(0,left),mini(edge,right)+1):
+                if (top>=0 and grid.is_point_solid(Vector2i(x,top))) or (bottom<=edge and grid.is_point_solid(Vector2i(x,bottom))):
+                    blocked = true
+                    break
+            if not blocked:
+                for y in range(maxi(0,top+1),mini(edge,bottom-1)+1):
+                    if (left>=0 and grid.is_point_solid(Vector2i(left,y))) or (right<=edge and grid.is_point_solid(Vector2i(right,y))):
+                        blocked = true
+                        break
+            if blocked:
+                minimum_radius = r-1
+                if minimum_radius==0:
+                    return 0.0
+                break
+    return minf(99.0,float(minimum_radius)*cell_size*2.0)
 
 func to_cell(position:Vector3)->Vector2i:
     return Vector2i(clampi(int(floor((position.x+half_extent)/cell_size)),0,grid_size-1),clampi(int(floor((position.z+half_extent)/cell_size)),0,grid_size-1))
