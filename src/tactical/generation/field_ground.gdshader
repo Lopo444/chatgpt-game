@@ -358,8 +358,10 @@ void fragment() {
                 if (stream_flow_enabled && ripple_detail && stream_footprint < .28) {
                     flow = texture(stream_flow,ground/span+.5)*2.-1.;
                 }
-                bool flowing = length(flow.xy)>.20;
-                float shallows = flowing ? (1.-smoothstep(.48,.87,bank_mask)) : (1.-body)*.27;
+                // Signed bank distance is independent of ripple sampling.
+                // Grazing views and Performance must not turn the same silt
+                // band dark when the optional flow vector is skipped.
+                float shallows = 1.-smoothstep(.48,.87,bank_mask);
                 FieldWaterLook stream = field_water_look(ground,vec2(.91,.41),TIME,stream_footprint,
                     shallows,wet,ripple_detail,flow,abs(dot(normalize(NORMAL),VIEW)));
                 vec3 water_color = OUTPUT_IS_SRGB ? stream.color : stream.color*stream.color;
