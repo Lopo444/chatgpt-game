@@ -1,5 +1,7 @@
 extends Node3D
 ## The camera holds one local assembly. No firing or inventory logic here.
+const Stride := preload("res://src/tactical/first_person_stride_presentation.gd")
+var stride: Stride
 const Finish = preload("res://src/tactical/arm_finish.gd")
 var parts := {}
 var family: Dictionary
@@ -33,9 +35,13 @@ static func available() -> bool:
 func build(unit) -> void:
     add_child(muzzle)
     add_child(port)
+    if not world and Stride.FLAG in OS.get_cmdline_user_args():
+        stride=Stride.new()
     equip(unit)
 
 func equip(unit) -> void:
+    if stride:
+        stride.reset()
     if assembly:
         assembly.hide()
         assembly.queue_free()
@@ -138,9 +144,18 @@ func update_pose(unit,dt: float) -> void:
     var dip := maxf(lift,draw)
     var compact: bool = family.source=="pistol"
     position = hip.lerp(line,settle)+sway+Vector3(-.085*lift,-.14*draw+.105*lift,profile.kick*impulse+.026*lift)
+    if stride:
+        var horizontal: Vector3 = unit.velocity
+        horizontal.y=0.
+        var in_view := get_parent_node_3d().global_basis.transposed()*horizontal
+        stride.tick(Vector2(in_view.x,in_view.z),dt)
+        position+=stride.offset(settle)
     # Keep the rear of the assembly ahead of the camera during high cant.
     position.z = minf(position.z,-.315 if compact else -.342)
     rotation = Vector3(.056*(1.-settle)+impulse*profile.rise-dip*.17,.14*(1.-settle)+lift*(.13 if compact else .27),-.07*(1.-settle)+dip*(.46 if compact else .69)+impulse*.012)
+
+    if stride:
+        rotation+=stride.cant(settle)
 
 func cycle_parts(kit, slide: float, remove: float, progress: float) -> void:
     var extract := socket(pose.extract)*remove
