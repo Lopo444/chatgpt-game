@@ -33,7 +33,7 @@ static func clear(field, point: Vector3, kind: String) -> bool:
 	return field.terrain_movement_multiplier(point,kind)>0
 
 static func positions(field, counters: Array, lane: int, team := 0, initial := false) -> Array:
-	if lane not in [-1,0,1] or field.units.size()+counters.size()>field.unit_limit:
+	if lane not in [-1,0,1] or not field.can_admit(counters.size()):
 		return []
 	var nav = field.navigation
 	var base: Vector3 = field.blue_spawn if team==0 else field.red_spawn

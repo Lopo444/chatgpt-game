@@ -54,6 +54,29 @@ var procedural_objectives: Array[Vector3] = []
 var generation_report: Dictionary = {}
 const MAX_UNITS := 320
 var unit_limit := MAX_UNITS
+const QUICK_ROSTER_HISTORY_LIMIT := 1024
+var _quick_active_admission := "--quick-active-admission" in OS.get_cmdline_user_args()
+
+func active_admission_enabled() -> bool:
+	return _quick_active_admission and campaign.is_empty()
+
+func active_roster_size() -> int:
+	if not active_admission_enabled():
+		return units.size()
+	var standing := 0
+	for u: TacticalUnit in units:
+		if u.alive and not u.exited:
+			standing += 1
+	return standing
+
+func can_queue_roster(count: int) -> bool:
+	return count>0 and count<=unit_limit and units.size()+count<=QUICK_ROSTER_HISTORY_LIMIT
+
+func can_admit(count: int) -> bool:
+	if not active_admission_enabled():
+		return units.size()+count<=unit_limit
+	return can_queue_roster(count) and active_roster_size()+count<=unit_limit
+
 var clear_routes := true
 var profile := false
 var field_step := 0
@@ -324,7 +347,7 @@ func wave_members(foot: int, armor: int) -> Array:
 	return group
 
 func _spawn_unit(team: int, kind: String, position: Vector3, item := "") -> void:
-	if units.size() >= unit_limit:
+	if not can_admit(1):
 		return
 	var unit := UnitScript.new() as TacticalUnit
 	add_child(unit)
@@ -436,7 +459,12 @@ func purchase(category: String, title: String) -> bool:
 		return false
 	if offer.has("item") and not catalog.equipment.has(offer.item):
 		return false
-	if units.size()+offer.count>unit_limit or not catalog.units.has(offer.kind) or not objectives.spend(0,offer.cost):
+	if not catalog.units.has(offer.kind):
+		return false
+	if active_admission_enabled():
+		if not can_queue_roster(offer.count) or objectives.command_points[0]<offer.cost:
+			return false
+	elif not can_admit(offer.count) or not objectives.spend(0,offer.cost):
 		return false
 	dispatch = offer
 	eta = offer.delay
@@ -452,9 +480,13 @@ func _deliver(dt: float) -> void:
 	group.resize(dispatch.count)
 	group.fill(dispatch)
 	var slots := Entry.positions(self,group,0)
-	if slots.is_empty():
+	if slots.size()!=group.size():
 		eta = 1.
 		feedback = "Entry blocked / waiting for room"
+		return
+	if active_admission_enabled() and not objectives.spend(0,dispatch.cost):
+		eta = 1.
+		feedback = "Points unavailable / waiting to deploy"
 		return
 	var fresh := 1
 	if dispatch.kind=="infantry" and dispatch.count>1:
@@ -963,7 +995,7 @@ func _reinforce() -> void:
 	if not campaign.is_empty() or not dispatch.is_empty() or paused or ended or objectives == null or reinforcement_cooldown > 0.0:
 		return
 	var wave := catalog.wave
-	if units.size() + wave.infantry + wave.vehicles > unit_limit:
+	if not can_admit(wave.infantry+wave.vehicles):
 		return
 	var group := wave_members(wave.infantry,wave.vehicles)
 	var slots := Entry.positions(self,group,0)
