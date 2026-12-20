@@ -2,6 +2,11 @@ extends RefCounted
 ## Reuse bucket arrays and query scratch space. Results are valid only for the current tick.
 const CELL := 10.0
 var cells := {}
+# Wide queries can otherwise hammer hundreds of empty 10 m cells.
+const WIDE_AREA := 64
+var use_sparse_lookup := true
+var _active: Array[Vector2i] = []
+var _ordered := false
 var nearby := []
 var threats := []
 
@@ -9,14 +14,22 @@ func key(p: Vector3) -> Vector2i:
 	return Vector2i(floori(p.x/CELL),floori(p.z/CELL))
 
 func rebuild(units: Array) -> void:
-	for bucket in cells.values():
-		bucket.clear()
+	if use_sparse_lookup:
+		for id in _active:
+			cells[id].clear()
+	else:
+		for bucket in cells.values():
+			bucket.clear()
+	_active.clear()
+	_ordered = false
 	for u in units:
 		if u.deployed():
 			var id := key(u.position)
-			if not cells.has(id):
-				cells[id] = []
-			cells[id].append(u)
+			var bucket: Array = cells.get(id, [])
+			if bucket.is_empty():
+				cells[id] = bucket
+				_active.append(id)
+			bucket.append(u)
 
 func neighbors(p: Vector3) -> Array:
 	var id := key(p)
@@ -38,6 +51,20 @@ func candidates(p: Vector3, radius: float, output: Array) -> Array:
 	var a := key(p-r)
 	var b := key(p+r)
 	output.clear()
+	if use_sparse_lookup and a.x<=b.x and a.y<=b.y and (b.x-a.x+1)*(b.y-a.y+1)>=WIDE_AREA:
+		# Sort the occupied snapshot once, on demand. Vector2i order
+		# is x first, y (world z) second, exactly like the dense scan.
+		if not _ordered:
+			_active.sort()
+			_ordered = true
+		var first := _active.bsearch(Vector2i(a.x, a.y))
+		for i in range(first,_active.size()):
+			var id := _active[i]
+			if id.x>b.x:
+				break
+			if id.y>=a.y and id.y<=b.y:
+				output.append_array(cells[id])
+		return output
 	for x in range(a.x,b.x+1):
 		for z in range(a.y,b.y+1):
 			var bucket = cells.get(Vector2i(x,z))

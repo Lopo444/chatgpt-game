@@ -358,12 +358,18 @@ func layout_rts() -> void:
 	set_rect(squad_frame,12,squad_top,144,squad_height)
 	var status_width := minf(530.,w-330.)
 	set_rect(overview_frame,(w-status_width)*.5,10,status_width,38)
-	set_rect(control_badge.get_parent(),w*.5-205.,89,410,48)
+	set_rect(control_badge.get_parent(),w*.5-205.,control_badge_top(),410,48)
 	set_rect(crew_panel.get_parent(),w*.5-300.,63,600,72)
 	var drawer_y := 136. if not field.campaign.is_empty() else 11.
 	set_rect(drawer_toggle,w-44.,drawer_y,32,31)
 	set_rect(menu_frame,w-244.,drawer_y+37.,232,100.)
 	layout_context()
+
+func control_badge_top() -> float:
+	# The crew station panel occupies the same column on tracked vehicles.
+	# Keep both existing controls legible rather than stacking them.
+	var crew := crew_panel.get_parent() as Control
+	return maxf(89.,crew.position.y+crew.size.y+6.) if crew.visible else 89.
 
 func layout_inspector() -> void:
 	if not detail_frame:
@@ -799,7 +805,7 @@ func refresh(dt: float) -> void:
 		if field.paused:
 			hint = "PAUSED   /   Space resume   /   V return to RTS"
 		elif not input_live:
-			hint = "INPUT RELEASED   /   Refocus window" if not field.direct.focused else "INPUT RELEASED   /   Waiting for control"
+			hint = "INPUT RELEASED   /   Refocus window" if not field.direct.focused else "INPUT RELEASED"
 		if direct and field.FirstBattle.applies(field.campaign):
 			first_line = field.FirstBattle.status(field.time_elapsed,obj.objectives)
 		control_badge.text = first_line+"\n"+hint
@@ -906,6 +912,7 @@ func refresh(dt: float) -> void:
 		detail.text = "Right-click a building.  /  B cancels."
 	elif field.attack_move_enabled:
 		detail.text += "   /   Attack move"
+	control_badge.get_parent().position.y = control_badge_top()
 	layout_context()
 	layout_inspector.call_deferred()
 

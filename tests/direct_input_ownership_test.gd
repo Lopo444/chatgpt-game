@@ -25,6 +25,7 @@ func right(field, down: bool) -> void:
 	field.direct.handle(event)
 
 func run() -> void:
+	root.size = Vector2i(960,540)
 	var field=FIELD.instantiate()
 	field.map_size="small"
 	field.map_seed=81210
@@ -118,11 +119,27 @@ func run() -> void:
 	var vehicles: Array = field.units.filter(func(u): return u.team==0 and u.kind=="vehicle" and u.deployed())
 	check(not vehicles.is_empty(),"Normal Quick Battle needs a vehicle witness.")
 	if not vehicles.is_empty():
-		field.hud.select_all(vehicles[0])
+		var tank = field.units.filter(func(u): return u.team==0 and u.kit.item=="main_battle_tank")
+		# Some Quick Battle seeds deploy another vehicle family. Use the
+		# production unit factory for a known crew-panel witness if needed.
+		if tank.is_empty():
+			field._spawn_unit(0,"vehicle",field.blue_spawn+Vector3.RIGHT*8.,"main_battle_tank")
+			tank = [field.units.back()]
+		var vehicle = tank[0]
+		field.hud.select_all(vehicle)
 		field._unhandled_input(_control_event(KEY_V))
 		field.hud.refresh(1.)
-		check(field.orders.actor==vehicles[0] and field.hud.control_badge.get_parent().visible
+		check(field.orders.actor==vehicle and field.hud.control_badge.get_parent().visible
 			and field.hud.control_badge.text.contains("VEHICLE CONTROL"),"Vehicle possession lacked authoritative direct feedback.")
+		await process_frame
+		var hud = field.hud
+		var badge: Control = hud.control_badge.get_parent()
+		var crew: Control = hud.crew_panel.get_parent()
+		check(hud.control_badge.get_minimum_size().x <= badge.size.x
+			and hud.control_badge.get_minimum_size().y <= badge.size.y,
+			"Control feedback should fit the compact label at 960x540.")
+		check(crew.visible and not badge.get_global_rect().intersects(crew.get_global_rect()),
+			"Vehicle ownership must not overlap the visible crew station UI.")
 		field.orders.leave()
 		field.hud.refresh(1.)
 		check(not field.hud.control_badge.get_parent().visible,"RTS feedback must release the direct badge.")
