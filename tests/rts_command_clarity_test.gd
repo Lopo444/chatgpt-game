@@ -1,0 +1,99 @@
+extends SceneTree
+
+const FIELD := preload("res://scenes/tactical/rts_demo.tscn")
+const CLARITY := preload("res://src/ui/rts_command_clarity.gd")
+var faults := 0
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func check(done: bool, message: String) -> void:
+	if not done:
+		faults+=1
+		printerr(message)
+
+func run() -> void:
+	root.size=Vector2i(1280,720)
+	var field = FIELD.instantiate()
+	field.map_size="small"
+	field.map_seed=81210
+	root.add_child(field)
+	field.set_process(false)
+	field.set_physics_process(false)
+	await process_frame
+	var friends: Array = field.units.filter(func(u): return u.team==0 and u.kind=="infantry" and u.deployed())
+	check(friends.size()>=2,"Need two real friendly units")
+	if friends.size()<2:
+		quit(1)
+		return
+	var hud = field.hud
+	var option := CLARITY.FLAG in OS.get_cmdline_user_args()
+	check(is_instance_valid(hud.command_clarity)==option,"Clarity is opt-in")
+	hud.select_group([friends[0]])
+	var start: Vector3 = friends[0].position
+	field.camera.global_position=start+Vector3(0,36,0)
+	field.camera.look_at(start,Vector3.FORWARD)
+	var valid := Vector2.INF
+	for offset in [Vector3(12,0,0),Vector3(-12,0,0),Vector3(0,0,-12),Vector3(0,0,12)]:
+		var p: Vector3 = start+offset
+		p.y=field.terrain_height_at(p)
+		var screen: Vector2 = field.camera.unproject_position(p)
+		var target: Vector3 = field._ground_at(screen)
+		if target.is_finite() and field.navigation.route(start,target,"infantry").size()>0:
+			valid=screen
+			break
+	check(valid.is_finite(),"Find generated ground with an actual route")
+	if not valid.is_finite():
+		quit(1)
+		return
+	right_click(field,valid)
+	hud.refresh(1.)
+	check(friends[0].path_index<friends[0].path.size(),"Actual RTS input installs the route")
+	if not option:
+		check(not hud.feedback.text.contains("Move assigned") and not is_instance_valid(field.clarity_marker),
+			"Stock path keeps old feedback")
+		field.free()
+		print("RTS command clarity: flag off, failures=",faults)
+		quit(int(faults!=0))
+		return
+	check(hud.feedback.text=="Move assigned to 1" and is_instance_valid(field.clarity_marker),"Receipt follows confirmed route, not mouse input alone")
+	field.camera.look_at(field.camera.position+Vector3.UP,Vector3.FORWARD)
+	right_click(field,Vector2(root.size)*.5)
+	hud.refresh(1.)
+	check(hud.feedback.text=="No move assigned" and not is_instance_valid(field.clarity_marker),"A rejected ground click cannot show an accepted marker")
+	hud.select_group([friends[0],friends[1]])
+	hud.refresh(1.)
+	check(hud.feedback.text=="1 moving  /  1 holding","Group summary shows both active and idle actors")
+	var card: Button = hud.roster.get_child(0)
+	hud.hover.begin(card)
+	hud.hover._process(.35)
+	check(hud.hover.visible and hud.hover.description.text.contains("Moving to grid"),"Actual roster hover identifies its actor's current order")
+	hud.publish_move_receipt(1,1)
+	hud.refresh(1.)
+	check(hud.feedback.text=="1 assigned  /  1 no new route","Partial receipt shows accepted versus rejected")
+	hud.select_all(friends[1])
+	hud.select_group([friends[0],friends[1]])
+	hud.refresh(1.)
+	check(not hud.feedback.text.contains("assigned"),"Rapid selection changes do not resurrect a stale receipt")
+	hud.publish_move_receipt(2,0)
+	hud.refresh(1.)
+	field.direct.focus(false)
+	hud.refresh(1.)
+	check(not hud.feedback.text.contains("assigned"),"Losing focus discards the pending receipt")
+	hud.publish_move_receipt(2,0)
+	var expired: String = hud.command_clarity.visible_receipt(field.selected,Time.get_ticks_msec()+CLARITY.SHOW_MS)
+	check(expired.is_empty(),"Receipts expire independently of paused tactical time")
+	hud.stop_units()
+	hud.refresh(1.)
+	check(hud.feedback.text=="2 holding","Existing Stop order updates the whole cohort")
+	field.free()
+	await process_frame
+	print("RTS command clarity: flag on, failures=",faults)
+	quit(int(faults!=0))
+
+func right_click(field, at: Vector2) -> void:
+	var request := InputEventMouseButton.new()
+	request.position=at
+	request.button_index=MOUSE_BUTTON_RIGHT
+	request.pressed=true
+	field._unhandled_input(request)

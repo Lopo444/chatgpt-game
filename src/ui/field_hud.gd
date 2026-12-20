@@ -3,6 +3,8 @@ var field
 const Deck = preload("res://src/ui/rts_hud_palette.gd")
 const HoverCard = preload("res://src/ui/rts_hover_card.gd")
 var hover := HoverCard.new()
+const Clarity = preload("res://src/ui/rts_command_clarity.gd")
+var command_clarity: Clarity
 const CHIP := 30.
 var map_frame: PanelContainer
 var overview_frame: PanelContainer
@@ -93,6 +95,9 @@ func action(parent: Control, title: String, callback: Callable, hint := "", glyp
 
 func setup(game) -> void:
 	field = game
+	if Clarity.FLAG in OS.get_cmdline_user_args():
+		command_clarity=Clarity.new()
+		get_window().focus_exited.connect(clear_order_receipt)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(hover)
@@ -567,6 +572,7 @@ func request_support() -> void:
 		field.feedback = "Support en route" if host.manager.reinforce(host.key,support.get_item_metadata(support.selected)) else "No valid route"
 
 func stop_units() -> void:
+	clear_order_receipt()
 	for unit in field.selected:
 		if not unit.seated:
 			field.release_slot(unit.tactical_id-1)
@@ -578,6 +584,7 @@ func stop_units() -> void:
 			unit.target = null
 
 func select_group(candidates: Array) -> void:
+	clear_order_receipt()
 	for previous in field.selected:
 		if is_instance_valid(previous):
 			previous.select(false)
@@ -588,6 +595,7 @@ func select_group(candidates: Array) -> void:
 			field.selected.append(unit)
 
 func select_all(only = null) -> void:
+	clear_order_receipt()
 	if only!=null:
 		for previous in field.selected:
 			previous.select(false)
@@ -602,6 +610,14 @@ func select_all(only = null) -> void:
 		unit.select(active)
 		if active:
 			field.selected.append(unit)
+
+func publish_move_receipt(accepted: int, rejected: int) -> void:
+	if command_clarity:
+		command_clarity.publish(field.selected,accepted,rejected,Time.get_ticks_msec())
+
+func clear_order_receipt() -> void:
+	if command_clarity:
+		command_clarity.clear()
 
 func intent_text(u) -> String:
 	var route: bool = u.path_index<u.path.size()
@@ -654,6 +670,18 @@ func refresh(dt: float) -> void:
 		feedback.text = (field.feedback+"  /  " if not field.feedback.is_empty() else "")+intent.get_slice("\n",1)
 	else:
 		feedback.tooltip_text = field.feedback
+		clear_order_receipt()
+	if command_clarity and (not field.direct.focused or field.ended):
+		clear_order_receipt()
+	if command_clarity and field.selected and not field.orders.actor and not field.ended:
+		var receipt := command_clarity.visible_receipt(field.selected,Time.get_ticks_msec())
+		var line := Clarity.selection_line(field.selected)
+		if not receipt.is_empty():
+			feedback.text = receipt
+			feedback.tooltip_text = receipt+"\n"+line+"\n"+feedback.tooltip_text
+		elif field.selected.size()>1 and not line.is_empty():
+			feedback.text = line
+			feedback.tooltip_text = line+"\n"+feedback.tooltip_text
 	if feedback.text.is_empty():
 		feedback.text = "Drag to select  /  Right-click to move  /  V direct"
 	commands.get_child(1).set_pressed_no_signal(field.attack_move_enabled)
@@ -748,6 +776,15 @@ func refresh(dt: float) -> void:
 			var chip := action(roster,"#%d" % u.tactical_id,select_all.bind(u),"%s / Select this unit" % name,
 				"person" if u.kind=="infantry" else "vehicle")
 			chip.custom_minimum_size.y = 29
+			if command_clarity:
+				hover.set_copy(chip,"#%d" % u.tactical_id,Clarity.roster_hint(u))
+	if command_clarity and rts and is_instance_valid(hover.anchor_button):
+		var active_chip := hover.anchor_button
+		var roster_index := active_chip.get_index()
+		if active_chip.get_parent()==roster and roster_index<field.selected.size():
+			var picked = field.selected[roster_index]
+			if is_instance_valid(picked) and picked.deployed():
+				hover.set_copy(active_chip,"#%d" % picked.tactical_id,Clarity.roster_hint(picked))
 	crew_panel.get_parent().hide()
 	unit_title.text = "UNIT INSPECTOR"
 	unit_gauge.hide()

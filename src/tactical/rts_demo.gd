@@ -8,6 +8,7 @@ const BattlefieldGeneratorScript = preload("res://src/tactical/generation/proced
 const FirstBattle = preload("res://src/tactical/first_battle.gd")
 const ObjectiveScript = preload("res://src/tactical/systems/objective_manager.gd")
 const StatisticsScript = preload("res://src/tactical/systems/battle_statistics.gd")
+var clarity_marker: TacticalOrderMarker
 const OrderMarkerScript = preload("res://src/tactical/systems/order_marker.gd")
 # PROCEDURAL_BATTLEFIELD_FLAGSHIP_V1
 static var requested_sector := ""
@@ -623,6 +624,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			selection_box.size = (pos - drag_start).abs()
 
 func _select_units(end: Vector2) -> void:
+	hud.clear_order_receipt()
 	for u in selected: u.select(false)
 	selected.clear()
 	var low := Vector2(minf(end.x, drag_start.x), minf(end.y, drag_start.y))
@@ -666,6 +668,10 @@ func _ground_at(mouse: Vector2) -> Vector3:
 
 func _order_units(mouse: Vector2) -> void:
 	if selected.is_empty() or ended: return
+	hud.clear_order_receipt()
+	if is_instance_valid(clarity_marker):
+		clarity_marker.queue_free()
+		clarity_marker=null
 	if Input.is_key_pressed(KEY_CTRL):
 		var aim := _ground_at(mouse)
 		var accepted := 0
@@ -717,8 +723,13 @@ func _order_units(mouse: Vector2) -> void:
 		_show_order_marker(enemy.global_position, Color(1.0, 0.18, 0.12, 0.75))
 		return
 	var point := _ground_at(mouse)
-	if not point.is_finite(): return
-	_show_order_marker(point, Color(0.2, 0.75, 1.0, 0.75) if not attack_move_enabled else Color(1.0, 0.72, 0.15, 0.75))
+	if not point.is_finite():
+		hud.publish_move_receipt(0,selected.size())
+		return
+	var marker_color := Color(0.2,0.75,1.0,0.75) if not attack_move_enabled else Color(1.0,0.72,0.15,0.75)
+	if not hud.command_clarity:
+		_show_order_marker(point,marker_color)
+	var accepted := 0
 	var columns := int(ceil(sqrt(float(selected.size()))))
 	var probe_route: Array[Vector3] = navigation.route(selected[0].global_position, point, selected[0].kind, 0, 1)
 	var corridor: float = float(navigation.corridor_width(probe_route, selected[0].kind))
@@ -749,6 +760,12 @@ func _order_units(mouse: Vector2) -> void:
 		selected[i].intent = destination
 		selected[i].task = "Advance"
 		selected[i].order_move(path, attack_move_enabled)
+		accepted+=1
+	if hud.command_clarity:
+		hud.publish_move_receipt(accepted,selected.size()-accepted)
+		if accepted>0:
+			var paint := marker_color if accepted==selected.size() else Color(1.0,.83,.37,.78)
+			clarity_marker=_show_order_marker(point,paint,true)
 
 func _cycle_stance() -> void:
 	if selected.is_empty(): return
@@ -978,11 +995,12 @@ func _reinforce() -> void:
 	if statistics != null:
 		statistics.record_reinforcement(0)
 
-func _show_order_marker(position: Vector3, color: Color) -> void:
+func _show_order_marker(position: Vector3, color: Color, terrain_aligned := false) -> TacticalOrderMarker:
 	var marker := OrderMarkerScript.new() as TacticalOrderMarker
 	add_child(marker)
-	marker.global_position = Vector3(position.x, 0.12, position.z)
+	marker.global_position = Vector3(position.x,0.12+(terrain_height_at(position) if terrain_aligned else 0.),position.z)
 	marker.setup(color)
+	return marker
 
 const CloseWeapon = preload("res://src/tactical/arm_view.gd")
 

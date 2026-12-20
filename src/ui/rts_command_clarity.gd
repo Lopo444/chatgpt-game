@@ -1,0 +1,67 @@
+extends RefCounted
+## Read-only state summaries and short-lived command receipts for the RTS HUD.
+const FLAG := "--rts-command-clarity"
+const SHOW_MS := 2700
+const STATES := ["In building", "Waiting", "Moving", "Holding"]
+var selection_key := ""
+var expires_at := 0
+var receipt_line := ""
+
+static func key(units: Array) -> String:
+	var ids := PackedStringArray()
+	for unit in units:
+		if is_instance_valid(unit) and unit.deployed():
+			ids.append(str(unit.get_instance_id()))
+	return ",".join(ids)
+
+static func unit_state(unit) -> int:
+	if unit.seated:
+		return 0
+	if unit.stuck_seconds>1.:
+		return 1
+	return 2 if unit.path_index<unit.path.size() else 3
+
+static func selection_line(units: Array) -> String:
+	var counts := [0,0,0,0]
+	for unit in units:
+		if is_instance_valid(unit) and unit.deployed():
+			counts[unit_state(unit)] += 1
+	var words := PackedStringArray()
+	for i in [2,3,1,0]:
+		if counts[i]>0:
+			words.append("%d %s" % [counts[i],STATES[i].to_lower()])
+	return "  /  ".join(words)
+
+static func roster_hint(unit) -> String:
+	var state := unit_state(unit)
+	var facts: String = STATES[state]
+	if state in [1,2] and unit.move_goal.is_finite():
+		facts += " to grid %d, %d" % [unit.move_goal.x,unit.move_goal.z]
+	return "%s  /  %s\nSelect this unit" % [unit.kit.spec.name,facts]
+
+func publish(units: Array, accepted: int, rejected: int, now: int) -> void:
+	clear()
+	if accepted<0 or rejected<0 or accepted+rejected!=units.size() or units.is_empty():
+		return
+	selection_key=key(units)
+	if selection_key.is_empty():
+		return
+	expires_at=now+SHOW_MS
+	if accepted==0:
+		receipt_line="No move assigned"
+	elif rejected==0:
+		receipt_line="Move assigned to %d" % accepted
+	else:
+		receipt_line="%d assigned  /  %d no new route" % [accepted,rejected]
+
+func visible_receipt(units: Array, now: int) -> String:
+	if receipt_line.is_empty():
+		return ""
+	if now>=expires_at or selection_key!=key(units):
+		clear()
+	return receipt_line
+
+func clear() -> void:
+	selection_key=""
+	expires_at=0
+	receipt_line=""
