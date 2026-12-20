@@ -31,6 +31,8 @@ var operation := preload("res://src/tactical/operation.gd").new()
 var intel := preload("res://src/tactical/field_intel.gd").new()
 var ballistics := preload("res://src/tactical/ballistics.gd").new()
 var tactics := preload("res://src/tactical/field_orders.gd").new()
+# Optional certified staging provider. Never infer narrow geometry from roads.
+var crossing_admission: RefCounted = null
 var animation_us := 0
 var next_order := 0.0
 var _campaign_location := {}
@@ -521,6 +523,8 @@ func _step_field(dt: float) -> void:
 			return
 	field_step += 1
 	ballistics.advance(self,dt)
+	if crossing_admission:
+		crossing_admission.tick(units,dt)
 	for u in units:
 		if u.deployed():
 			var nav_grid: AStarGrid2D = navigation.grids.get(u.kind, navigation.grids.get("infantry"))

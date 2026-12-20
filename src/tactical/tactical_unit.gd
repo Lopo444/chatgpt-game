@@ -44,6 +44,8 @@ var trigger := false
 var pending_motion := 0.0
 var retry_motion := 0.0
 var auto_route: Dictionary = {}
+var movement_serial := 0
+var crossing_admission: RefCounted = null
 var scan_wait := 0.0
 var tracked: TacticalUnit
 var team: int = 0
@@ -209,6 +211,7 @@ func select(value: bool) -> void:
     indicator.visible = value
 
 func order_move(points: Array[Vector3], is_attack_move: bool = false) -> void:
+    movement_serial += 1
     clear_traffic()
     auto_route.clear()
     pending_motion = 0.0
@@ -230,6 +233,7 @@ func clear_traffic() -> void:
         remove_meta(&"squad_traffic_waiting")
 
 func order_attack(enemy: TacticalUnit) -> void:
+    movement_serial += 1
     clear_traffic()
     auto_route.clear()
     pending_motion = 0.0
@@ -377,6 +381,9 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         velocity = Vector3.ZERO
         return
     if seated or (kind=="vehicle" and (kit.immobilized() or not kit.vehicle.available(0))):
+        velocity = Vector3.ZERO
+        return
+    if crossing_admission and crossing_admission.should_wait(self):
         velocity = Vector3.ZERO
         return
     # In large fields integrate ongoing infantry locomotion on alternating
