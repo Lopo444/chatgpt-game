@@ -863,16 +863,37 @@ func _check_entry(u: TacticalUnit) -> void:
 	release_route_reservation(u.tactical_id)
 
 func evacuate() -> void:
-	for unit in selected:
-		release_slot(unit.tactical_id-1)
+	var ordered: Array = selected.filter(func(unit): return is_instance_valid(unit))
+	ordered.sort_custom(func(a: TacticalUnit,b: TacticalUnit): return a.tactical_id<b.tactical_id)
+	var placed: Array[Vector3] = []
+	var blocked := 0
+	for unit: TacticalUnit in ordered:
+		if unit.possessed or not unit.deployed() or unit.shelter<0 or unit.shelter>=obstacles.size():
+			continue
+		var id := unit.tactical_id-1
+		if not unit.seated:
+			release_slot(id)
+			continue
+		var item: Dictionary = obstacles[unit.shelter]
+		if not item.has("garrison") or not item.garrison.occupants.has(id):
+			continue
+		var position := preload("res://src/tactical/garrison_exit.gd").pick(self,item,unit,placed)
+		if not position.is_finite():
+			blocked+=1
+			continue
+		if item.garrison.release(id):
+			placed.append(position)
+			_leave(id,position)
+	if blocked>0:
+		feedback="Exit blocked / %d still inside" % blocked
 
-func _leave(id: int) -> void:
+func _leave(id: int, exit := Vector3.INF) -> void:
 	var u: TacticalUnit = units[id]
 	if u.shelter<0:
 		return
 	if u.alive:
 		if u.seated:
-			u.position = doorway_point(obstacles[u.shelter],u.doorway)
+			u.position = exit if exit.is_finite() else doorway_point(obstacles[u.shelter],u.doorway)
 			if u.presentation:
 				u.presentation.position.y = 0
 				u.presentation.flag.show()
