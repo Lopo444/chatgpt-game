@@ -379,7 +379,34 @@ func _unit_destroyed(unit: TacticalUnit) -> void:
 	if statistics != null:
 		statistics.record_loss(unit.team, unit.kind)
 
+# Synchronized presentation only. Render frames may move the camera but do
+# not age pending local world cues while the battle simulation is paused.
+var presentation_has_view := false
+var presentation_had_pause := false
+var presentation_had_direct := false
+var shared_streak_mesh: ArrayMesh
+var shared_streak_paint: Array[StandardMaterial3D] = []
+
+func _sync_effect_view() -> void:
+	var presenting := campaign.is_empty() or field_control
+	var direct_view: bool = orders.actor != null and orders.first_person
+	if not presenting or ended:
+		if presentation_has_view:
+			effects.clear_view_effects(true)
+			for item in tracers:
+				item.node.hide()
+				tracer_pool.append(item.node)
+			tracers.clear()
+		presentation_has_view = false
+		return
+	if not presentation_has_view or paused != presentation_had_pause or direct_view != presentation_had_direct:
+		effects.clear_view_effects()
+	presentation_has_view = true
+	presentation_had_pause = paused
+	presentation_had_direct = direct_view
+
 func _process(dt: float) -> void:
+	_sync_effect_view()
 	if not campaign.is_empty() and not field_control:
 		return
 	if orders.actor:
@@ -387,7 +414,6 @@ func _process(dt: float) -> void:
 		if direct.captured:
 			orders.camera_step(dt)
 		_refresh(dt)
-		_clean_tracers(dt)
 		return
 	var forward := -camera.global_basis.z
 	forward.y = 0.0
@@ -415,7 +441,6 @@ func _process(dt: float) -> void:
 	camera_position.x = clampf(camera_position.x, -battlefield_half-48, battlefield_half+48)
 	camera_position.z = clampf(camera_position.z, -battlefield_half-48, battlefield_half+48)
 	_update_camera()
-	_clean_tracers(dt)
 	_refresh(dt)
 
 func _refresh(dt: float) -> void:
@@ -486,12 +511,15 @@ func _physics_process(dt: float) -> void:
 		tick_us += Time.get_ticks_usec()-started
 
 func _step_field(dt: float) -> void:
+	_sync_effect_view()
 	if paused or ended:
 		return
 	if time_elapsed==0.0 and feedback.begins_with("Plan"):
 		feedback = ""
 	reinforcement_cooldown = maxf(0.0, reinforcement_cooldown - dt)
 	effects.advance(dt)
+	if campaign.is_empty() or field_control:
+		_clean_tracers(dt)
 	remains.advance(dt)
 	dust_timer -= dt
 	var raise_dust := dust_timer <= 0
@@ -1032,10 +1060,8 @@ func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot :=
 	var node: MeshInstance3D
 	if tracer_pool.is_empty():
 		node = MeshInstance3D.new()
-		node.mesh = ImmediateMesh.new()
-		var paint := StandardMaterial3D.new()
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		node.material_override = paint
+		node.mesh = streak_mesh()
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	else:
 		node = tracer_pool.pop_back()
@@ -1045,24 +1071,46 @@ func show_tracer(start: Vector3, end: Vector3, _team: int, weapon := "", shot :=
 	var item := {"node":node,"time":duration,"life":duration,"from":start,"delta":delta,
 		"end":end,"surface":surface if (cannon or rifle) else "","fatal":fatal,"cannon":cannon,
 		"fraction":minf(.24,(2.6 if cannon else (.8 if rifle else 1.5))/maxf(.1,delta.length()))}
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	node.material_override.albedo_color = Color(1.0,.71,.39,.84 if cannon else (.44 if rifle else .65))
+	node.material_override = streak_paint(2 if cannon else (0 if rifle else 1))
 	node.visible = not hidden
 	tracers.append(item)
 	_draw_streak(item)
 
+func streak_mesh() -> ArrayMesh:
+	if shared_streak_mesh==null:
+		shared_streak_mesh = ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3.ZERO,Vector3.FORWARD])
+		shared_streak_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES,arrays)
+		# A narrow valid culling box for an otherwise zero-area local line.
+		shared_streak_mesh.custom_aabb = AABB(Vector3(-.02,-.02,-1.02),Vector3(.04,.04,1.04))
+	return shared_streak_mesh
+
+func streak_paint(index: int) -> StandardMaterial3D:
+	if shared_streak_paint.is_empty():
+		for opacity in [.44,.65,.84]:
+			var paint := StandardMaterial3D.new()
+			paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			paint.albedo_color = Color(1.0,.71,.39,opacity)
+			shared_streak_paint.append(paint)
+	return shared_streak_paint[index]
+
 func _draw_streak(item: Dictionary) -> void:
 	if not item.node.visible:
 		return
+	var span: Vector3 = item.delta*item.fraction
+	if span.is_zero_approx():
+		item.node.hide()
+		return
 	var head: float = lerpf(item.fraction,1.,1.-item.time/item.life)
-	var line: ImmediateMesh = item.node.mesh
-	line.clear_surfaces()
-	line.surface_begin(Mesh.PRIMITIVE_LINES)
-	line.surface_add_vertex(item.from+item.delta*(head-item.fraction))
-	line.surface_add_vertex(item.from+item.delta*head)
-	line.surface_end()
-
+	var start: Vector3 = item.from+item.delta*(head-item.fraction)
+	var axis := span.normalized()
+	var up := Vector3.RIGHT if absf(axis.y)>.95 else Vector3.UP
+	var basis := Basis.looking_at(axis,up)
+	basis.z *= span.length()
+	item.node.global_transform = Transform3D(basis,start)
 
 func snapshot_field() -> Dictionary:
 	var snap := {"step":field_step,"elapsed":time_elapsed,"tickets":objectives.tickets.duplicate(),"cp":objectives.command_points.duplicate(),"points":[],"units":[]}

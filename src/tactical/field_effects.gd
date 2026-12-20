@@ -377,6 +377,17 @@ func dust(point: Vector3, travel := Vector3.ZERO) -> void:
         item.node.material_override.albedo_color.a = 0.
         item.node.visibility_range_end = radius
 
+## The camera does not own persistent world cues. Only lingering brief flashes
+## are cleared on pause or eye/overhead handoff; leaving the field clears all.
+func clear_view_effects(clear_world := false) -> void:
+    light_left = 0.
+    if lamp:
+        lamp.light_energy = 0.
+    for i in range(live.size()-1,-1,-1):
+        var item: Dictionary = live[i]
+        if clear_world or (item.node.mesh==plume and item.life<=.15):
+            recycle(i)
+
 func advance(dt: float) -> void:
     if light_left>0:
         light_left = maxf(0.,light_left-dt)
