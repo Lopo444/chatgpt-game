@@ -48,6 +48,11 @@ const FEEDBACK_MS := 1250
 var squad_scroll: ScrollContainer
 var roster := HBoxContainer.new()
 var map := Control.new()
+const MapCartography := preload("res://src/ui/tactical_minimap_cartography.gd")
+var map_land: ImageTexture
+var map_intel: Control
+var map_roads: Control
+var map_pins: Control
 var menu := VBoxContainer.new()
 var sector: OptionButton
 var entry: HBoxContainer
@@ -150,7 +155,15 @@ func setup(game) -> void:
 			attribution.mouse_filter = MOUSE_FILTER_IGNORE
 			add_child(attribution)
 	map.get_parent().clip_contents = true
-	map.draw.connect(draw_map)
+	var land := MapCartography.build(field.battlefield_generator.district,field.battlefield_generator.biome)
+	if land:
+		map_land=ImageTexture.create_from_image(land)
+	map.draw.connect(draw_map_base)
+	map_intel=make_map_layer("LiveIntel",draw_map_intel)
+	map_roads=make_map_layer("StaticRoads",draw_map_roads)
+	map_pins=make_map_layer("LiveMarkers",draw_map_pins)
+	map.resized.connect(invalidate_map_layout)
+	map.visibility_changed.connect(on_map_visibility)
 	map.gui_input.connect(pan)
 	build_squads()
 	setup_control_groups()
@@ -658,7 +671,8 @@ func refresh(dt: float) -> void:
 	tick = 0.1
 	if sector:
 		sector.disabled = field.time_elapsed>0 or not field.dispatch.is_empty() or not field.paused
-	map.queue_redraw()
+	map_intel.queue_redraw()
+	map_pins.queue_redraw()
 	queue_redraw()
 	for i in 5:
 		commands.get_child(i).disabled = field.selected.is_empty() or field.ended
@@ -873,7 +887,7 @@ func update_selected_condition(unit, now: int) -> void:
 		hp_fill.bg_color = tint
 
 func project(p: Vector3) -> Vector2:
-	return (Vector2(p.x,p.z)/field.battlefield_half+Vector2.ONE)*map.size*0.5
+	return MapCartography.project(p,field.battlefield_half,map.size)
 
 func pan(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
@@ -887,8 +901,29 @@ func pan(event: InputEvent) -> void:
 		field._update_camera()
 		map.accept_event()
 
-func draw_map() -> void:
+func make_map_layer(name_for_layer: String, draw_layer: Callable) -> Control:
+	var node := Control.new()
+	node.name=name_for_layer
+	node.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	map.add_child(node)
+	node.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	node.draw.connect(draw_layer)
+	return node
+
+func on_map_visibility() -> void:
+	if map.is_visible_in_tree():
+		invalidate_map_layout()
+
+func invalidate_map_layout() -> void:
+	map.queue_redraw()
+	map_roads.queue_redraw()
+	map_intel.queue_redraw()
+	map_pins.queue_redraw()
+
+func draw_map_base() -> void:
 	map.draw_rect(Rect2(Vector2.ZERO,map.size),Color("22291ed9"))
+	if map_land:
+		map.draw_texture_rect(map_land,Rect2(Vector2.ZERO,map.size),false)
 	for i in range(1,8):
 		var stripe := float(i)/8.
 		map.draw_line(Vector2(map.size.x*stripe,0),Vector2(map.size.x*stripe,map.size.y),Color("555d4544"))
@@ -899,50 +934,64 @@ func draw_map() -> void:
 		for side in 2:
 			var y: float = margin if side else map.size.y-depth-margin
 			map.draw_rect(Rect2(0,y,map.size.x,depth),Color("ae554348") if side else Color("278b8055"))
+
+func draw_map_intel() -> void:
 	for eye in field.intel.observers:
-		map.draw_circle(project(eye[0]),eye[1]*map.size.x/(2*field.battlefield_half),Color("28474a"))
+		map_intel.draw_circle(project(eye[0]),eye[1]*map.size.x/(2*field.battlefield_half),Color("37635e66"))
 	for c in field.intel.contacts[0].values():
 		if c.state!="observed":
 			var at := project(field.intel.B.vec(c.p))
 			var paint := Color(1.,.74,.32,clampf(.4+c.confidence,.4,1.))
-			map.draw_circle(at,6 if c.source=="sound" else 4,paint,false,1.)
+			map_intel.draw_circle(at,6 if c.source=="sound" else 4,paint,false,1.)
 			if c.source=="sound":
-				map.draw_string(ThemeDB.fallback_font,at+Vector2(-3,4),"?",0,-1,11,paint)
+				map_intel.draw_string(ThemeDB.fallback_font,at+Vector2(-3,4),"?",0,-1,11,paint)
 	if field.battlefield_half>=1000:
-		map.draw_string(ThemeDB.fallback_font,Vector2(4,map.size.y*.46),"%d km" % (field.battlefield_half/500.),0,-1,12,Color.WHITE)
+		map_intel.draw_string(ThemeDB.fallback_font,Vector2(4,map.size.y*.46),"%d km" % (field.battlefield_half/500.),0,-1,12,Color.WHITE)
+
+func draw_map_roads() -> void:
 	var plan = field.battlefield_generator.district
-	if plan:
-		for road in plan.roads:
-			var a := Vector3(road.a.x,0,road.a.y)
-			var b := Vector3(road.b.x,0,road.b.y)
-			map.draw_line(project(a),project(b),Color("637d79"),1.0)
+	if not plan:
+		return
+	var lines := MapCartography.road_batches(plan.roads,field.battlefield_half,map.size)
+	if not lines[0].is_empty():
+		map_roads.draw_multiline(lines[0],Color("65716b"),1.0)
+	if not lines[1].is_empty():
+		map_roads.draw_multiline(lines[1],Color("989a85"),1.1)
+
+func map_unit_visible(unit) -> bool:
+	return unit.deployed() and (unit.team==0 or field.intel.observed(0,unit))
+
+func map_structure_visible(item: Dictionary) -> bool:
+	return item.has("garrison") and not item.destroyed
+
+func draw_map_pins() -> void:
 	for item in field.obstacles:
-		if item.has("garrison") and not item.destroyed:
-			map.draw_rect(Rect2(project(item.position),Vector2.ONE*(1.5 if field.battlefield_half>=500 else 4.0)),Color("919b92"))
+		if map_structure_visible(item):
+			map_pins.draw_rect(Rect2(project(item.position),Vector2.ONE*(1.5 if field.battlefield_half>=500 else 4.0)),Color("919b92"))
 	for point in field.objectives.objectives:
 		var at := project(point.position)
 		if field.FirstBattle.applies(field.campaign) and point.name==field.FirstBattle.OBJECTIVE:
 			var ink: Color = [MINT,Color("ff8975"),GOLD][int(point.owner)]
-			map.draw_circle(at,9,Color("122131ee"))
-			map.draw_circle(at,9,ink,false,2)
-			map.draw_string(ThemeDB.fallback_font,at+Vector2(-4,4),"B",0,-1,12,ink)
+			map_pins.draw_circle(at,9,Color("122131ee"))
+			map_pins.draw_circle(at,9,ink,false,2)
+			map_pins.draw_string(ThemeDB.fallback_font,at+Vector2(-4,4),"B",0,-1,12,ink)
 		else:
-			map.draw_circle(at,7,GOLD,false,2)
+			map_pins.draw_circle(at,7,GOLD,false,2)
 	for unit in field.units:
-		if unit.deployed() and (unit.team==0 or field.intel.observed(0,unit)):
+		if map_unit_visible(unit):
 			var at := project(unit.position)
 			var ink := Color.WHITE if unit.selected else (MINT if unit.team==0 else Color("ff856b"))
 			if unit.kind=="infantry":
-				map.draw_circle(at,3. if unit.selected else 2.,ink)
+				map_pins.draw_circle(at,3. if unit.selected else 2.,ink)
 			else:
-				map.draw_rect(Rect2(at-Vector2(2,2),Vector2(5,5)),ink,false,1.4)
+				map_pins.draw_rect(Rect2(at-Vector2(2,2),Vector2(5,5)),ink,false,1.4)
 	var eye: Vector3 = field.camera.global_position
 	var facing: Vector3 = -field.camera.global_basis.z
 	var look := Vector2(facing.x,facing.z).normalized()
 	var focus := eye+facing*maxf(0.,eye.y)/maxf(.25,-facing.y)
 	var marker := project(focus)
-	map.draw_circle(marker,6,Deck.ACCENT,false,1.)
-	map.draw_line(marker,marker+look*11.,Deck.ACCENT,1.4,true)
+	map_pins.draw_circle(marker,6,Deck.ACCENT,false,1.)
+	map_pins.draw_line(marker,marker+look*11.,Deck.ACCENT,1.4,true)
 
 func draw_weapon(u) -> void:
 	var kit = u.kit
