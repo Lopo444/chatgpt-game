@@ -109,7 +109,13 @@ func _input(event: InputEvent) -> void:
 	if campaign.is_empty() and direct.handle(event):
 		get_viewport().set_input_as_handled()
 
+const CORE_FRAME_TELEMETRY := preload("res://src/tactical/core_frame_telemetry.gd")
+
 func _ready() -> void:
+	if DisplayServer.get_name()!="headless" and CORE_FRAME_TELEMETRY.FLAG in OS.get_cmdline_user_args():
+		var recorder := CORE_FRAME_TELEMETRY.new()
+		recorder.field=self
+		add_child(recorder)
 	get_window().focus_exited.connect(direct.focus.bind(false))
 	get_window().focus_entered.connect(direct.focus.bind(true))
 	if campaign.is_empty() and get_tree().current_scene==self:
