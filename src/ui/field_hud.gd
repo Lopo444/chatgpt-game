@@ -1009,7 +1009,11 @@ func direct_strip(u) -> void:
 		var active: bool = item.get("kind","-")==input.tool or (input.tool=="" and item.get("index",-1)==u.kit.slot)
 		var ink := Color("092120") if active else Color.WHITE
 		draw_rect(Rect2(x,13.,width,27.),MINT if active else Color("0b171dc7"))
-		var title := "%d  %s" % [i,item.name] if width>=43. else str(i)
+		var queued: bool = input.pending_slot==i
+		if queued:
+			draw_rect(Rect2(x,13.,width,27.),GOLD,false,1.5)
+		var key_text := "%d+" % i if queued else str(i)
+		var title := "%s  %s" % [key_text,item.name] if width>=43. else key_text
 		draw_string(font,Vector2(x+5.,32.),title,HORIZONTAL_ALIGNMENT_LEFT,maxf(0.,width-10.),13,ink)
 		x += width+5.
 	var label: String = "LMB   Treat self or nearby casualty" if input.tool else ("SPRINT" if u.sprinting else "")

@@ -17,6 +17,8 @@ var pressed := false
 var aiming := false
 var aim_button_down := false
 var tool := ""
+var pending_slot := 0
+var pending_actor := 0
 var message := ""
 var until := 0
 
@@ -52,6 +54,7 @@ func sync() -> void:
 
 func clear_input(reset_movement := true) -> void:
 	if reset_movement:
+		cancel_slot_request()
 		movement.clear()
 		turn_keys.clear()
 	held = false
@@ -86,15 +89,31 @@ func slots(u) -> Dictionary:
 			items[key] = entry
 	return items
 
+func cancel_slot_request() -> void:
+	pending_slot=0
+	pending_actor=0
+
 func select_slot(key: int) -> void:
 	var u = field.orders.actor
+	if not u:
+		return
 	var entry: Dictionary = slots(u).get(key,{})
 	if entry.is_empty():
 		hint("Slot %d empty" % key)
 		return
 	if u.kit.remaining>0 or u.kit.fire.burst>0:
-		hint("Finish reload or burst first")
+		if (entry.kind=="weapon" and entry.index==u.kit.slot and tool=="") or key==pending_slot:
+			cancel_slot_request()
+			hint("Equipment change cancelled")
+		else:
+			pending_slot=key
+			pending_actor=u.get_instance_id()
+			hint("Queued: "+str(entry.name))
 		return
+	cancel_slot_request()
+	equip_slot(u,entry)
+
+func equip_slot(u, entry: Dictionary) -> void:
 	if entry.kind=="weapon":
 		if u.kit.slot!=entry.index:
 			if not u.kit.equip(entry.index):
@@ -213,6 +232,17 @@ func poll() -> void:
 	if not captured:
 		return
 	var u = field.orders.actor
+	if pending_slot:
+		if pending_actor!=u.get_instance_id() or not u.alive:
+			cancel_slot_request()
+		elif not held and not pressed and u.kit.remaining<=0. and u.kit.fire.burst==0:
+			var key := pending_slot
+			cancel_slot_request()
+			var entry: Dictionary = slots(u).get(key,{})
+			if not entry.is_empty():
+				equip_slot(u,entry)
+			else:
+				hint("Queued equipment unavailable")
 	var axis := Vector2(int(movement.get(KEY_D,false))-int(movement.get(KEY_A,false)),int(movement.get(KEY_S,false))-int(movement.get(KEY_W,false)))
 	var fire := (pressed or held) and tool==""
 	if u.kit.fire:
