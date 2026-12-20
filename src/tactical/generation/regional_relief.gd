@@ -1,6 +1,8 @@
 extends RefCounted
 ## Procedural profiles, not survey elevations. Keep the three noise bands
 ## independent of the placement stream and the availability of visual assets.
+const Formations := preload("res://src/tactical/generation/experimental_relief_formations.gd")
+var formations: Formations
 const TYPES := ["bavaria","ukraine","mixed","forest","desert","snow","urban"]
 var name: String
 var span: float
@@ -35,6 +37,11 @@ func configure(m: BattlefieldMetadata, size: String, bounds: float, seed_id: int
     detail.seed = seed_id+3011
     detail.frequency = .032
     detail.fractal_octaves = 2
+    formations = null
+
+func enable_experimental_formations(seed_id: int, bounds: float) -> void:
+    if Engine.has_meta(Formations.REVIEW_META) and Formations.FLAG in OS.get_cmdline_user_args() and name not in ["urban","snow","desert"]:
+        formations = Formations.new(seed_id,bounds,height)
 
 func natural(p: Vector2) -> float:
     var channel := drainage.get_noise_2dv(p)
@@ -49,18 +56,23 @@ func natural(p: Vector2) -> float:
 func graded(p: Vector2, district) -> float:
     var h := natural(p)
     var edge := 8.
+    var relief_edge := 19.
     var center := p
     for road in district.bins.get(Vector2i((p/64.).floor()),[]):
-        if road.kind=="water":
+        if road.kind=="water" and not formations:
             continue
         var foot := Geometry2D.get_closest_point_to_segment(p,road.a,road.b)
         var d: float = foot.distance_to(p)-road.w*.5
+        relief_edge = minf(relief_edge,d)
+        if road.kind=="water":
+            continue
         if d<edge:
             center = foot
             edge = d
+    var formation_delta := formations.delta(p,relief_edge) if formations else 0.
     if edge>=8.:
-        return h
+        return h+formation_delta
     # Limit cut/fill and taper the verge back to the local contour.
     var bed := clampf(natural(center)-h,-.42,.42)+.09
     var ditch := .14*(1.-smoothstep(0.,3.,absf(edge-3.)))
-    return h+bed*(1.-smoothstep(-.5,6.,edge))-ditch
+    return h+bed*(1.-smoothstep(-.5,6.,edge))-ditch+formation_delta

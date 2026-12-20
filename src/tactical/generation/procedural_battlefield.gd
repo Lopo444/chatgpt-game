@@ -130,6 +130,8 @@ func generate(parent:Node3D,size_name:String,biome_name:String,map_seed:int,meta
     _create_environment()
     if district:
         _district_sites()
+        if terrain_services.region and district_version>=5:
+            terrain_services.region.enable_experimental_formations(map_seed,half_extent)
         _create_heightfield()
     else:
         _create_heightfield()
