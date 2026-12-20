@@ -12,6 +12,8 @@ func _ready() -> void:
     rng.seed = 6897
     for key in ["service_rifle","sidearm","indoor","muted","wood","soil","concrete","metal","seat","release","brass"]:
         samples[key] = synth(key)
+    if "--shared-pose-cues" in OS.get_cmdline_user_args():
+        samples["cloth"] = synth("cloth")
     rng.randomize()
 
 func synth(key: String) -> AudioStreamWAV:
@@ -33,7 +35,10 @@ func synth(key: String) -> AudioStreamWAV:
         bass += .073*(noise-bass)
         mid += .36*(noise-mid)
         var body := 0.
-        if gun:
+        if key=="cloth":
+            var envelope := smoothstep(0.,.025,t)*(1.-smoothstep(.035,.18,t))
+            body = (bass*.63 + mid*.17 + noise*.032)*envelope
+        elif gun:
             phase += TAU*((74. if heavy else 113.)+167.*exp(-t*85.))/RATE
             body = (.62*sin(phase)+1.41*bass)*exp(-t*(26. if heavy else 38.))
             body += (.73*noise+mid)*exp(-t*89.)*(.18 if key=="muted" else 1.)
@@ -57,6 +62,8 @@ func synth(key: String) -> AudioStreamWAV:
     return wave
 
 func play_at(key: String, at: Vector3) -> void:
+    if not samples.has(key):
+        return
     var gun := key in ["service_rifle","sidearm","indoor","muted"]
     var radius := 170. if gun else 38.
     var camera := get_viewport().get_camera_3d()
@@ -85,7 +92,7 @@ func play_at(key: String, at: Vector3) -> void:
     voice.stream = samples[key]
     voice.unit_size = 9. if gun else 3.
     voice.max_distance = radius
-    voice.max_db = -16. if gun and key!="muted" else -22.
+    voice.max_db = -30. if key=="cloth" else (-16. if gun and key!="muted" else -22.)
     voice.volume_db = voice.max_db
     voice.pitch_scale = rng.randf_range(.94,1.052)
     voice.global_position = at

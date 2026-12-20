@@ -117,6 +117,14 @@ var tracer_pool: Array[MeshInstance3D] = []
 const Entry = preload("res://src/tactical/entry_zone.gd")
 var remains := preload("res://src/tactical/field_bodies.gd").new()
 var effects := preload("res://src/tactical/field_effects.gd").new()
+var posture_presentation: RefCounted
+const POSTURE_PRESENTATION := preload("res://src/tactical/posture_cue_director.gd")
+
+func player_posture(unit: TacticalUnit, value: int) -> void:
+	var before: int = unit.kit.posture
+	unit.set_posture(value)
+	if posture_presentation and unit.kit.posture!=before:
+		posture_presentation.staged(unit)
 var dust_timer := 0.0
 var objectives: TacticalObjectiveManager
 var statistics: TacticalBattleStatistics
@@ -132,6 +140,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _ready() -> void:
+	if "--shared-pose-cues" in OS.get_cmdline_user_args():
+		posture_presentation = POSTURE_PRESENTATION.new()
 	get_window().focus_exited.connect(direct.focus.bind(false))
 	get_window().focus_entered.connect(direct.focus.bind(true))
 	if campaign.is_empty() and get_tree().current_scene==self:
@@ -508,6 +518,8 @@ func _physics_process(dt: float) -> void:
 		tick_us += Time.get_ticks_usec()-started
 
 func _step_field(dt: float) -> void:
+	if posture_presentation and not paused and not ended:
+		posture_presentation.advance(dt,self)
 	if paused or ended:
 		return
 	if time_elapsed==0.0 and feedback.begins_with("Plan"):

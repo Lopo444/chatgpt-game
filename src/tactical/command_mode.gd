@@ -227,7 +227,7 @@ func command(key: Key) -> void:
 			return
 		if key in [KEY_CTRL,KEY_Z]:
 			var posture := 1 if key==KEY_CTRL else 2
-			actor.set_posture(0 if actor.kit.posture==posture else posture)
+			field.player_posture(actor,0 if actor.kit.posture==posture else posture)
 			return
 		if key==KEY_Y:
 			field.direct.select_slot(1+(actor.kit.slot+1)%actor.kit.spec.arms.size())
@@ -301,7 +301,7 @@ func command(key: Key) -> void:
 		if u.kind!="infantry":
 			continue
 		match key:
-			KEY_C: u.set_posture((u.kit.posture+1)%3)
+			KEY_C: field.player_posture(u,(u.kit.posture+1)%3)
 			KEY_J: u.kit.detached = not u.kit.detached
 			KEY_L: u.kit.walking = not u.kit.walking
 			KEY_Y:
