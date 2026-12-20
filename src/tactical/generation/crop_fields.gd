@@ -116,7 +116,10 @@ static func crossed_stem(mesh: SurfaceTool, start: Vector3, end: Vector3, width:
 
 static func blade(mesh: SurfaceTool, root: Vector3, direction: Vector3, span: float, width: float, height: float, color: Color, detail: bool, arch: bool) -> void:
     if detail:
-        curved_leaf(mesh,root,direction,span,width,height,color,arch)
+        if "--core-crop-mesh-stock" in OS.get_cmdline_user_args():
+            curved_leaf(mesh,root,direction,span,width,height,color,arch)
+        else:
+            sculpted_leaf(mesh,root,direction,span,width,height,color,arch)
         return
     var side := direction.cross(Vector3.UP)
     var middle := root+direction*span*.49+Vector3.UP*span*.26
@@ -135,6 +138,55 @@ static func stem(mesh: SurfaceTool, start: Vector3, end: Vector3, width: float, 
         var left := Vector3(cos(a),0.,sin(a))*width
         var right := Vector3(cos(b),0.,sin(b))*width
         quad(mesh,start+left,start+right,end+right*.46,end+left*.46,(left+right+Vector3.UP*.02).normalized(),height,color)
+
+## Continuous normal across the length and individually folded blade edges.
+## Six length segments as before; pointed roots/tips no longer emit degenerate quads.
+static func sculpted_leaf(mesh: SurfaceTool, root: Vector3, direction: Vector3, span: float,
+        width: float, height: float, color: Color, corn: bool) -> void:
+    var points: Array[PackedVector3Array] = []
+    for i in 7:
+        var t := float(i)/6.
+        var twist := (.56 if corn else .23)*t*t
+        var side := direction.cross(Vector3.UP).rotated(direction,twist)
+        var sweep := side*span*(.115 if corn else -.075)*sin(t*PI)*t
+        var droop := (.35 if corn else .18)*t*t
+        var arc := (.59 if corn else .39)*sin(t*PI*.85)-droop
+        var center := root+direction*span*t+Vector3.UP*span*arc+sweep
+        var profile := pow(maxf(0.,sin(PI*t)),.94 if corn else .64)
+        var bevel := (1. if corn else .89+.11*cos(float(i)*PI))
+        var edge := width*profile*bevel
+        var left := center-side*edge*(.92 if corn else 1.03)-Vector3.UP*edge*.20
+        var right := center+side*edge*(1.04 if corn else .96)-Vector3.UP*edge*.25
+        if i==0 or i==6:
+            left=center
+            right=center
+        points.append(PackedVector3Array([left,center+Vector3.UP*edge*.15,right]))
+    for row in 6:
+        for band in 2:
+            if row==0:
+                sculpted_leaf_vertex(mesh,points,0,band,direction,height,color)
+                sculpted_leaf_vertex(mesh,points,1,band+1,direction,height,color)
+                sculpted_leaf_vertex(mesh,points,1,band,direction,height,color)
+                continue
+            if row==5:
+                sculpted_leaf_vertex(mesh,points,5,band,direction,height,color)
+                sculpted_leaf_vertex(mesh,points,5,band+1,direction,height,color)
+                sculpted_leaf_vertex(mesh,points,6,band,direction,height,color)
+                continue
+            for step in [Vector2i(0,0),Vector2i(0,1),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(1,0)]:
+                sculpted_leaf_vertex(mesh,points,row+step.x,band+step.y,direction,height,color)
+
+static func sculpted_leaf_vertex(mesh: SurfaceTool, points: Array[PackedVector3Array], row: int,
+        col: int, direction: Vector3, height: float, color: Color) -> void:
+    var section := points[clampi(row,1,5)]
+    var tangent := points[mini(row+1,6)][col]-points[maxi(row-1,0)][col]
+    var bitangent := section[mini(col+1,2)]-section[maxi(col-1,0)]
+    var normal := bitangent.cross(tangent).normalized()
+    if normal.length_squared()<.01:
+        normal=(Vector3.UP+direction*.25).normalized()
+    var shade := color.lightened(.045+row*.008) if col==1 else color.darkened(.10)
+    vertex(mesh,points[row][col],normal,height,shade,Vector2(col-1,float(row)/6.))
+
 
 static func curved_leaf(mesh: SurfaceTool, root: Vector3, direction: Vector3, span: float, width: float, height: float, color: Color, arch: bool) -> void:
     var ridge := root

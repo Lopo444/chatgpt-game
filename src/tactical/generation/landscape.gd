@@ -66,6 +66,8 @@ var preset := "balanced"
 var fir_distance := 178
 var shadow_range := 184
 var forward := false
+const CoreLight := preload("res://src/tactical/generation/field_lighting_response.gd")
+var core_lighting_used := false
 var lighting_enabled := true
 var climate_visuals := true
 var sun_shafts: MeshInstance3D
@@ -152,6 +154,9 @@ func configure(g, sun: DirectionalLight3D, env: Environment) -> void:
     env.fog_sky_affect = .67 if cloud else .24
     configure_indirect_and_shafts(sun,env,cloud)
     env.background_energy_multiplier = .66 if cloud else .88
+    core_lighting_used = lighting_enabled and preset!="performance" and CoreLight.STOCK_FLAG not in OS.get_cmdline_user_args()
+    if core_lighting_used:
+        CoreLight.apply(sun,env,climate,sky_state,sun_hour,forward,preset=="high")
     if climate_visuals:
         configure_visual_sky(sun,env,day)
     else:
