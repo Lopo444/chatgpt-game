@@ -194,7 +194,8 @@ func setup(game) -> void:
 	menu_frame = box(Rect2(1040,156,226,100),menu)
 	menu_frame.add_theme_stylebox_override("panel",Deck.panel(Color("171c14e5")))
 	menu_frame.hide()
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.mouse_filter = MOUSE_FILTER_PASS
 	status.modulate = GOLD
 	menu.add_child(status)
 	if field.campaign.is_empty():
@@ -533,10 +534,17 @@ func buy(category: String,title: String) -> void:
 
 func refresh_waves(s: GameState, record: Dictionary) -> void:
 	var selected_id: String = waves.get_item_metadata(waves.selected) if waves.selected>=0 else ""
-	var ids: Array = record.waves.keys()
+	var ids := friendly_wave_ids(s.formations,record.waves,s.selected_country_id)
 	waves.visible = not ids.is_empty()
+	waves.tooltip_text = ""
+	if ids.is_empty():
+		waves.text = ""
+	for id in blocked.keys():
+		if id not in ids:
+			blocked.erase(id)
 	entry.hide()
 	status.text = "SUPPORT"
+	status.tooltip_text = ""
 	status.modulate = GOLD
 	if last_ids!=ids:
 		last_ids = ids
@@ -550,13 +558,19 @@ func refresh_waves(s: GameState, record: Dictionary) -> void:
 		var id: String = ids[i]
 		var g: Dictionary = s.formations[id]
 		var wave: Dictionary = record.waves[id]
-		var label := "Arrived / choose entry"
-		if blocked.has(id):
-			label = blocked[id]
-		if not g.target.is_empty():
-			label = "Traveling / %dm" % ceili((wave.arrival-s.simulation_unix_time)/60.0)
-		elif wave.sector!="":
-			label = "Deployed / "+wave.sector
+		var at_site := wave_at_site(g,record)
+		var can_land: bool = at_site and wave.sector=="" and id not in record.participants and not field.ended and not field.operation.retreat[0]
+		if not can_land:
+			blocked.erase(id)
+		var label := "Not at battle"
+		if wave.sector!="" or id in record.participants:
+			label = "Deployed"+(" / "+wave.sector if wave.sector!="" else "")
+		elif not g.target.is_empty():
+			label = "Traveling / %dm" % maxi(0,ceili((wave.arrival-s.simulation_unix_time)/60.0))
+		elif can_land:
+			label = blocked.get(id,"Ready / choose entry")
+		elif at_site:
+			label = "Entry unavailable"
 		var title := GameState.Command.title(s,id)+" / "+label
 		if waves.get_item_text(i)!=title:
 			waves.set_item_text(i,title)
@@ -564,13 +578,35 @@ func refresh_waves(s: GameState, record: Dictionary) -> void:
 			var caption := "%d/%d   %s" % [i+1,ids.size(),GameState.Command.title(s,id)]
 			if waves.text!=caption:
 				waves.text = caption
-			waves.tooltip_text = title
-			entry.visible = g.target.is_empty() and wave.sector==""
+			entry.visible = can_land
 			var items := PackedStringArray()
 			for item in g.equipment:
 				items.append("%d %s" % [g.equipment[item],item.replace("_"," ").replace("rifle squad","squad kits")])
-			status.modulate = GOLD if blocked.has(id) else MINT
-			status.text = "%s / %d people\n%s\n%s" % [GameState.Forces.templates[g.kind].name,g.personnel,", ".join(items),label]
+			status.modulate = MINT if can_land and not blocked.has(id) else GOLD
+			status.text = "%s   /   %d people" % [label,g.personnel]
+			status.tooltip_text = "%s\n%s\n%s" % [title,GameState.Forces.templates[g.kind].name,", ".join(items)]
+			waves.tooltip_text = status.tooltip_text
+
+static func friendly_wave_ids(formations: Dictionary, waves_by_id: Dictionary, owner: String) -> Array:
+	var ids := []
+	for id in waves_by_id:
+		if formations.get(id,{}).get("owner","") == owner and not owner.is_empty():
+			ids.append(id)
+	return ids
+
+static func wave_at_site(formation: Dictionary, record: Dictionary) -> bool:
+	return formation.target.is_empty() and not formation.origin.is_empty() and GameState.Forces.xy(formation.origin).distance_to(GameState.Forces.xy(record.site))<=.001
+
+static func reserve_status_line(snapshot: Dictionary) -> String:
+	var count: int = snapshot.get("count",0)
+	match snapshot.get("state","idle"):
+		"pending":
+			return "%d pending / %ds" % [count,maxi(0,ceili(float(snapshot.get("eta",0.))))]
+		"blocked":
+			return "%d waiting / entry blocked" % count
+		"arrived":
+			return "%d arrived" % count
+	return ""
 
 func land(lane: int) -> void:
 	var host = field.host
@@ -578,17 +614,14 @@ func land(lane: int) -> void:
 		return
 	var id: String = waves.get_item_metadata(waves.selected)
 	var record: Dictionary = field.campaign
-	if id not in record.waves or id in record.participants:
+	var g: Dictionary = host.manager.game_state.formations.get(id,{})
+	if id not in record.waves or id in record.participants or g.get("owner","")!=host.manager.game_state.selected_country_id or not wave_at_site(g,record):
 		return
 	if host.manager.deploy_support(host.key,lane,id):
 		blocked.erase(id)
 		field.feedback = "Wave deployed"
 	else:
-		var g: Dictionary = host.manager.game_state.formations[id]
-		if g.target:
-			field.feedback = "Still traveling"
-			return
-		blocked[id] = "Blocked / "+["West","Mid","East"][lane+1]
+		blocked[id] = "Last attempt failed / "+["West","Mid","East"][lane+1]
 		if field.units.size()+preload("res://src/military/engagement.gd").roster(g).size()>field.unit_limit:
 			field.feedback = "Field capacity reached. Wait for space."
 		elif not host.manager.routes.access(g.owner,record.site.adm0):
@@ -721,10 +754,14 @@ func refresh(dt: float) -> void:
 	var mode := "RTS COMMAND" if not actor else "DIRECT CONTROL"
 	overview.text = mode+"   /   "+overview.text
 	if field.campaign.is_empty():
-		status.text = "RESERVES     %d CP" % obj.command_points[0]
-		hover.set_copy(drawer_toggle,"Reinforcements","%d CP available  /  Show or hide reserves" % obj.command_points[0])
-		if not field.dispatch.is_empty():
-			status.text += "   /   %ds" % ceili(field.eta)
+		var snapshot: Dictionary = field.reinforcement_status() if field.has_method("reinforcement_status") else ({"state":"pending","count":field.dispatch.count,"eta":field.eta} if not field.dispatch.is_empty() else {})
+		var line := reserve_status_line(snapshot)
+		var points := "%d CP" % obj.command_points[0]
+		status.text = points+("   /   "+line if not line.is_empty() else "   /   Reserves")
+		status.tooltip_text = status.text
+		if snapshot.get("state","")=="blocked":
+			status.tooltip_text += "\nWill retry when entry clears."
+		hover.set_copy(drawer_toggle,"Reinforcements",status.tooltip_text+"\nShow or hide reserves")
 		for b in buttons:
 			b.disabled = field.ended or not field.dispatch.is_empty() or buttons[b].cost>obj.command_points[0] or field.units.size()+buttons[b].count>field.unit_limit
 	elif field.host:
@@ -744,7 +781,7 @@ func refresh(dt: float) -> void:
 				support.set_item_metadata(support.item_count-1,id)
 		support.visible = support.item_count>0
 		request_button.visible = support.visible
-		if support.item_count==0 and record.waves.is_empty():
+		if support.item_count==0 and waves.item_count==0:
 			status.text += "   /   None available"
 	var direct: bool = field.orders.first_person and actor and actor.kit.fire
 	control_badge.get_parent().visible = direct and not field.ended
