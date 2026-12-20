@@ -9,6 +9,8 @@ var sample_seconds := 3
 var render_probe := false
 var actor_probe := false
 var no_close_cover := false
+var headless_cpu_probe := false
+var cpu_steps := 60
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -36,10 +38,19 @@ func run() -> void:
 			render_probe = true
 		elif arg == "--actor-probe":
 			actor_probe = true
+		elif arg.begins_with("--cpu-steps="):
+			cpu_steps = clampi(int(arg.get_slice("=",1)),60,300)
+		elif arg == "--headless-cpu-probe":
+			headless_cpu_probe = true
+			actor_probe = true
 		elif arg == "--no-close-cover":
 			no_close_cover = true
 	if not require(count in [72,150,300],"Use --units=72, 150 or 300"):
 		quit(1)
+		return
+	if headless_cpu_probe and graphics:
+		printerr("--headless-cpu-probe requires --headless.")
+		quit(2)
 		return
 	if graphics:
 		root.borderless = true
@@ -108,9 +119,22 @@ func run() -> void:
 	if graphics:
 		await sample("first_person")
 	else:
-		for i in 60:
+		var cpu_times := PackedFloat64Array()
+		var cpu_breakdown := PackedInt64Array()
+		var ticks_before := 0
+		var steps_to_run := cpu_steps if headless_cpu_probe else 60
+		var warmup := clampi(floori(float(steps_to_run)*.25),15,45)
+		for i in steps_to_run:
 			await physics_frame
+			if headless_cpu_probe and i==warmup:
+				cpu_breakdown = script_breakdown()
+				ticks_before = field.field_step
+			var sample_start := Time.get_ticks_usec() if headless_cpu_probe and i>=warmup else 0
 			field._step_field(1./60.)
+			if sample_start>0:
+				cpu_times.append((Time.get_ticks_usec()-sample_start)*.001)
+		if headless_cpu_probe:
+			print_cpu_probe(cpu_times,cpu_breakdown,field.field_step-ticks_before,steps_to_run-warmup)
 	field.direct.handle(key(KEY_W,false))
 	require(lead.position.distance_to(old_pos)>.05,"Direct movement during a live sector did not advance the actor")
 	if graphics:
@@ -131,6 +155,20 @@ func run() -> void:
 		await process_frame
 	print("Sector handoff %s: %d units" % ["failed" if failed else "passed",count])
 	quit(int(failed))
+
+func print_cpu_probe(samples: PackedFloat64Array, before: PackedInt64Array, steps: int, expected: int) -> void:
+	if not require(steps==expected and samples.size()==expected,"Unexpected post-warmup simulation sample count"):
+		return
+	samples.sort()
+	print("HEADLESS_SIM units=%d view=first_person steps=%d median_ms=%.3f p95_ms=%.3f worst_ms=%.3f excludes=draw_gpu,draw_cpu,frame_wait" % [
+		count,steps,percentile(samples,.50),percentile(samples,.95),samples[-1]])
+	var after := script_breakdown()
+	var stats := PackedStringArray()
+	var names := ["tactics","routing","intel","scan","movement","collision","reservation","hud"]
+	for i in names.size():
+		stats.append("%s=%.3f" % [names[i],(after[i]-before[i])*.001/maxi(1,steps)])
+	print("HEADLESS_PROFILES ms_per_simulation_step ", " ".join(stats))
+
 
 func sample(mode: String) -> void:
 	for i in 40:

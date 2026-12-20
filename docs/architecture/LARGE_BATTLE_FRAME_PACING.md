@@ -23,3 +23,29 @@ Changes keep the same fixed-step simulation frequency and terrain/visibility set
 The benchmark kept the 150-unit scenario below 16.7 ms for at least 95% of frames. The valid 300-unit retests reduced the movement section to 5.05–5.10 ms per simulation step versus the 5.44 ms detailed baseline; that is not a demonstrated overall frame-rate gain. A separate run that did not capture first-person input was discarded. The older detailed baseline and the separate no-cover sample expose ordinary run-to-run variation, not guarantees or changes attributable to the terrain detail.
 
 The surface fixture checks legacy bridge and water precedence, painted road over water, and generated surface results against the original numeric pace query. The graphical probe also asserts control and movement, camera/selection restoration, and deterministic close foliage after camera jumps. Results describe short opening deployments, not a guaranteed frame rate for late, overlapping, or larger battles.
+
+## CPU-only first-person diagnostic
+
+Use Godot 4.4.1 headless with disposable user data. This uses the existing
+deterministic sector handoff roster and ordinary first-person movement.
+It draws no native frame. The first 15–45 physics steps are discarded
+depending on sample length, then each synchronous simulation step is timed
+without counting the wait between steps.
+
+    godot --headless --script res://tests/sector_handoff_benchmark.gd -- --units=300 --headless-cpu-probe --cpu-steps=180
+
+Use 72, 150 or 300 units. The optional sample length is clamped to 60–300
+steps; without the probe the original 60-step headless check is unchanged.
+Profiling counters are overlapping (for example routing is partly inside
+AI), so never add them together or use these results as FPS.
+
+Example Windows runs: 135 sampled steps at 150 units gave ~3.5 ms median
+and 11.5 ms p95. At 300 units, repeated runs gave ~7.1–8.1 ms median and
+17.9–22.8 ms p95 without drawing. Existing native 1080p results elsewhere
+in this document remain the reference for real frame times. Compare each
+change on an identical fixture and use a matched native render test to
+learn about GPU or presentation cost, not a different engine by default.
+
+An experimental per-tick nearby-unit range cache preserved query order
+but did not help the same 300-unit workload consistently; the compared
+runs worsened both median and p95. It was not included in production.
