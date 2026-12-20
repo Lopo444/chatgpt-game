@@ -19,6 +19,8 @@ func exercise(field, _source: Dictionary) -> void:
 	actor.global_position=entry
 	field.hud.select_all(actor)
 	toggle(field)
+	field.paused=false
+	field.direct.focus(true)
 	check(field.orders.actor==actor and trial.mobility(actor),"Use real direct input near the live door.")
 	var before: float=field.orders.yaw
 	var was_open: bool=trial.fitted_leaf.is_open

@@ -210,21 +210,28 @@ func profile_reach() -> float:
     return 3.6
 
 
-func request_door(unit: CharacterBody3D) -> bool:
+func _can_request_door(unit: CharacterBody3D) -> bool:
     if retired or _leaves.size()!=2 or not is_instance_valid(_backing) or not is_instance_valid(stock) \
             or not is_instance_valid(unit) or unit!=actor or not unit.possessed:
         return false
     var local := stock.to_local(unit.global_position)
     if absf(local.x)>1.4 or absf(local.z-ESTATE_SIZE.z*.5)>1.9 or absf(local.y)>.9:
         return false
-    pending_door_actor = unit
     return true
 
+
+func request_door(unit: CharacterBody3D) -> bool:
+    if not _can_request_door(unit):
+        return false
+    pending_door_actor = unit
+    return true
 
 func _apply_pending_door(unit: CharacterBody3D) -> void:
     if pending_door_actor!=unit:
         return
-    pending_door_actor = null
+    cancel_door_request()
+    if not _can_request_door(unit):
+        return
     if _leaves.size()!=2 or not is_instance_valid(_backing):
         return
     match PAIRED_BACKING.try_toggle(_leaves[0],_leaves[1],_backing):

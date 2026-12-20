@@ -171,20 +171,30 @@ func profile_entry() -> Rect2:
 func profile_reach() -> float:
     return GRADE.REACH
 
-func request_door(unit: CharacterBody3D) -> bool:
+func _can_request_door(unit: CharacterBody3D) -> bool:
     if retired or not is_instance_valid(fitted_leaf) or not is_instance_valid(stock) \
             or not is_instance_valid(unit) or unit!=actor or not unit.possessed:
         return false
     var p := stock.to_local(unit.global_position)
     if absf(p.x)>2.2 or absf(p.z-profile_size().z*.5)>2.2 or absf(p.y)>.8:
         return false
-    pending_door_actor=unit
     return true
+
+func request_door(unit: CharacterBody3D) -> bool:
+    if not _can_request_door(unit):
+        return false
+    pending_door_actor = unit
+    return true
+
+func cancel_door_request() -> void:
+    pending_door_actor = null
 
 func _apply_pending_door(unit: CharacterBody3D) -> void:
     if pending_door_actor!=unit:
         return
-    pending_door_actor=null
+    cancel_door_request()
+    if not _can_request_door(unit):
+        return
     if not is_instance_valid(fitted_leaf):
         return
     var result: int = fitted_leaf.try_toggle(2|4)

@@ -78,6 +78,7 @@ func exercise(field, _source: Dictionary) -> void:
         and not trial._leaves[1].is_open,"Closed pair stops ordinary first-person movement")
     var clear := await drive_live(field,trial,Vector2(0.,1.),entry_z+1.23,70)
     check(clear.reached,"Step back from the occupied doorway before opening")
+    await check_canceled_door_intents(field,trial,trial._leaves[0])
     field.direct.captured = true
     var e := InputEventKey.new()
     e.keycode = KEY_E

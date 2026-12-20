@@ -55,6 +55,8 @@ func sync() -> void:
 func clear_input(reset_movement := true) -> void:
 	if reset_movement:
 		cancel_slot_request()
+		if field.live_cottage:
+			field.live_cottage.cancel_door_request()
 		movement.clear()
 		turn_keys.clear()
 	held = false

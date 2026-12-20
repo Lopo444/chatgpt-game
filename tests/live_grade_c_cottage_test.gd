@@ -77,6 +77,7 @@ func exercise(field, source: Dictionary) -> void:
         actor.global_position = trial.stock.to_global(Vector3(0.,0.,entry_z+1.65))
         actor.global_position.y = field.terrain_height_at(actor.global_position)+.08
         check(trial.mobility(actor),"Actor owns the scoped door and movement profile")
+        await check_canceled_door_intents(field,trial,trial.fitted_leaf)
         field.direct.captured = true
         var interact:=InputEventKey.new()
         interact.keycode=KEY_E
@@ -217,3 +218,59 @@ func drive_live(field, trial, axis: Vector2, desired: float, steps := 320) -> Di
             break
     print("End local ",trial.stock.to_local(actor.global_position))
     return result
+
+func check_canceled_door_intents(field, trial, leaf) -> void:
+    var was_open: bool = leaf.is_open
+    var e := InputEventKey.new()
+    e.keycode=KEY_E
+    e.pressed=true
+    field.paused=false
+    field.direct.focus(true)
+    check(field.direct.handle(e) and trial.pending_door_actor==actor,"Door focus witness queues real E")
+    field.direct.focus(false)
+    await physics_frame
+    trial.mobility(actor)
+    await physics_frame
+    check(leaf.is_open==was_open and trial.pending_door_actor==null,"Losing focus cancels a queued door without acting")
+    if leaf.is_open!=was_open:
+        trial.request_door(actor)
+        trial.mobility(actor)
+        await physics_frame
+    field.direct.focus(true)
+    var echo := InputEventKey.new()
+    echo.keycode=KEY_E
+    echo.pressed=true
+    echo.echo=true
+    field.direct.handle(echo)
+    trial.mobility(actor)
+    check(leaf.is_open==was_open and trial.pending_door_actor==null,"Held E does not rearm after focus returns")
+    var release := InputEventKey.new()
+    release.keycode=KEY_E
+    field.direct.handle(release)
+    check(field.direct.handle(e) and trial.pending_door_actor==actor,"Fresh E queues again before pause")
+    field.paused=true
+    field.direct.sync()
+    check(trial.pending_door_actor==null,"Pause invalidates the queued door before resume")
+    field.paused=false
+    field.direct.sync()
+    await physics_frame
+    trial.mobility(actor)
+    await physics_frame
+    check(leaf.is_open==was_open and trial.pending_door_actor==null,"Paused door request does not fire on resume")
+    # Keep the original positive test independent, including when stock fails.
+    trial.pending_door_actor=null
+    if leaf.is_open!=was_open:
+        trial.request_door(actor)
+        trial.mobility(actor)
+        await physics_frame
+    field.direct.handle(release)
+
+    var original_position := actor.global_position
+    check(field.direct.handle(e) and trial.pending_door_actor==actor,"Fresh door press queued before leaving range")
+    actor.global_position = trial.stock.to_global(Vector3(0.,0.,trial.profile_size().z*.5+2.65))
+    actor.global_position.y=field.terrain_height_at(actor.global_position)+.08
+    await physics_frame
+    trial.mobility(actor)
+    check(leaf.is_open==was_open and trial.pending_door_actor==null,"Door no longer in reach must not toggle")
+    actor.global_position=original_position
+    field.direct.handle(release)
