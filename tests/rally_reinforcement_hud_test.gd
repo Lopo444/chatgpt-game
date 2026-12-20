@@ -50,6 +50,10 @@ func run() -> void:
 
 func verify_campaign_drawer(field, hud, site: Dictionary, other: Dictionary) -> void:
 	root.size=Vector2i(1280,720)
+	site["adm0"]="blue"
+	var host = preload("res://src/tactical/campaign_field.gd").new()
+	host.manager = GameManager.new()
+	field.host = host
 	hud.waves=OptionButton.new()
 	hud.waves.fit_to_longest_item=false
 	hud.waves.clip_text=true
@@ -103,3 +107,6 @@ func verify_campaign_drawer(field, hud, site: Dictionary, other: Dictionary) -> 
 	hud.refresh_waves(gs,rec)
 	check(hud.waves.item_count==0 and hud.waves.tooltip_text=="" and hud.status.tooltip_text=="" and not hud.entry.visible,
 		"Removing a friendly wave clears its caption and leaves nothing from the enemy.")
+	field.host = null
+	host.manager.free()
+	host.free()

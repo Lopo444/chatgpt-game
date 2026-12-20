@@ -617,7 +617,7 @@ static func reserve_status_line(snapshot: Dictionary) -> String:
 	return ""
 
 func _support_entry_reason(formation: Dictionary, record: Dictionary) -> String:
-	if field.ended or field.operation.retreat[0]:
+	if field.ended or field.operation.retreat[0] or not field.host or String(record.site.get("adm0","")).is_empty():
 		return "Entry unavailable"
 	if not field.host.manager.routes.access(formation.owner,record.site.adm0):
 		return "Land access denied"

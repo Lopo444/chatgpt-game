@@ -119,8 +119,11 @@ func run() -> void:
     check(field.orders.actor==null and state(game,field,key)==prior,"RTS return keeps the same pending participant and roster")
     block=solid_cover(field)
     await sync_world()
-    check(not game.deploy_support(key,lane,SUPPORT) and state(game,field,key)==prior,
-        "Reloaded pending wave still cannot deploy into a blocked entry")
+    field.hud.refresh(1.)
+    field.hud.land(lane)
+    field.hud.refresh(1.)
+    check(state(game,field,key)==prior and field.hud.status.text.contains("Last attempt failed"),
+        "Reloaded pending wave stays pending and reports its manual lane rejection")
     block.queue_free()
     await process_frame
     await sync_world()

@@ -158,9 +158,12 @@ func play(win: bool) -> void:
 		check(point.owner==0,"Occupied BRAVO through normal capture tick")
 		var lost: Dictionary = field.campaign.counters[red_index]
 		field.units[red_index].alive = false # Fixture casualty, reconciled by the live settlement.
+		# Reload is paused; actively step only after the real resume command.
+		game.set_paused(false)
 		field.time_elapsed = Scenario.DURATION-.01
 		field._step_field(1./60.)
-		check(field.ended and field.winner_team==0,"Scenario timer settles control of BRAVO")
+		if not check(field.ended and field.winner_team==0,"Scenario timer settles control of BRAVO"):
+			return
 		game.finish_engagement(id)
 		check(int(game.game_state.last_engagement.losses[1].equipment.get(lost.item,0))==int(lost.amount),"Debrief uses counted equipment losses")
 		check(int(game.game_state.formations[Scenario.LEAD].equipment.rifle_squad)==blue_equipment and int(game.game_state.formations[Scenario.OPPONENT].equipment.rifle_squad)==red_equipment-int(lost.amount),"Survivors and losses carry through to campaign inventory")
