@@ -173,6 +173,30 @@ func run() -> void:
         check(game.is_paused(),"Space pauses the foreground RTS field once")
         host._input(key(KEY_SPACE))
         check(not game.is_paused(),"Space resumes the foreground RTS field once")
+    if not before:
+        # Return to Earth and reopen via the same strategic action used by players.
+        game.set_paused(true)
+        var elapsed: float = field.time_elapsed
+        for node in host.get_children():
+            if node is Button and node.text=="Return to Earth":
+                node.pressed.emit()
+                break
+        await process_frame
+        check(not host.visible and ui.visible and game.is_paused(),"Return to Earth changed pause state")
+        ui.map_view.operations.battle_key = id
+        ui._command("Intercept")
+        await physics_frame
+        await physics_frame
+        check(host.visible and game.is_paused() and field.paused and field.time_elapsed==elapsed,
+            "Strategic reopen resumed a paused fight")
+        field.hud.select_all(one)
+        field._unhandled_input(key(KEY_V))
+        check(field.orders.actor==one,"Failed to stage direct authority before repeated view entry")
+        game.enter_battle(id)
+        check(field.orders.actor==one and game.is_paused(),"Repeated foreground entry dropped direct authority")
+        field.orders.leave()
+        host._input(key(KEY_SPACE))
+        check(not game.is_paused() and not field.paused,"Only an explicit clock command should resume")
     check(game.save_game(1),"A scratch mid-battle save works")
     var ended := preload("res://tests/withdrawal_steps.gd").complete(game,id)
     check(ended and not game.battle_hosts.has(id),"The battle resolves through a real withdrawal")

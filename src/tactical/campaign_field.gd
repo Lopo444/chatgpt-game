@@ -134,7 +134,7 @@ func focus_battle(show_field: bool) -> void:
 	viewport_node.gui_disable_input = not show_field
 	viewport_node.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show_field else SubViewport.UPDATE_DISABLED
 	if show_field:
-		manager.set_paused(false)
+		set_paused(manager.is_paused())
 	manager.battle_view_changed.emit(show_field)
 
 func _physics_process(_delta: float) -> void:

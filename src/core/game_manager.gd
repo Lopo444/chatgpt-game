@@ -470,10 +470,14 @@ func enter_battle(key: String) -> void:
 	if game_state.formations[game_state.battles[key].participants[0]].owner!=game_state.selected_country_id:
 		battle_report.emit("Only the initiating command can control this battle.")
 		return
+	var destination = battle_hosts[key]
+	# A repeat activation is not a map transition or a direct-control exit.
+	if battle_host==destination and destination.visible:
+		return
 	for host in battle_hosts.values():
-		if host.visible:
+		if host!=destination and host.visible:
 			host.focus_battle(false)
-	battle_host = battle_hosts[key]
+	battle_host = destination
 	battle_host.focus_battle(true)
 
 func _close_field(key := "") -> void:
