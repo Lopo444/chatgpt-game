@@ -669,8 +669,12 @@ func tick(dt: float, enemies: Array, navigation: AStarGrid2D, obstacles: Array, 
         replan_cooldown = 2.5
         stuck_seconds = 0.0
 
+        # Explicit ground orders retain the assigned formation endpoint,
+        # including after an unchanged RTS handoff or save/load.
+        var exact := not possessed and team==0 and shelter<0 and task=="Advance" \
+            and intent.is_finite() and intent.is_equal_approx(move_goal)
         var route_result: Variant = battle.call(
-            "replan_unit_route",
+            "replan_ground_order" if exact else "replan_unit_route",
             arrived,
             move_goal,
             kind,

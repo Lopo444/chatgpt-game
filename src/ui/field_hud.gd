@@ -665,6 +665,7 @@ func stop_units() -> void:
 			unit.intent = Vector3.INF
 			unit.autonomy = 0
 			unit.task = "Hold"
+			field.release_route_reservation(unit.tactical_id)
 			unit.path.clear()
 			unit.move_goal = unit.position
 			unit.target = null

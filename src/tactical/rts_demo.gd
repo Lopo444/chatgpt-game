@@ -841,6 +841,27 @@ func replan_unit_route(from: Vector3, to: Vector3, kind: String, unit_id: int = 
 		return route
 	return navigation.reserve_route(unit_id,route,catalog.units[kind].movement_speed,time_elapsed)
 
+# A recovery retry must not use the general planner's nearby endpoint
+# fallback. Keep the old path and claims until the exact route is ready.
+func replan_ground_order(from: Vector3, to: Vector3, kind: String, unit_id: int, _lane: int) -> Array[Vector3]:
+	var grid: AStarGrid2D = navigation.grids.get(kind)
+	var finish: Vector2i = navigation.to_cell(to)
+	if unit_id<1 or unit_id>units.size() or grid==null or not grid.region.has_point(finish) or grid.is_point_solid(finish):
+		return []
+	var u: TacticalUnit = units[unit_id-1]
+	var risk: Dictionary = tactics.risks[u.team] if u.autonomy>0 else {}
+	var route: Array[Vector3] = navigation.route(from,to,kind,0,1,risk)
+	if route.is_empty():
+		if navigation.to_cell(from)!=finish:
+			return []
+	elif navigation.to_cell(route.back())!=finish:
+		return []
+	if route.is_empty() or not route.back().is_equal_approx(to):
+		route.append(to)
+	else:
+		route[route.size()-1] = to
+	return navigation.reserve_route(unit_id,route,u.speed,time_elapsed)
+
 func release_route_reservation(unit_id: int) -> void:
 	navigation.release_unit(unit_id)
 
