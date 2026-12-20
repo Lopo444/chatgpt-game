@@ -8,6 +8,7 @@ const APPROACH := preload("res://src/tactical/generation/structure_approach_surv
 const LEAF := preload("res://src/tactical/generation/structure_hinged_leaf.gd")
 const SHELL := preload("res://src/tactical/generation/structure_collision_profile.gd")
 const BACKING := preload("res://src/tactical/generation/structure_paired_backing.gd")
+const PARTS := preload("res://src/tactical/generation/estate_entry_parts.gd")
 const LOT_NAME := "GeneratedBuilding_69"
 const SEED := 1735689600
 
@@ -194,6 +195,14 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     var doors: Array[StaticBody3D] = []
     doors.assign(assembly.get("leaves",[]))
     var seam := assembly.get("backing") as StaticBody3D
+    var preview := assembly.get("preview") as MeshInstance3D
+    check(preview!=null and preview.get_parent()==apron and preview.get_meta("rural_facade_id")=="v1/estate_cottage",
+        "A locally scaled front-only render shell attaches alongside the pair")
+    if preview:
+        var model := preview.mesh.get_faces()
+        check(not mesh_hit(model,Vector3(0.,1.5,4.4),Vector3(0.,1.5,3.5))
+            and mesh_hit(model,Vector3(0.,1.5,-4.4),Vector3(0.,1.5,-3.5)),
+            "Detached front shell has a true opening while its unchanged opposite door stays baked")
     check(walls!=null and doors.size()==2 and seam!=null,"Detached house, approach and two fitted leaves share the exact field pose")
     if not walls or doors.size()!=2 or not seam:
         if walls:
@@ -305,35 +314,7 @@ func add_estate_review_leaves(parent: Node3D, stock: StaticBody3D, layer: int) -
             break
     if not art:
         return {}
-    var bundle := VILLAGE.new().make_paired_door_preview(6,3.12)
-    if bundle.is_empty():
-        return {}
-    for part: Dictionary in bundle.parts:
-        if part.face!="front":
-            continue
-        var body_mesh := ArrayMesh.new()
-        var arrays: Array = part.mesh.surface_get_arrays(0)
-        var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-        var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-        for i in vertices.size():
-            vertices[i]=(vertices[i]-part.pivot)*art.scale
-        for i in normals.size():
-            normals[i]=(normals[i]/art.scale).normalized()
-        arrays[Mesh.ARRAY_VERTEX]=vertices
-        arrays[Mesh.ARRAY_NORMAL]=normals
-        body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-        if part.role=="backing":
-            backing = BACKING.build(body_mesh,art.position+part.pivot*art.scale,layer)
-            if backing:
-                parent.add_child(backing)
-            continue
-        var open_yaw := PI*.5 if part.role=="leaf_left" else -PI*.5
-        var leaf := LEAF.build(body_mesh,art.position+part.pivot*art.scale,open_yaw,0.,layer)
-        if leaf:
-            parent.add_child(leaf)
-            out.append(leaf)
-    bundle.shell.free()
-    return {"leaves":out,"backing":backing}
+    return PARTS.front_pair(parent,art,layer)
 
 
 func center_headroom(faces: PackedVector3Array, floor_height: float,

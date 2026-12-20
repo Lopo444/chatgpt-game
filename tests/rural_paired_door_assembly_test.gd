@@ -23,6 +23,17 @@ func run() -> void:
                 check_parts(parts,before_keys)
                 check_open_preview(parts)
                 parts.shell.free()
+            var front_only := maker.make_paired_door_preview(recipe,0.,true)
+            expect(not front_only.is_empty() and front_only.parts.size()==3,
+                "A stock-equivalent front-only split keeps the back in the shell")
+            if not front_only.is_empty():
+                var front_keys := SIG.triangle_keys(front_only.shell.mesh)
+                for part: Dictionary in front_only.parts:
+                    expect(part.face=="front","Front-only selection cannot unbake the rear door")
+                    front_keys.append_array(SIG.triangle_keys(part.mesh))
+                front_keys.sort()
+                expect(front_keys==before_keys,"Front-only split preserves both closed authored faces")
+                front_only.shell.free()
         else:
             expect(parts.is_empty(),"Unsupported door recipes do not emit preview parts")
         var after := maker.make(2,false,true,recipe)
