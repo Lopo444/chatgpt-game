@@ -42,11 +42,18 @@ func run() -> void:
 	var ground: Vector3 = witnesses[TacticalTerrainServices.RainSurface.SOFT]
 	var hard: Vector3 = witnesses[TacticalTerrainServices.RainSurface.HARD]
 	var expected := "snow" if land.snow>.3 else ("damp" if land.wet>.3 else "dry")
-	var count := 2 if land.preset=="high" and expected!="damp" else 1
+	var count := 2 if land.preset!="performance" and expected!="damp" else 1
 	var cap := 6 if land.preset=="performance" else (18 if land.preset=="high" else 12)
 	view.global_position = ground+Vector3.UP*9
 	fx.dust(ground,Vector3.FORWARD)
 	check(fx.active_trails==count and fx.live[0].profile==expected,"Correct weather profile and near density")
+	if count==2:
+		var base: Dictionary = fx.live[0]
+		var veil: Dictionary = fx.live[1]
+		check(not base.veil and veil.veil and veil.life>base.life and veil.opacity<base.opacity,
+			"Near dry wakes layer a shorter ground burst below a faint lasting veil")
+		check(veil.node.position.y>base.node.position.y and veil.node.position.z>base.node.position.z,
+			"Secondary wake sits above and behind travel")
 	var effect = fx.live[0]
 	check(effect.node.scale.y < effect.node.scale.x*.57 and effect.node.global_position.y>terrain.surface_height(ground),"Flat plume sits just above rendered grade")
 	check(effect.node.material_override.albedo_color.a==0.,"Soft intro begins transparent")

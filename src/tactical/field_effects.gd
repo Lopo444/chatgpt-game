@@ -352,26 +352,32 @@ func dust(point: Vector3, travel := Vector3.ZERO) -> void:
     elif landscape.climate=="desert":
         weather = "sand"
     var near := detail!="performance" and nearby(point,24.)
-    var count := 2 if detail=="high" and near and weather in ["dry","sand","snow"] else 1
+    var count := 2 if near and weather in ["dry","sand","snow"] else 1
     if trail_texture==null:
         trail_texture = make_trail_texture()
     var profile: Array = TRAIL_PROFILES[weather]
     var flat := Vector3(travel.x,0.,travel.z).normalized()
     var wind := Vector3(landscape.wind.x,0.,landscape.wind.y)*float(landscape.breeze)*.48
     for i in mini(count,mini(cap-active_trails,TRAIL_SHARING_LIMIT-live.size())):
-        var lateral := flat.cross(Vector3.UP)*(-.30 if i==0 else .37)
-        var at := Vector3(point.x,grade,point.z)+lateral
+        # One grounded burst and one translucent, trailing veil near the
+        # player. Both share the age, distance and allocation budget.
+        var veil := i==1
+        var lateral := flat.cross(Vector3.UP)*(-.30 if not veil else .29)
+        var at := Vector3(point.x,grade,point.z)+lateral-flat*(.46 if veil else 0.)
         at.y = terrain.surface_height(at)
-        at.y += .15 if weather in ["damp","wet_road"] else .24
-        var lift := float(profile[3])
-        var velocity := wind*(.68 if weather in ["damp","wet_road"] else 1.)-flat*.28+lateral*.8+Vector3.UP*lift
-        var width := float(profile[1])*(.78 if i==1 else 1.)
+        at.y += .39 if veil else (.15 if weather in ["damp","wet_road"] else .24)
+        var lift := float(profile[3])*(1.25 if veil else 1.)
+        var velocity := wind*(1.32 if veil else (.68 if weather in ["damp","wet_road"] else 1.))-flat*(.44 if veil else .28)+lateral*.8+Vector3.UP*lift
+        var width := float(profile[1])*(1.12 if veil else 1.)
         var color: Color = profile[0]
-        color.a *= .76 if i==1 else (1. if near else .76)
-        emit_piece(ground_trail,at,color,width,velocity,float(profile[2]))
+        if veil:
+            color = color.lightened(.14)
+        color.a *= .47 if veil else (1. if near else .76)
+        emit_piece(ground_trail,at,color,width,velocity,float(profile[2])*(1.33 if veil else 1.))
         active_trails += 1
         var item: Dictionary = live.back()
         item["profile"] = weather
+        item["veil"] = veil
         item["trail_aspect"] = .38 if weather in ["damp","wet_road","grit"] else .54
         item.node.scale = Vector3(width,width*item.trail_aspect,width)
         item.node.material_override.albedo_color.a = 0.
@@ -408,10 +414,10 @@ func advance(dt: float) -> void:
         if node.mesh==plume:
             node.scale = Vector3.ONE*item.size*(1+progress*1.7)
         if node.mesh==ground_trail:
-            var width: float = item.size*(1.+progress*.94)
+            var width: float = item.size*(1.+progress*(1.22 if item.veil else .94))
             node.scale = Vector3(width,width*(item.trail_aspect+progress*.12),width)
             node.position += item.velocity*dt*(1.-.58*progress)
-            node.material_override.albedo_color.a = item.opacity*smoothstep(0.,.15,progress)*(1.-smoothstep(.22,1.,progress))
+            node.material_override.albedo_color.a = item.opacity*smoothstep(0.,.27 if item.veil else .15,progress)*(1.-smoothstep(.22,1.,progress))
             continue
         node.position += item.velocity*dt
         node.material_override.albedo_color.a = item.opacity*minf(1.0,(1-progress)*3)
