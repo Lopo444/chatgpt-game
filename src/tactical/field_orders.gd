@@ -8,6 +8,9 @@ var route_slice := 0
 const SLICES := 5
 const Entry = preload("res://src/tactical/entry_zone.gd")
 const POST_MARGIN := 12.
+const OBJECTIVE_LOAD_COST := 48.
+const OBJECTIVE_LOAD_CAP := 3
+const OBJECTIVE_SWITCH_MARGIN := 18.
 
 func set_mode(field, mode: int) -> void:
 	for u in field.selected:
@@ -78,6 +81,35 @@ var squad_us := 0
 var navigation_us := 0
 var plans := {}
 var cover_claims := {}
+# Squad keys -> objective index. No unit references survive a decision slice.
+var objective_claims: Dictionary = {}
+
+func _squad_before(a: Vector2i,b: Vector2i) -> bool:
+	return a.x<b.x or (a.x==b.x and a.y<b.y)
+
+func objective_snapshot() -> Array:
+	var rows: Array = []
+	var keys := objective_claims.keys()
+	keys.sort_custom(_squad_before)
+	for key: Vector2i in keys:
+		rows.append([key.x,key.y,objective_claims[key]])
+	return rows
+
+func restore_objectives(rows: Variant, max_squads: int, point_count: int) -> void:
+	objective_claims.clear()
+	if not rows is Array:
+		return
+	for index in mini(rows.size(),max_squads):
+		var row: Variant = rows[index]
+		if not row is Array or row.size()!=3:
+			continue
+		var numeric := true
+		for value in row:
+			if (not value is int and not value is float) or not is_finite(float(value)) or floorf(float(value))!=float(value):
+				numeric = false
+				break
+		if numeric and int(row[0]) in [0,1] and int(row[1])>=0 and int(row[2])>=0 and int(row[2])<point_count:
+			objective_claims[Vector2i(int(row[0]),int(row[1]))] = int(row[2])
 
 # Rebuild from live units each decision pass. No persistent second roster.
 func coordinate(field) -> void:
@@ -89,8 +121,11 @@ func coordinate(field) -> void:
 			continue
 		var key := Vector2i(u.team,u.kit.squad)
 		if not plans.has(key):
-			plans[key] = {"lead":u,"threat":null,"pressure":0.0,"count":0,"available":0,"ready":0,"goal":Vector3.INF}
+			plans[key] = {"lead":u,"threat":null,"pressure":0.0,"count":0,"available":0,"ready":0,"free_lead":null,"goal":Vector3.INF}
 		var plan: Dictionary = plans[key]
+		if not u.possessed and u.shelter<0 and not u.intent.is_finite() and (u.team==1 or u.autonomy==2):
+			if plan.free_lead==null or u.tactical_id<plan.free_lead.tactical_id:
+				plan.free_lead = u
 		if u.autonomy==2 and not u.possessed and u.shelter<0:
 			if plan.available==0:
 				plan.lead = u
@@ -105,6 +140,7 @@ func coordinate(field) -> void:
 			if not plan.threat or u.position.distance_squared_to(u.tracked.position)<u.position.distance_squared_to(plan.threat.position):
 				plan.threat = u.tracked
 	secure(field)
+	_assign_objectives(field)
 	squad_us += Time.get_ticks_usec()-before
 
 # One local security squad per captured point while there is a maneuver element.
@@ -344,7 +380,9 @@ func choose(field, u: TacticalUnit) -> Vector3:
 		return cover(field,u,threat)
 	if u.kind=="infantry" and u.suppression<0.18:
 		u.set_posture(0)
-	var lead: TacticalUnit = plan.lead if plan else leader(field,u)
+	var lead: TacticalUnit = plan.get("free_lead") if plan and not u.intent.is_finite() and plan.goal.is_finite() else null
+	if lead==null:
+		lead = plan.lead if plan else leader(field,u)
 	if plan and plan.pressure>0.55*plan.count and not u.tracked:
 		return lead.position+(base-lead.position).normalized()*7
 	if lead!=u and lead.shelter<0 and lead.position.distance_to(u.position)>12:
@@ -357,7 +395,7 @@ func choose(field, u: TacticalUnit) -> Vector3:
 			weakest = minf(weakest,unit.hp/unit.max_hp)
 	if u.kind=="vehicle" and weakest<0.5 and u.tracked and u.tracked.deployed():
 		return u.position
-	if plan and plan.goal.is_finite():
+	if plan and not u.intent.is_finite() and plan.goal.is_finite():
 		goal = plan.goal
 	else:
 		goal = objective(field,lead,base)
@@ -374,6 +412,52 @@ func choose(field, u: TacticalUnit) -> Vector3:
 			goal += (goal-base).normalized().cross(Vector3.UP)*14
 	return goal
 
+# Stable ordering means selection/reinforcement enumeration cannot bias allocation.
+# Occupancy is an advisory cost, not a hard cap; a distant point must still earn
+# the detour. No extra pathfinding jobs are submitted by this allocator.
+func _assign_objectives(field) -> void:
+	var next: Dictionary = {}
+	var loads := [{},{}]
+	var points: Array = field.objectives.objectives
+	var keys := plans.keys()
+	keys.sort_custom(_squad_before)
+	var advances := [can_advance(field,0),can_advance(field,1)]
+	for key: Vector2i in keys:
+		var plan: Dictionary = plans[key]
+		var lead: TacticalUnit = plan.free_lead
+		if lead==null or plan.has("post") or field.operation.retreat[key.x]:
+			continue
+		var base: Vector3 = field.blue_spawn if key.x==0 else field.red_spawn
+		var previous: int = objective_claims.get(key,-1)
+		var best := -1
+		var best_score := INF
+		for index in points.size():
+			var point: Dictionary = points[index]
+			if advances[key.x] and point.owner==key.x:
+				continue
+			var cost := _objective_cost(field,lead,base,point)
+			cost += OBJECTIVE_LOAD_COST*mini(loads[key.x].get(index,0),OBJECTIVE_LOAD_CAP)
+			if index==previous:
+				cost -= OBJECTIVE_SWITCH_MARGIN
+			if cost<best_score:
+				best_score = cost
+				best = index
+		if best>=0:
+			loads[key.x][best] = int(loads[key.x].get(best,0))+1
+			next[key] = best
+			plan.goal = points[best].position
+	objective_claims = next
+
+func _objective_cost(field, lead: TacticalUnit, base: Vector3, point: Dictionary) -> float:
+	var cost: float = lead.position.distance_to(point.position)
+	if field.operation.orders[lead.team]!="Advance":
+		cost += point.position.distance_to(base)*.85
+		if point.owner==lead.team:
+			cost -= 75.
+	if point.owner>=0 and point.owner!=lead.team:
+		cost -= 14.
+	return cost
+
 func objective(field, lead: TacticalUnit, base: Vector3) -> Vector3:
 	var goal := base
 	var score := INF
@@ -381,13 +465,7 @@ func objective(field, lead: TacticalUnit, base: Vector3) -> Vector3:
 	for point in field.objectives.objectives:
 		if advance and point.owner==lead.team:
 			continue
-		var cost: float = lead.position.distance_to(point.position)
-		if field.operation.orders[lead.team]!="Advance":
-			cost += point.position.distance_to(base)*.85
-			if point.owner==lead.team:
-				cost -= 75
-		if point.owner>=0 and point.owner!=lead.team:
-			cost -= 14
+		var cost := _objective_cost(field,lead,base,point)
 		if cost<score:
 			goal = point.position
 			score = cost
