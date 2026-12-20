@@ -18,6 +18,7 @@ var buffers: Array
 # Only the explicit detached assembly path sets this extraction target.
 var _door_parts: Array[Dictionary] = []
 var _split_paired_preview := false
+var _preview_entry_top := 0.
 
 func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0, paint_uv := false) -> void:
     var basis := Basis(Vector3.UP,turn)
@@ -34,30 +35,34 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
 
 ## A detached source assembly only. No published recipe, spawned node,
 ## collider, material or movement is changed by asking for these parts.
-func make_paired_door_preview(recipe: int) -> Dictionary:
+func make_paired_door_preview(recipe: int, entry_top := 0.) -> Dictionary:
     if not RuralFacade.is_valid(recipe) or RuralFacade.profile(recipe,true,false)!=RuralFacade.DOOR_PAIRED:
         return {}
-    var shell := _make(0,false,true,recipe,true,true)
+    var stock_cut := RuralFacade.aperture(RuralFacade.DOOR_PAIRED,true)
+    if not is_finite(entry_top) or (entry_top!=0. and (entry_top<stock_cut.end.y or entry_top>3.40)):
+        return {}
+    var shell := _make(0,false,true,recipe,true,true,entry_top)
     if not shell or _door_parts.size()!=6 or not shell.has_meta("rural_facade_id"):
         if shell:
             shell.free()
         return {}
     var out := {"schema":DOOR_PREVIEW_SCHEMA,"recipe":RuralFacade.identifier(recipe),
         "shell":shell,"parts":_door_parts.duplicate(),
-        "aperture":RuralFacade.aperture(RuralFacade.DOOR_PAIRED,true)}
+        "aperture":_detached_aperture(RuralFacade.DOOR_PAIRED,true,entry_top)}
     _door_parts.clear()
     return out
 
 
 func make(style: int, legacy_finish := true, use_trim := false, recipe := -1,
         roof_variants := true) -> MeshInstance3D:
-    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false)
+    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false,0.)
 
 
 func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
-        roof_variants: bool, split_paired_preview: bool) -> MeshInstance3D:
+        roof_variants: bool, split_paired_preview: bool, entry_top: float) -> MeshInstance3D:
     _door_parts.clear()
     _split_paired_preview = split_paired_preview
+    _preview_entry_top = entry_top if split_paired_preview else 0.
     var authored := use_trim and _load_trim()
     var modular := authored and RuralFacade.is_valid(recipe)
     var design_style := RuralFacade.silhouette_style(recipe) if modular else style
@@ -138,6 +143,7 @@ func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
     if not _split_paired_preview:
         home.mesh = designs[key]
     _split_paired_preview = false
+    _preview_entry_top = 0.
     if authored:
         home.set_meta("authored_village_trim",true)
     if modular:
@@ -231,6 +237,12 @@ func _authored_opening(yaw: float, x: float, doorway: bool, style: int) -> void:
             st.set_normal(frame * normals[i])
             st.add_vertex(frame * (anchor + positions[i]))
 
+static func _detached_aperture(profile: int, door: bool, entry_top: float) -> Rect2:
+    var cut := RuralFacade.aperture(profile,door)
+    if door and profile==RuralFacade.DOOR_PAIRED and entry_top>0.:
+        cut.size.y = entry_top-cut.position.y
+    return cut
+
 func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: int) -> void:
     if doorway and profile==RuralFacade.DOOR_TRANSOM:
         # The original authored transom matches this exact catalog cutout.
@@ -241,7 +253,7 @@ func _recipe_opening(yaw: float, x: float, doorway: bool, profile: int, style: i
         box(Vector3(x,-.1585,4.2155),Vector3(1.69,.683,.387),masonry,yaw)
         box(Vector3(x,-.209,4.504),Vector3(1.69,.582,.208),masonry,yaw)
         return
-    var cut := RuralFacade.aperture(profile,doorway)
+    var cut := _detached_aperture(profile,doorway,_preview_entry_top)
     var w := cut.size.x
     var h := cut.size.y
     var y := cut.get_center().y
@@ -351,7 +363,7 @@ func _recipe_wall(yaw: float, entries: bool, wall: Color, recipe: int) -> void:
     var cursor := -4.0
     for x in [-2.43,0.,2.43]:
         var is_entry: bool = entries and x==0.
-        var cut := RuralFacade.aperture(RuralFacade.profile(recipe,is_entry,not entries),is_entry)
+        var cut := _detached_aperture(RuralFacade.profile(recipe,is_entry,not entries),is_entry,_preview_entry_top)
         var left: float = x+cut.position.x
         var right: float = x+cut.end.x
         _wall_patch(cursor,left,.26,3.66,yaw,wall)

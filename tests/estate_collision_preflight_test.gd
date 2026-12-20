@@ -3,6 +3,7 @@ extends "res://tests/walkin_handoff_diagnostic.gd"
 
 const CATALOG := preload("res://src/tactical/generation/rural_facade_catalog.gd")
 const FIT := preload("res://src/tactical/generation/structure_access_clearance.gd")
+const VILLAGE := preload("res://src/tactical/generation/village_house.gd")
 const LOT_NAME := "GeneratedBuilding_69"
 const SEED := 1735689600
 
@@ -92,22 +93,7 @@ func exercise(field, _first_lot: Dictionary) -> void:
     check(actor_capsule!=null,"Check the building against the real standing infantry collider")
     if not actor_capsule:
         return
-    var lintel_clearance := INF
-    for face: int in [-1,1]:
-        # End the segment outside the closed slab's envelope. This measures
-        # the retained trim and wall, not the door that could later be removed.
-        var profile_clearance := 0.0
-        var previously_open := false
-        for i in range(1,276):
-            var local_h := .01*i
-            var mesh_y := (floor_height+local_h-visual.position.y)/visual.scale.y
-            var blocked := mesh_hit(faces,Vector3(0.,mesh_y,face*4.24),Vector3(0.,mesh_y,face*3.94))
-            if not blocked:
-                previously_open = true
-                profile_clearance = local_h
-            elif previously_open:
-                break
-        lintel_clearance = minf(lintel_clearance,profile_clearance)
+    var lintel_clearance := center_headroom(faces,floor_height,visual.position.y,visual.scale.y)
     var standing_top := actor_body_offset+actor_capsule.height*.5
     check(lintel_clearance>1.7 and lintel_clearance<standing_top,
         "Even after excluding the baked door, the fixed header clips the real standing collider")
@@ -121,7 +107,65 @@ func exercise(field, _first_lot: Dictionary) -> void:
         "Narrow jamb, unsupported raised sill and nonfinite value fail closed")
     print("SECOND_LOT measured_center_clearance_m=%.2f standing_capsule_top_m=%.2f; keep closed" %
         [lintel_clearance,standing_top])
+    var maker := VILLAGE.new()
+    check(maker.make_paired_door_preview(6,NAN).is_empty()
+        and maker.make_paired_door_preview(6,3.55).is_empty()
+        and maker.make_paired_door_preview(6,1.8).is_empty(),
+        "The variant rejects invalid, out-of-wall, and undersized headers")
+    var taller := maker.make_paired_door_preview(6,3.12)
+    check(not taller.is_empty(),"A separate taller header can be generated without enabling this lot")
+    if not taller.is_empty():
+        var new_faces: PackedVector3Array = taller.shell.mesh.get_faces()
+        var headroom := center_headroom(new_faces,floor_height,visual.position.y,visual.scale.y)
+        var width := center_width(new_faces,visual.scale.x)
+        var fitting := Rect2(-width*.5,0.,width,headroom)
+        check(FIT.fits_standing(fitting,actor_capsule,Vector3.UP*actor_body_offset),
+            "Measured taller and wider retained aperture accepts the actual player envelope")
+        check(headroom>2.39 and headroom<2.53 and width>1.18 and width<door_width,
+            "Physical trim, scaling and roof limits remain represented")
+        check(stock.get_child(0)!=taller.shell and not taller.shell.is_inside_tree()
+            and visual.mesh.get_faces()==faces,
+            "The detached version never replaces or alters the generated stock shell")
+        print("SECOND_LOT detached_variant width_m=%.2f headroom_m=%.2f; height guard passes, not enabled" %
+            [width,headroom])
+        taller.shell.free()
     check(field.live_cottage==null,"Survey does not activate stock colliders or the other cottage")
+
+func center_headroom(faces: PackedVector3Array, floor_height: float,
+        mesh_origin_y: float, mesh_scale_y: float) -> float:
+    var lintel_clearance := INF
+    for face: int in [-1,1]:
+        # End the segment outside the closed slab's envelope. This measures
+        # the retained trim and wall, not the door that could later be removed.
+        var profile_clearance := 0.0
+        var previously_open := false
+        for i in range(1,276):
+            var local_h := .01*i
+            var mesh_y := (floor_height+local_h-mesh_origin_y)/mesh_scale_y
+            var blocked := mesh_hit(faces,Vector3(0.,mesh_y,face*4.24),Vector3(0.,mesh_y,face*3.94))
+            if not blocked:
+                previously_open = true
+                profile_clearance = local_h
+            elif previously_open:
+                break
+        lintel_clearance = minf(lintel_clearance,profile_clearance)
+    return lintel_clearance
+
+
+func center_width(faces: PackedVector3Array, mesh_scale_x: float) -> float:
+    # Find independent left/right limits; retain the narrower symmetric span.
+    var shortest := INF
+    for face: float in [-1.,1.]:
+        for side: float in [-1.,1.]:
+            var half_width := 0.
+            for i in range(1,100):
+                var x := i*.01
+                if mesh_hit(faces,Vector3(side*x,1.40,face*4.24),Vector3(side*x,1.40,face*3.94)):
+                    break
+                half_width = x
+            shortest = minf(shortest,half_width)
+    return shortest*2.*mesh_scale_x
+
 
 func mesh_hit(faces: PackedVector3Array, from: Vector3, to: Vector3) -> bool:
     for i in range(0,faces.size(),3):

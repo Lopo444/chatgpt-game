@@ -23,3 +23,13 @@ each recipe have clear center sight lines in an isolated opened visual pose.
 This does not assert the standing actor fits or the whole swing is clear.
 
     godot --headless --script res://tests/rural_paired_door_assembly_test.gd
+
+A caller may request a taller detached paired entry with a bounded optional
+header elevation. The same aperture drives the fixed wall opening, jambs,
+header and the emitted leaf geometry. The default call retains the catalog
+opening; unsupported and nonfinite elevations return no assembly. The
+experimental California estate (3.12 reference elevation) produces a
+measured 1.33 m clear span and 2.45 m retained headroom at actual lot scale.
+The standing clearance check passes this detached variant; the original
+1.91 m generated door remains stock. Terrain connection and open-leaf
+physics have not been qualified on the estate.
