@@ -643,6 +643,7 @@ func request_support() -> void:
 func stop_units() -> void:
 	clear_order_receipt()
 	for unit in field.selected:
+		field.orders.cancel_parked_move(unit)
 		if not unit.seated:
 			field.release_slot(unit.tactical_id-1)
 			unit.intent = Vector3.INF

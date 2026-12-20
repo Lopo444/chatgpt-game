@@ -115,6 +115,8 @@ func run() -> void:
     field._unhandled_input(click)
     check(not other.path.is_empty(),"The right-click input assigned the squadmate a path")
     var planned: Array = other.path.duplicate()
+    var original_lead_id: int = one.tactical_id
+    var lead_remaining: Array = one.path.slice(one.path_index)
     field.hud.refresh(1.)
     await draw_sample("01_command",field)
 
@@ -123,6 +125,11 @@ func run() -> void:
     field._unhandled_input(key(KEY_V))
     check(field.orders.actor==one and field.selected==[one],"V switches to the selected lead unit")
     check(other.path==planned,"Possession preserves other squadmates' orders")
+    if not before:
+        check(not lead_remaining.is_empty() and one.path.is_empty()
+            and game.save_game(3),"Save a valid parked Move while still controlling the lead")
+        check(field.orders.actor==one and one.path.is_empty(),
+            "Saving the parked route does not change live direct authority")
     if before:
         print("BASELINE V leaves campaign paused: ",game.is_paused())
         game.set_paused(true)
@@ -206,6 +213,14 @@ func run() -> void:
     check(game.save_game(2),"A scratch outcome save works")
     if do_render:
         await draw_sample("06_campaign_outcome",null)
+    if not before:
+        var loaded: bool = game.load_game(3)
+        check(loaded and game.battle_hosts.has(id),"Reopen the on-disk campaign saved during a stationary peek")
+        if loaded and game.battle_hosts.has(id):
+            var resumed = game.battle_hosts[id].field
+            var returned: TacticalUnit = resumed.units[original_lead_id-1]
+            check(resumed.orders.actor==null and not returned.possessed and returned.task=="Advance"
+                and returned.path==lead_remaining,"Campaign load restores the exact plain route without inheriting direct control")
     main.free()
     for i in 3:
         await process_frame

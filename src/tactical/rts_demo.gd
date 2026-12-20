@@ -1159,11 +1159,15 @@ func snapshot_field() -> Dictionary:
 		snap.points.append([obj.owner,obj.progress])
 	for u in units:
 		var path := []
-		for i in range(u.path_index,u.path.size()):
-			var p: Vector3 = u.path[i]
+		var parked: Dictionary = orders.parked_move_for(u) if u.possessed else {}
+		var points: Array = u.path if parked.is_empty() else parked.path
+		var first: int = u.path_index if parked.is_empty() else 0
+		var intent: Vector3 = u.intent if parked.is_empty() else parked.intent
+		for i in range(first,points.size()):
+			var p: Vector3 = points[i]
 			path.append([p.x,p.y,p.z])
 		var saved_pos: Vector3 = live_cottage.snapshot_position(u) if live_cottage else u.position
-		snap.units.append({"identity":u.identity,"medical":u.medical.duplicate(),"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy,"task":u.task,"intent":ballistics.pack(u.intent) if u.intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[saved_pos.x,saved_pos.y,saved_pos.z],"hp":u.hp,
+		snap.units.append({"identity":u.identity,"medical":u.medical.duplicate(),"exited":u.exited,"abandoned":u.abandoned,"autonomy":u.autonomy if parked.is_empty() else parked.autonomy,"task":u.task if parked.is_empty() else "Advance","intent":ballistics.pack(intent) if intent.is_finite() else [],"reactive":u.reactive,"shots":u.shots_fired,"pending_motion":u.pending_motion,"carrier":u.carrier,"cargo":u.cargo,"kit":u.kit.snapshot(),"door":u.doorway if u.shelter>=0 else -1,"inside":u.seated,"pos":[saved_pos.x,saved_pos.y,saved_pos.z],"hp":u.hp,
 			"cooldown":u.cooldown_left,"suppression":u.suppression,"stance":u.stance,
 			"scan":maxf(0,u.scan_wait),"retry":maxf(0,u.retry_motion),"retaliate":u.retaliate_time,"auto_route":tactics.recovery.snapshot(u,time_elapsed),
 			"tracked":u.tracked.tactical_id-1 if u.tracked else -1,

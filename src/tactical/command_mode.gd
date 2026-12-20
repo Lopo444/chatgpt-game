@@ -6,6 +6,7 @@ var old_camera: Transform3D
 var old_camera_position: Vector3
 var old_camera_angles: Vector2
 var rts_selection: Array = []
+var _parked_move := {}
 var first_person := false
 const WeaponView = preload("res://src/tactical/weapon_view.gd")
 const ArmView = preload("res://src/tactical/arm_view.gd")
@@ -71,12 +72,40 @@ func install_movement_label() -> void:
 	movement_label.unit=actor
 	field.hud.add_child(movement_label)
 
+# A camera peek is not an explicit Stop. Suspend only an already accepted
+# plain player move, never attack, garrison, aid, or autonomous path work.
+func park_plain_move(unit: TacticalUnit) -> void:
+	_parked_move.clear()
+	if unit.team!=0 or unit.task!="Advance" or unit.attack_move or unit.target or not unit.auto_route.is_empty() \
+			or not unit.intent.is_finite() or unit.path_index>=unit.path.size():
+		return
+	_parked_move = {"id":unit.tactical_id,"serial":unit.movement_serial,
+		"position":unit.position,"revision":field.navigation.revision,"intent":unit.intent,
+		"autonomy":unit.autonomy,"path":unit.path.slice(unit.path_index)}
+	field.release_route_reservation(unit.tactical_id)
+
+func parked_move_for(unit: TacticalUnit) -> Dictionary:
+	if _parked_move.is_empty() or unit!=actor or unit.tactical_id!=_parked_move.id or not unit.deployed() \
+			or unit.shelter>=0 or unit.seated or field.ended or field.operation.retreat[0] \
+			or unit.movement_serial!=_parked_move.serial or field.navigation.revision!=_parked_move.revision:
+		return {}
+	var origin: Vector3 = _parked_move.position
+	var offset := unit.position-origin
+	if Vector2(offset.x,offset.z).length_squared()>.01 or field.navigation.to_cell(origin)!=field.navigation.to_cell(unit.position):
+		return {}
+	return _parked_move
+
+func cancel_parked_move(unit: TacticalUnit) -> void:
+	if actor==unit:
+		_parked_move.clear()
+
 func leave(play_cue := false) -> void:
 	if is_instance_valid(movement_label):
 		movement_label.hide()
 		movement_label.queue_free()
 		movement_label=null
 	if not actor:
+		_parked_move.clear()
 		return
 	if field.live_cottage:
 		field.live_cottage.leave(actor)
@@ -103,6 +132,17 @@ func leave(play_cue := false) -> void:
 	actor.target = null
 	actor.move_goal = actor.position
 	actor.velocity = Vector3.ZERO
+	var resume := parked_move_for(actor)
+	_parked_move = {}
+	if not resume.is_empty():
+		# Same command, current booking window. Do not issue it a second time
+		# or restore the consumed portion of the old waypoint list.
+		actor.path = field.navigation.reserve_route(actor.tactical_id,resume.path,actor.speed,field.time_elapsed)
+		actor.path_index = 0
+		actor.intent = resume.intent
+		actor.move_goal = actor.path.back()
+		actor.task = "Advance"
+		actor.autonomy = resume.autonomy
 	actor = null
 	field.direct.sync()
 	follow = false
@@ -112,7 +152,7 @@ func leave(play_cue := false) -> void:
 	field.camera.global_transform = old_camera
 	field.hud.select_group(rts_selection)
 	rts_selection.clear()
-	field.feedback = "RTS control / %d selected" % field.selected.size()
+	field.feedback = "RTS control / move resumed" if not resume.is_empty() else "RTS control / %d selected" % field.selected.size()
 	if play_cue:
 		field.play_control_cue()
 
@@ -127,6 +167,7 @@ func toggle() -> void:
 		field.feedback = "Select armor or infantry outside a building"
 		return
 	rts_selection = field.selected.duplicate()
+	park_plain_move(unit)
 	field.hud.select_all(unit)
 	field.hud.stop_units()
 	field.boarding = false
@@ -200,6 +241,8 @@ func look(motion: Vector2) -> void:
 	pitch = clampf(pitch-motion.y*speed*vertical,-1.4,1.4)
 
 func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
+	if not axis.is_zero_approx():
+		_parked_move.clear()
 	var delta := Vector3(axis.x,0,axis.y).limit_length().rotated(Vector3.UP,yaw)
 	if actor.kit.vehicle:
 		var state = actor.kit.vehicle
@@ -234,6 +277,8 @@ func drive(axis: Vector2, cursor: Vector2, firing: bool) -> void:
 
 func poll() -> void:
 	field.direct.poll()
+	if not _parked_move.is_empty() and (not actor or parked_move_for(actor).is_empty()):
+		_parked_move.clear()
 
 func command(key: Key) -> void:
 	if actor and actor.kit.fire:
