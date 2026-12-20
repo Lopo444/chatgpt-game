@@ -141,7 +141,7 @@ func run() -> void:
     var render_data := mesh.surface_get_arrays(0)
     var colors: PackedColorArray = render_data[Mesh.ARRAY_COLOR]
     var count := (render_data[Mesh.ARRAY_INDEX] as PackedInt32Array).size()/3
-    check(mesh.get_surface_count()==1 and count<=588 and colors.size()==(render_data[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(),
+    check(mesh.get_surface_count()==1 and count==(588 if fixture_mode else 542) and colors.size()==(render_data[Mesh.ARRAY_VERTEX] as PackedVector3Array).size(),
         "Require exactly one surface, old budget, and per-vertex foliage colors")
     var m := mesh.surface_get_material(0) as StandardMaterial3D
     check(m and m.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED and not m.albedo_texture,

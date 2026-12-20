@@ -132,21 +132,21 @@ def authored():
         shift=rng.uniform(-.14,.15)
         # Low and lopsided branch; silhouette has distinct shoulder and tip.
         # Left and right can fork at different depths and no rim is a flat shelf.
-        shape=[(.09,-.27,.17),(.31,-.92,.10),(.54,-1.04,.005),(.76,-.56,-.08),
-               (1.00,.04,-.215+wing),(.84,.55,-.135),(.59,.97,-.025),(.32,.80,.088)]
+        shape=[(.09,-.23,.13),(.30,-.75,.10),(.51,-1.08,-.036),(.79,-.43,-.115),
+               (1.00,.04,-.257+wing),(.84,.37,-.218),(.53,.97,-.072),(.28,.67,.073)]
         rim=[]
         light=rng.uniform(-.042,.037)
         leaf=(.339+light,.499+light,.285+.46*light)
         for i,(t,k,z) in enumerate(shape):
             lateral=k*width+rng.uniform(-.058,.055)*(1.-t)+shift*t
-            zz=height+z+rng.uniform(-.085,.082)
+            zz=height+z+rng.uniform(-.100,.077)+.075*math.sin(t*4.8+shift*9.5)
             if i in (1,6):zz+=rng.uniform(-.065,.095)
             p=(length*t*c-lateral*s,length*t*s+lateral*c,zz)
             if i==4 and pin:p=(pin[0],pin[1],pin[2] if pin[2] is not None else zz)
             grain=rng.uniform(-.020,.025)+.032*t
             rim.append(add(p,(leaf[0]+grain,leaf[1]+grain*.9,leaf[2]+grain*.54)))
         mid=.45*length
-        dorsal=add((mid*c-shift*s,mid*s+shift*c,height+rng.uniform(.145,.219)),
+        dorsal=add((mid*c-shift*s,mid*s+shift*c,height+rng.uniform(.094,.163)),
                    (leaf[0]+.040,leaf[1]+.047,leaf[2]+.027))
         hidden=add((mid*.88*c+shift*s,mid*.88*s-shift*c,height-rng.uniform(.046,.116)),
                    (leaf[0]-.073,leaf[1]-.083,leaf[2]-.049))
@@ -160,13 +160,13 @@ def authored():
             (math.pi,1.770342,-1.34,.57,.032,(-1.770342,-.11,None)),
             (math.pi*1.5,2.077736,-1.61,.48,-.014,(.06,-2.077736,-2.365))]
     for spec in pinned:spray(*spec)
-    whorls=[(-1.41,1.45,.51,3,.60),(-.82,1.44,.49,5,.22),(-.17,1.27,.47,5,.65),
-            (.45,1.06,.39,4,.11),(1.12,.80,.31,4,.78),(1.73,.57,.215,3,.40)]
+    whorls=[(-1.41,1.41,.44,3,.60),(-.82,1.40,.46,5,.22),(-.17,1.26,.39,4,.65),
+            (.45,1.05,.34,4,.11),(1.12,.79,.28,3,.78),(1.73,.55,.198,3,.40)]
     for j,(level,r,w,n,phase) in enumerate(whorls):
         for i in range(n):
             yaw=i*math.tau/n+phase+rng.uniform(-.36,.36)
             reach=r*rng.uniform(.81,1.21)
-            height=level+rng.uniform(-.26,.24)
+            height=level+rng.uniform(-.36,.31)+.105*math.sin(yaw*2.4+j)
             spray(yaw,reach,height,w*rng.uniform(.76,1.23),rng.uniform(-.087,.10))
     mesh=bpy.data.meshes.new('Crown');mesh.from_pydata(points,[],faces);mesh.update()
     layer=mesh.color_attributes.new(name='Field',type='BYTE_COLOR',domain='POINT')
@@ -183,10 +183,11 @@ def authored():
 
 if MODE!='baseline':
     ob=authored()
-    if MODE in ('final','verified'):
+    if MODE in ('final','verified','asset_only'):
         bpy.ops.object.select_all(action='DESELECT');ob.select_set(True);bpy.context.view_layer.objects.active=ob
         bpy.context.preferences.filepaths.save_version=0
         bpy.ops.wm.save_as_mainfile(filepath=path(ROOT,'assets','source','blender','terrain','ter_crown_opaque_v01.blend'),compress=True)
         bpy.ops.export_scene.gltf(filepath=path(ROOT,'assets','models','terrain','ter_crown_opaque_v01.glb'),use_selection=True,export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_active_vertex_color_when_no_material=True)
-    stand(ob)
-    render('crown_'+MODE)
+    if MODE!='asset_only':
+        stand(ob)
+        render('crown_'+MODE)

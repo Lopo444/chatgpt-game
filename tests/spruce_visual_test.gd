@@ -29,7 +29,7 @@ func smoke() -> void:
         if material.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
             has_cutout = true
             check(material.albedo_texture.get_width() == 1024, "Unexpected needle atlas size")
-    check(tris<=950 and has_cutout, "Budget or masked material regression")
+    check(tris==920 and has_cutout, "Budget or masked material regression")
     asset.free()
     for row in [["small","temperate",81210], ["huge","forest",81213],
             ["large","snow",81212], ["small","desert",81215]]:
