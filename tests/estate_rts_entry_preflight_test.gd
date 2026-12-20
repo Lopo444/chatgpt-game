@@ -1,8 +1,8 @@
 extends "res://tests/live_estate_native_controller_test.gd"
 
 const CLEAR := preload("res://src/tactical/generation/structure_traversal_clearance.gd")
-const SLOTS := preload("res://src/tactical/generation/indoor_interaction_slots.gd")
-const WALKIN_FIXTURE := preload("res://src/tactical/generation/cottage_walkin_fixture.gd")
+const POINTS := preload("res://src/tactical/generation/estate_traversal_points.gd")
+const ROOM_CAPACITY := preload("res://src/tactical/generation/indoor_route_capacity.gd")
 
 func check_estate_hits(field, trial, opened: bool) -> void:
 	super.check_estate_hits(field,trial,opened)
@@ -42,17 +42,32 @@ func check_estate_hits(field, trial, opened: bool) -> void:
 	var size: Vector3 = trial.profile_size()
 	var lot := Vector2(trial.stock.position.x,trial.stock.position.z)
 	var layout := ESTATE.ROOM.furnish(Vector2(size.x,size.z),ESTATE.SEED,lot)
-	var rows := SLOTS.build({"version":WALKIN_FIXTURE.VERSION,"size":size,"door_x":0.,"layout":layout},
-		"estate-69",top,true)
+	var rows := POINTS.build(layout,"estate-69",size,top,true)
+	check(POINTS.build(layout,"estate-69",size,top,false).is_empty(),"Unregistered plans yield no traversal descriptor")
 	var clear := 0
+	var provisioned: Array[Dictionary] = []
 	for row in rows:
-		var hold: Vector3 = row.hold
-		var approach: Vector3 = row.approach
-		var aisle := Vector3(0.,top,approach.z)
-		var route := PackedVector3Array([sill[0],sill[1],pose*aisle,pose*approach,pose*hold])
+		var route := POINTS.world_route(row.local_route,pose)
 		if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
 			route.reverse()
 			if CLEAR.can_traverse(space,route,capsule,offset,mask,omit):
 				clear += 1
+				var local := PackedVector2Array()
+				for waypoint_3d: Vector3 in row.local_route:
+					local.append(Vector2(waypoint_3d.x,waypoint_3d.z))
+				provisioned.append({"id":row.slot.id,"route":local})
 	check(clear>0,"At least one authored candidate is reachable in both directions on the real fitted estate")
 	print("Estate RTS preflight bidirectional_candidates=",clear," of ",rows.size())
+	var occupancy := ROOM_CAPACITY.new()
+	var assigned: Array[Dictionary] = []
+	# Loop bounded only by the number of physically audited spots.
+	for attempt in range(1,provisioned.size()+1):
+		var chosen: Dictionary = occupancy.reserve(attempt,provisioned,capsule.radius)
+		if chosen.is_empty():
+			break
+		assigned.append(chosen)
+	check(assigned.size()>=2,"At least two independent estate positions leave every booked exit clear")
+	if not assigned.is_empty():
+		check(occupancy.release(1) and not occupancy.reserve(99,provisioned,capsule.radius).is_empty(),
+			"Leaving the estate makes room on a certified path")
+	print("Estate route-derived fit: assigned=",assigned.size()," from ",provisioned.size()," preflighted routes")
