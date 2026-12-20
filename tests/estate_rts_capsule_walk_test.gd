@@ -129,6 +129,11 @@ func exercise(field, _source: Dictionary) -> void:
 			print("Estate paused UI round trip=",complete," interior=",ui.saw_inside," returned early=",return_test)
 			ui.free()
 			return
+		var marker: MeshInstance3D = ui.staging_marker
+		var local_marker: Vector3 = trial.stock.to_local(marker.global_position) if is_instance_valid(marker) else Vector3.INF
+		check(is_instance_valid(marker) and marker.visible and absf(local_marker.x)<.01
+			and is_equal_approx(local_marker.z,front+1.24) and marker.get_child_count()==0,
+			"Staging hint marks the certified approach center without a collider")
 		ui.action.pressed.emit()
 		for i in 3:
 			await physics_frame

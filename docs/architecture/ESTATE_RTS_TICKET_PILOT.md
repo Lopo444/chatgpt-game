@@ -56,3 +56,8 @@ headless farm-kitchen fixture admitted three positions from four
 individually passable routes, and releasing a hold allowed a new
 assignment. This remains an estimate for the exact furnished review;
 the current native walkthrough still moves one character at a time.
+
+The optional review can mark the certified center of the entry ramp
+with a small cyan ring. The marker is projected onto actual floor/ramp
+collision in the physics tick and hidden during a walking ticket.
+It does not add any collider, move a unit, or make a route eligible.

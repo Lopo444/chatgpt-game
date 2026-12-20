@@ -8,6 +8,8 @@ var queued_actor: WeakRef
 var cancel_queued := false
 var action: Button
 var notice: Label
+const STAGING_MARKER := preload("res://src/tactical/generation/estate_review_staging_marker.gd")
+var staging_marker: MeshInstance3D
 const WALK_FLAG := "--estate-review-walk-ticket"
 const LOCK := &"estate_review_rts_motion"
 const GAME := preload("res://tools/estate_review_game_manager.gd")
@@ -97,13 +99,33 @@ func _physics_process(_dt: float) -> void:
 	var actor: Object=queued_actor.get_ref()
 	queued_actor=null
 	if not is_instance_valid(actor) or field.orders.actor or field.selected.size()!=1 \
-			or field.selected[0]!=actor or not bridge.stage(field):
-		notice.text="Entry not staged: select one ready infantry at the clear, open estate door."
+			or field.selected[0]!=actor:
+		notice.text="Entry not staged: select one infantry first."
+		return
+	_refresh_staging_marker(actor as TacticalUnit)
+	if not bridge.stage(field):
+		notice.text="Entry not staged: place one infantry on the cyan marker at the open door." if is_instance_valid(staging_marker) and staging_marker.visible else "Entry not staged: select one ready infantry at the clear, open estate door."
 		return
 	action.text="Review: cancel staged entry"
 	notice.text="Entry ticket ready. Assessed room fit: %d. This review moves one unit." % int(bridge.ticket.geometry_fit)
 	if walk: notice.text += " Use the paused walk button."
 
+
+func _refresh_staging_marker(actor: TacticalUnit) -> void:
+	var at := STAGING_MARKER.certified_point(field.live_cottage,actor)
+	if not at.is_finite():
+		if is_instance_valid(staging_marker):
+			staging_marker.hide()
+		return
+	if not is_instance_valid(staging_marker):
+		staging_marker = STAGING_MARKER.create()
+		field.add_child(staging_marker)
+	staging_marker.global_position = at
+	staging_marker.show()
+
+func _exit_tree() -> void:
+	if is_instance_valid(staging_marker):
+		staging_marker.queue_free()
 
 func _walk_pressed() -> void:
 	if running:
@@ -153,6 +175,8 @@ func _start_walk() -> void:
 	returning=false
 	return_button.disabled=false
 	action.disabled=true
+	if is_instance_valid(staging_marker):
+		staging_marker.hide()
 	notice.text="Review walking in and back out. Save and load are unavailable."
 	set_physics_process(true)
 
