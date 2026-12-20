@@ -59,3 +59,16 @@ The actual isolated estate also passed normal first-person travel in and
 out, table collision, paired-door operation, and safe release. There are
 no changes to other buildings, regular games or saves; no window
 transparency or inventory behavior is added by this option.
+
+## Furnished-only glazing preview
+
+`--estate-furnished-glazing` works only alongside a successfully fitted
+`--estate-generated-furnishings` review. The estate preview omits just
+the opaque procedural panes and retains every jamb, transom and mullion.
+Ten panes replace them with twenty triangles in one surface, reusing the
+shared angle-aware shader. There are no new textures, shadows, navigation or
+collision shapes. Without a successfully fitted real room the original
+opaque panes are not removed. The real game window hit rules are unchanged.
+Godot headless verified the ten non-mullion opening samples from both
+directions and the ordinary controller through the furnished estate. This
+is geometry/physics verification, not a native rendered-lighting claim.

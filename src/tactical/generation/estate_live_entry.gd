@@ -4,6 +4,7 @@ const REVIEW_SESSION := &"meridian_estate_isolated_walkthrough"
 const ESTATE_FLAG := "--live-estate-entry"
 const ESTATE_HIT_FLAG := "--estate-profile-hits"
 const ESTATE_FURNISH_FLAG := "--estate-generated-furnishings"
+const ESTATE_GLASS_FLAG := "--estate-furnished-glazing"
 const ESTATE_NAME := "GeneratedBuilding_69"
 const ESTATE_SIZE := Vector3(7.411929,5.913237,6.456579)
 const ESTATE_CENTER := Vector3(13.04759,-2.678726,146.4474)
@@ -128,7 +129,8 @@ func prepare_estate(field) -> bool:
     bridge.shape = lip
     bridge.position = Vector3(0.,floor_y-.10,threshold-.12)
     compound.add_child(bridge)
-    var built := ESTATE_PARTS.front_pair(compound,art,LAYER)
+    var clear_glass := is_instance_valid(furniture_visual) and ESTATE_GLASS_FLAG in OS.get_cmdline_user_args()
+    var built := ESTATE_PARTS.front_pair(compound,art,LAYER,clear_glass)
     if built.is_empty():
         compound.free()
         return _skip("front visual or leaf asset failed validation")
@@ -136,6 +138,22 @@ func prepare_estate(field) -> bool:
     preview.layers = art.layers
     field.add_child(compound)
     compound.global_transform = body.global_transform
+    if clear_glass:
+        var windows: Array[Dictionary] = []
+        for row: Dictionary in built.glass_apertures:
+            var side: bool = row.face in ["left","right"]
+            var scale := Vector2(art.scale.z if side else art.scale.x,art.scale.y)
+            var offset := Vector2(art.position.z if side else art.position.x,art.position.y)
+            var rect: Rect2 = row.rect
+            windows.append({"id":row.id,"face":row.face,"kind":"window",
+                "rect":Rect2(rect.position*scale+offset,rect.size*scale)})
+        var panes := GLAZING.build(furniture_visual,ESTATE_SIZE,windows,true,.20,.155)
+        if not panes or windows.size()!=10:
+            if panes:
+                panes.free()
+            compound.free()
+            return _skip("verified furnished window batch could not be built")
+        compound.add_child(panes)
     var leaves: Array[StaticBody3D] = []
     leaves.assign(built.leaves)
     if PAIRED_BACKING.try_toggle(leaves[0],leaves[1],built.backing)!=LEAF.Toggle.CLOSED:

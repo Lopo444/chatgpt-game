@@ -20,6 +20,7 @@ var _door_parts: Array[Dictionary] = []
 var _split_paired_preview := false
 var _preview_entry_top := 0.
 var _front_preview_only := false
+var _clear_glass_preview := false
 
 func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0, paint_uv := false) -> void:
     var basis := Basis(Vector3.UP,turn)
@@ -36,13 +37,13 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
 
 ## A detached source assembly only. No published recipe, spawned node,
 ## collider, material or movement is changed by asking for these parts.
-func make_paired_door_preview(recipe: int, entry_top := 0., front_only := false) -> Dictionary:
+func make_paired_door_preview(recipe: int, entry_top := 0., front_only := false, clear_glazing := false) -> Dictionary:
     if not RuralFacade.is_valid(recipe) or RuralFacade.profile(recipe,true,false)!=RuralFacade.DOOR_PAIRED:
         return {}
     var stock_cut := RuralFacade.aperture(RuralFacade.DOOR_PAIRED,true)
     if not is_finite(entry_top) or (entry_top!=0. and (entry_top<stock_cut.end.y or entry_top>3.40)):
         return {}
-    var shell := _make(0,false,true,recipe,true,true,entry_top,front_only)
+    var shell := _make(0,false,true,recipe,true,true,entry_top,front_only,clear_glazing)
     if not shell or _door_parts.size()!=(3 if front_only else 6) or not shell.has_meta("rural_facade_id"):
         if shell:
             shell.free()
@@ -51,20 +52,23 @@ func make_paired_door_preview(recipe: int, entry_top := 0., front_only := false)
         "shell":shell,"parts":_door_parts.duplicate(),"front_only":front_only,
         "aperture":_detached_aperture(RuralFacade.DOOR_PAIRED,true,entry_top)}
     _door_parts.clear()
+    if clear_glazing:
+        out["glass_apertures"] = _glazing_rows(recipe)
     return out
 
 
 func make(style: int, legacy_finish := true, use_trim := false, recipe := -1,
         roof_variants := true) -> MeshInstance3D:
-    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false,0.,false)
+    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false,0.,false,false)
 
 
 func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
-        roof_variants: bool, split_paired_preview: bool, entry_top: float, front_only: bool) -> MeshInstance3D:
+        roof_variants: bool, split_paired_preview: bool, entry_top: float, front_only: bool, clear_glazing: bool) -> MeshInstance3D:
     _door_parts.clear()
     _split_paired_preview = split_paired_preview
     _preview_entry_top = entry_top if split_paired_preview else 0.
     _front_preview_only = split_paired_preview and front_only
+    _clear_glass_preview = split_paired_preview and clear_glazing
     var authored := use_trim and _load_trim()
     var modular := authored and RuralFacade.is_valid(recipe)
     var design_style := RuralFacade.silhouette_style(recipe) if modular else style
@@ -147,6 +151,7 @@ func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
     _split_paired_preview = false
     _preview_entry_top = 0.
     _front_preview_only = false
+    _clear_glass_preview = false
     if authored:
         home.set_meta("authored_village_trim",true)
     if modular:
@@ -323,12 +328,30 @@ func _save_door_part(previous: SurfaceTool, yaw: float, role: String, pivot: Vec
     _door_parts.append({"role":role,"face":"front" if is_zero_approx(yaw) else "back",
         "pivot":Basis(Vector3.UP,yaw)*pivot,"mesh":part})
 
+## Reference-space glazing rectangles exactly cover the original visible panes.
+## Keep them detached from the default render cache and all physics profiles.
+static func _glazing_rows(recipe: int) -> Array[Dictionary]:
+    var out: Array[Dictionary] = []
+    for face in 4:
+        for slot in 3:
+            if face%2==0 and slot==1:
+                continue
+            var at: float = [-2.43,0.,2.43][slot]
+            var tangential := -at if face in [1,2] else at
+            var shape := RuralFacade.aperture(RuralFacade.profile(recipe,false,face%2!=0),false)
+            var rect := Rect2(tangential-(shape.size.x-.105)*.5,
+                shape.get_center().y-(shape.size.y-.083)*.5,shape.size.x-.105,shape.size.y-.083)
+            var side: String = ["front","right","rear","left"][face]
+            out.append({"id":"estate_%s_%d"%[side,slot],"kind":"window","face":side,"rect":rect})
+    return out
+
 func _recipe_window(yaw: float, x: float, cut: Rect2, profile: int, trim: Color) -> void:
     var y := cut.get_center().y
     var h := cut.size.y
     var w := cut.size.x
     var glass := Color(.16,.24,.26,.21)
-    box(Vector3(x,y,3.816),Vector3(w-.105,h-.083,.034),glass,yaw)
+    if not _clear_glass_preview:
+        box(Vector3(x,y,3.816),Vector3(w-.105,h-.083,.034),glass,yaw)
     # Three discernible glazing patterns: sash, tall transom and three lights.
     if profile==RuralFacade.WINDOW_NARROW:
         box(Vector3(x,y+.15,3.876),Vector3(w-.115,.057,.046),trim,yaw,0.,true)

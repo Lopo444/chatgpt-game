@@ -6,14 +6,14 @@ const LEAF := preload("res://src/tactical/generation/structure_hinged_leaf.gd")
 const BACKING := preload("res://src/tactical/generation/structure_paired_backing.gd")
 const CATALOG := preload("res://src/tactical/generation/rural_facade_catalog.gd")
 
-static func front_pair(parent: Node3D, art: MeshInstance3D, layer: int) -> Dictionary:
+static func front_pair(parent: Node3D, art: MeshInstance3D, layer: int, clear_glazing := false) -> Dictionary:
     if not is_instance_valid(parent) or not is_instance_valid(art) or not art.mesh \
             or not art.scale.is_finite() or not art.position.is_finite() \
             or minf(art.scale.x,minf(art.scale.y,art.scale.z))<=.0 \
             or not art.rotation.is_zero_approx() \
             or art.get_meta("rural_facade_id","")!=CATALOG.identifier(6):
         return {}
-    var bundle := VILLAGE.new().make_paired_door_preview(6,3.12,true)
+    var bundle := VILLAGE.new().make_paired_door_preview(6,3.12,true,clear_glazing)
     if bundle.is_empty():
         return {}
     # Stage everything unattached. If one part fails, callers receive no
@@ -52,7 +52,8 @@ static func front_pair(parent: Node3D, art: MeshInstance3D, layer: int) -> Dicti
         parent.add_child(leaf)
     parent.add_child(backing)
     parent.add_child(preview)
-    return {"leaves":leaves,"backing":backing,"preview":preview}
+    return {"leaves":leaves,"backing":backing,"preview":preview,
+        "glass_apertures":bundle.get("glass_apertures",[])}
 
 
 static func baked_part(part: Dictionary, scale: Vector3) -> ArrayMesh:

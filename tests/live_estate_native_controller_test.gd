@@ -1,4 +1,5 @@
 extends "res://tests/live_grade_c_cottage_test.gd"
+const VILLAGE_GLASS := preload("res://src/tactical/generation/village_house.gd")
 const ESTATE := preload("res://src/tactical/generation/estate_live_entry.gd")
 
 func run() -> void:
@@ -129,6 +130,36 @@ func check_generated_furnishing(trial) -> void:
     var art := trial.shell.get_node_or_null("GeneratedEstateFurnishings") as MeshInstance3D
     var wanted := ESTATE.ESTATE_FURNISH_FLAG in OS.get_cmdline_user_args()
     check(is_instance_valid(art)==wanted,"Generated furnishing is explicitly opt-in")
+    var panes := trial.shell.get_node_or_null("VerifiedInteriorGlazing") as MeshInstance3D
+    var glass_enabled := wanted and ESTATE.ESTATE_GLASS_FLAG in OS.get_cmdline_user_args()
+    check(is_instance_valid(panes)==glass_enabled,"Clear panes require both a generated interior and a separate explicit flag")
+    if panes:
+        check(panes.mesh.get_surface_count()==1 and panes.mesh.surface_get_array_len(0)==60
+            and panes.get_child_count()==0 and panes.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+            "Ten windows use one shared visual surface of twenty triangles and no colliders")
+        var rendered := trial.shell.get_node("EstateFrontEntryPreview") as MeshInstance3D
+        var rendered_faces := rendered.mesh.get_faces()
+        var stock_visual: MeshInstance3D
+        for child in trial.stock.get_children():
+            if child is MeshInstance3D and child.get_meta("rural_facade_id","")=="v1/estate_cottage":
+                stock_visual = child
+                break
+        var stock_faces := stock_visual.mesh.get_faces()
+        var passes := 0
+        for row: Dictionary in VILLAGE_GLASS._glazing_rows(6):
+            var rect: Rect2 = row.rect
+            var x := rect.get_center().x-rect.size.x*.22
+            var y := rect.get_center().y-rect.size.y*.20
+            var normal: Vector3 = {"front":Vector3.BACK,"rear":Vector3.FORWARD,
+                "left":Vector3.LEFT,"right":Vector3.RIGHT}[row.face]
+            var tangent := Vector3.BACK if row.face in ["left","right"] else Vector3.RIGHT
+            var point := tangent*x+Vector3.UP*y
+            var outer := point+normal*4.23
+            var inner := point+normal*3.61
+            if ray_has_triangle(stock_faces,outer,inner) and not ray_has_triangle(rendered_faces,outer,inner)                     and not ray_has_triangle(rendered_faces,inner,outer):
+                passes += 1
+        check(passes==10,"All ten windows retain both-sided view through their non-mullion sample")
+        print("Estate furnished visual windows: ",passes,"/10 opaque stock, open reveal in both directions")
     if not wanted or not is_instance_valid(art):
         return
     var table: CollisionShape3D
@@ -162,3 +193,9 @@ func check_generated_furnishing(trial) -> void:
     check(matched,"The normal possessed capsule contacts the rendered table, not an invisible wall")
     print("Estate generated furniture variant=",art.get_meta("validated_plan")," shapes=",count,
         " normal_capsule_hit_table=",matched)
+
+func ray_has_triangle(faces: PackedVector3Array, a: Vector3, b: Vector3) -> bool:
+    for i in range(0,faces.size(),3):
+        if Geometry3D.segment_intersects_triangle(a,b,faces[i],faces[i+1],faces[i+2])!=null:
+            return true
+    return false
