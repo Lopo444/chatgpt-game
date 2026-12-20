@@ -150,3 +150,18 @@ func finish_exit(field, actor: TacticalUnit) -> bool:
 func _matches(actor: TacticalUnit) -> bool:
 	return is_instance_valid(actor) and actor.tactical_id==ticket.actor_id and actor.get_instance_id()==ticket.instance \
 		and actor.deployed() and not actor.possessed and actor.shelter<0 and is_instance_valid(ticket.site.get_ref())
+
+## Cancel only the owned ingress after the caller has physically walked back.
+func finish_ingress_return(field, actor: TacticalUnit) -> bool:
+	if phase!=1 or not _matches(actor) or not Engine.is_in_physics_frame() or not ESTATE.estate_eligible(field):
+		return false
+	var profile = field.live_cottage
+	if not is_instance_valid(profile) or profile.retired or profile.stock!=ticket.site.get_ref() \
+			or not is_instance_valid(profile.shell) or profile.overlaps_stock(actor) \
+			or profile.stock.to_local(actor.global_position).z<=profile.profile_size().z*.5+.57 \
+			or not portal.is_owned(ticket.token,ticket.actor_id,ticket.instance) or not binding.release(actor,true):
+		return false
+	portal.release(ticket.token,ticket.actor_id,ticket.instance,true)
+	ticket.clear()
+	phase=0
+	return true

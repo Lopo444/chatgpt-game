@@ -97,18 +97,36 @@ func exercise(field, _source: Dictionary) -> void:
 			check(ui.running==actor and field.has_meta(ui.LOCK) and not field.is_physics_processing()
 				and not review_manager.save_game(3) and not review_manager.load_game(3),
 				"Paused walk owns motion exclusively and blocks actual save/load")
+			var return_test := "--estate-review-return-test" in OS.get_cmdline_user_args()
+			if return_test:
+				var reached_threshold := false
+				for i in 260:
+					await physics_frame
+					var p: Vector3 = trial.stock.to_local(actor.global_position)
+					if ui.bridge.phase==1 and p.z<front-.18:
+						reached_threshold=true
+						break
+				check(reached_threshold,"Ingress interrupted after crossing actual doorway, before interior hold")
+				ui.return_button.pressed.emit()
+				for i in 3:
+					await physics_frame
+				check(ui.returning and ui.running==actor and ui.bridge.phase==1 and ui.bridge.binding.owns(actor)
+					and ui.bridge.portal.is_owned(ui.bridge.ticket.token,actor.tactical_id,actor.get_instance_id())
+					and field.has_meta(ui.LOCK) and not review_manager.save_game(3),
+					"Cancellation retains exclusive lease, capsule and save lock")
 			var complete := false
 			for i in 650:
 				await physics_frame
 				if not ui.running:
 					complete=true
 					break
-			check(complete and ui.saw_inside and not trial.overlaps_stock(actor)
+			check(complete and ui.saw_inside!=return_test and not trial.overlaps_stock(actor)
 				and not field.has_meta(ui.LOCK) and actor.collision_mask==mask_before_staging
 				and not actor.get_collision_exceptions().has(trial.stock)
-				and ui.notice.text=="Review walk complete. Unit returned outside.",
+				and ui.notice.text==("Review cancelled safely. Unit returned to start." if return_test else "Review walk complete. Unit returned outside.")
+				and (not return_test or actor.global_position.distance_to(ui.start)<.20),
 				"Actual UI walks into the fitted estate then restores outside")
-			print("Estate paused UI round trip=",complete," interior=",ui.saw_inside)
+			print("Estate paused UI round trip=",complete," interior=",ui.saw_inside," returned early=",return_test)
 			ui.free()
 			return
 		ui.action.pressed.emit()

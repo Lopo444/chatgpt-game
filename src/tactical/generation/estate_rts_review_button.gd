@@ -12,6 +12,9 @@ const WALK_FLAG := "--estate-review-walk-ticket"
 const LOCK := &"estate_review_rts_motion"
 const GAME := preload("res://tools/estate_review_game_manager.gd")
 var walk: Button
+var return_button: Button
+var returning := false
+var return_queued := false
 var walk_queued := false
 var running: TacticalUnit
 var path := PackedVector3Array()
@@ -52,6 +55,11 @@ func _ready() -> void:
 		walk.text="Review: walk in and out (paused)"
 		container.add_child(walk)
 		walk.pressed.connect(_walk_pressed)
+		return_button=Button.new()
+		return_button.text="Review: return to start"
+		return_button.disabled=true
+		container.add_child(return_button)
+		return_button.pressed.connect(_return_pressed)
 	notice=Label.new()
 	notice.add_theme_color_override("font_shadow_color",Color.BLACK)
 	container.add_child(notice)
@@ -141,6 +149,8 @@ func _start_walk() -> void:
 	waypoint=0
 	step_budget=650
 	saw_inside=false
+	returning=false
+	return_button.disabled=false
 	action.disabled=true
 	notice.text="Review walking in and back out. Save and load are unavailable."
 	set_physics_process(true)
@@ -148,19 +158,49 @@ func _start_walk() -> void:
 func _step_walk() -> void:
 	var profile = field.live_cottage
 	if not is_instance_valid(profile) or profile.retired or not is_instance_valid(profile.shell) \
+			or not is_instance_valid(profile.stock) or not profile.stock.global_transform.is_equal_approx(profile.certified_transform) \
+			or not profile.shell.global_transform.is_equal_approx(profile.certified_transform) \
 			or not field.paused or field.orders.actor or not running.deployed():
 		_hold_walk("Review interrupted; movement and release are locked.")
 		return
+	if not is_instance_valid(profile._backing) or profile._backing.collision_layer!=0 \
+			or profile._leaves.size()!=2:
+		_hold_walk("Doorway is unsafe; movement and release remain locked.")
+		return
+	for leaf in profile._leaves:
+		if not is_instance_valid(leaf) or not leaf.is_open:
+			_hold_walk("Doorway is unsafe; movement and release remain locked.")
+			return
+	if return_queued:
+		return_queued=false
+		if bridge.phase==1 and not returning:
+			var reverse := PackedVector3Array()
+			for i in range(waypoint-1,-1,-1):
+				reverse.append(path[i])
+			reverse.append(start)
+			path=reverse
+			waypoint=0
+			step_budget=650
+			returning=true
+			return_button.disabled=true
+			notice.text="Returning along the traversed route. Save and load remain unavailable."
 	if step_budget<=0:
 		_hold_walk("Route blocked; retry when the doorway is clear.")
 		return
 	step_budget-=1
 	if waypoint>=path.size():
+		if returning:
+			if not bridge.finish_ingress_return(field,running):
+				_hold_walk("Exterior clearance not confirmed; collision is still bound.")
+				return
+			_finish_walk("Review cancelled safely. Unit returned to start.")
+			return
 		if bridge.phase==1:
 			if not bridge.finish_inside(running):
 				_hold_walk("Interior hold was not reached.")
 				return
 			saw_inside=true
+			return_button.disabled=true
 		if bridge.phase==2:
 			if not bridge.begin_exit(field,running):
 				_hold_walk("Exit is blocked; retry when it is clear.")
@@ -174,27 +214,7 @@ func _step_walk() -> void:
 			if not bridge.finish_exit(field,running):
 				_hold_walk("Exterior clearance not confirmed; collision is still bound.")
 				return
-			running.velocity=Vector3.ZERO
-			running.move_goal=running.position
-			running=null
-			field.remove_meta(LOCK)
-			field.hud.process_mode=hud_mode
-			field.set_process_unhandled_input(unhandled_was)
-			field.set_process_input(input_was)
-			field.host.set_process_input(host_input_was)
-			field.set_physics_process(physics_was)
-			for control in host_buttons:
-				if is_instance_valid(control):
-					control.disabled=host_buttons[control]
-			host_buttons.clear()
-			for menu in pause_menus:
-				if is_instance_valid(menu):
-					menu.set_process_input(pause_menus[menu])
-			pause_menus.clear()
-			action.disabled=false
-			action.text="Review: stage estate entry"
-			notice.text="Review walk complete. Unit returned outside."
-			set_physics_process(false)
+			_finish_walk("Review walk complete. Unit returned outside.")
 		return
 	var direction := path[waypoint]-running.global_position
 	direction.y=0.
@@ -207,4 +227,34 @@ func _step_walk() -> void:
 func _hold_walk(message: String) -> void:
 	running.velocity=Vector3.ZERO
 	notice.text=message
+	set_physics_process(false)
+
+
+func _return_pressed() -> void:
+	if running and bridge.phase==1 and not returning:
+		return_queued=true
+		set_physics_process(true)
+
+func _finish_walk(message: String) -> void:
+	running.velocity=Vector3.ZERO
+	running.move_goal=running.position
+	running=null
+	field.remove_meta(LOCK)
+	field.hud.process_mode=hud_mode
+	field.set_process_unhandled_input(unhandled_was)
+	field.set_process_input(input_was)
+	field.host.set_process_input(host_input_was)
+	field.set_physics_process(physics_was)
+	for control in host_buttons:
+		if is_instance_valid(control):
+			control.disabled=host_buttons[control]
+	host_buttons.clear()
+	for menu in pause_menus:
+		if is_instance_valid(menu):
+			menu.set_process_input(pause_menus[menu])
+	pause_menus.clear()
+	action.disabled=false
+	action.text="Review: stage estate entry"
+	notice.text=message
+	return_button.disabled=true
 	set_physics_process(false)
