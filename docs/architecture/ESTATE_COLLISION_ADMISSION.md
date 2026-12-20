@@ -58,3 +58,12 @@ from the native yard, up the apron, through the frame and back onto native
 ground under gravity. The compound test does not alter the real shell,
 instantiate the fitted interior during a normal battle, replace an equipped
 unit's route logic, or treat any painted/visual seam as a gameplay surface.
+
+A separate one-box backing reproduces the existing closed visual seam. In
+the compound test it is mounted as a sibling of both leaves and switches
+with a successful atomic pair toggle. With the doors shut, a direct Godot
+physics query through the center hits that backing. Opening hides it and
+clears its collision layer; the center clears while a query 5 mm above
+the fitted opening still hits the shell. A displaced backing refuses the
+transition rather than altering one or both doors. This validates detached
+physics, not integration into the normal game's impact or damage pipeline.

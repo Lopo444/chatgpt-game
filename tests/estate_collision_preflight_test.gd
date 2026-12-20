@@ -7,6 +7,7 @@ const VILLAGE := preload("res://src/tactical/generation/village_house.gd")
 const APPROACH := preload("res://src/tactical/generation/structure_approach_survey.gd")
 const LEAF := preload("res://src/tactical/generation/structure_hinged_leaf.gd")
 const SHELL := preload("res://src/tactical/generation/structure_collision_profile.gd")
+const BACKING := preload("res://src/tactical/generation/structure_paired_backing.gd")
 const LOT_NAME := "GeneratedBuilding_69"
 const SEED := 1735689600
 
@@ -189,9 +190,12 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
         {"id":"estate_front","face":"front","kind":"door","rect":mouth}
     ])
     var walls := SHELL.build(plan,REVIEW_LAYER,0,false)
-    var doors := add_estate_review_leaves(apron,stock,REVIEW_LAYER)
-    check(walls!=null and doors.size()==2,"Detached house, approach and two fitted leaves share the exact field pose")
-    if not walls or doors.size()!=2:
+    var assembly := add_estate_review_leaves(apron,stock,REVIEW_LAYER)
+    var doors: Array[StaticBody3D] = []
+    doors.assign(assembly.get("leaves",[]))
+    var seam := assembly.get("backing") as StaticBody3D
+    check(walls!=null and doors.size()==2 and seam!=null,"Detached house, approach and two fitted leaves share the exact field pose")
+    if not walls or doors.size()!=2 or not seam:
         if walls:
             walls.free()
         apron.free()
@@ -216,7 +220,20 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     var forward := stock.global_basis.z*direction
     await physics_frame
     await physics_frame
-    check(LEAF.try_toggle_pair(doors[0],doors[1])==LEAF.Toggle.CLOSED,"Real estate paired leaves close with no occupant in their sweep")
+    var origin := seam.position
+    seam.position.x += .15
+    check(BACKING.try_toggle(doors[0],doors[1],seam)==LEAF.Toggle.INVALID
+        and doors[0].is_open and doors[1].is_open and not seam.visible,
+        "Moved seam data fails closed without changing either leaf")
+    seam.position = origin
+    check(BACKING.try_toggle(doors[0],doors[1],seam)==LEAF.Toggle.CLOSED,"Real estate paired leaves close with no occupant in their sweep")
+    await physics_frame
+    var center := Vector3(0.,q.floor_y+1.4,q.threshold_z)
+    var world := apron.get_world_3d().direct_space_state
+    var center_probe := PhysicsRayQueryParameters3D.create(
+        apron.to_global(center+Vector3.BACK*.4),apron.to_global(center+Vector3.FORWARD*.8),REVIEW_LAYER)
+    check(world.intersect_ray(center_probe).get("collider")==seam and seam.visible,
+        "The visible dark backing blocks the exact center seam of the closed pair")
     var held := false
     for i in 105:
         await physics_frame
@@ -233,7 +250,15 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     walker.velocity = Vector3.ZERO
     await physics_frame
     await physics_frame
-    check(LEAF.try_toggle_pair(doors[0],doors[1])==LEAF.Toggle.OPENED,"Reopening clears both estate leaves together")
+    check(BACKING.try_toggle(doors[0],doors[1],seam)==LEAF.Toggle.OPENED,"Reopening clears both estate leaves together")
+    await physics_frame
+    check(world.intersect_ray(center_probe).is_empty() and not seam.visible and seam.collision_layer==0,
+        "Opening the pair clears both the visible backing and its center collision")
+    var above := Vector3(0.,q.floor_y+mouth.end.y+.005,q.threshold_z)
+    var above_probe := PhysicsRayQueryParameters3D.create(
+        apron.to_global(above+Vector3.BACK*.4),apron.to_global(above+Vector3.FORWARD*.8),REVIEW_LAYER)
+    check(world.intersect_ray(above_probe).get("collider")==walls,
+        "The fitted opening clears its center but not the wall just above it")
     var saw_apron := false
     var saw_floor := false
     var largest_step := 0.
@@ -270,20 +295,21 @@ func verify_approach(stock: StaticBody3D, q: Dictionary, made_capsule: CapsuleSh
     apron.free()
 
 
-func add_estate_review_leaves(parent: Node3D, stock: StaticBody3D, layer: int) -> Array[StaticBody3D]:
+func add_estate_review_leaves(parent: Node3D, stock: StaticBody3D, layer: int) -> Dictionary:
     var out: Array[StaticBody3D] = []
+    var backing: StaticBody3D
     var art: MeshInstance3D
     for child in stock.get_children():
         if child is MeshInstance3D and child.has_meta("rural_facade_id"):
             art = child
             break
     if not art:
-        return out
+        return {}
     var bundle := VILLAGE.new().make_paired_door_preview(6,3.12)
     if bundle.is_empty():
-        return out
+        return {}
     for part: Dictionary in bundle.parts:
-        if part.face!="front" or part.role=="backing":
+        if part.face!="front":
             continue
         var body_mesh := ArrayMesh.new()
         var arrays: Array = part.mesh.surface_get_arrays(0)
@@ -296,13 +322,18 @@ func add_estate_review_leaves(parent: Node3D, stock: StaticBody3D, layer: int) -
         arrays[Mesh.ARRAY_VERTEX]=vertices
         arrays[Mesh.ARRAY_NORMAL]=normals
         body_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+        if part.role=="backing":
+            backing = BACKING.build(body_mesh,art.position+part.pivot*art.scale,layer)
+            if backing:
+                parent.add_child(backing)
+            continue
         var open_yaw := PI*.5 if part.role=="leaf_left" else -PI*.5
         var leaf := LEAF.build(body_mesh,art.position+part.pivot*art.scale,open_yaw,0.,layer)
         if leaf:
             parent.add_child(leaf)
             out.append(leaf)
     bundle.shell.free()
-    return out
+    return {"leaves":out,"backing":backing}
 
 
 func center_headroom(faces: PackedVector3Array, floor_height: float,
