@@ -2,6 +2,7 @@ extends RefCounted
 ## Shared 8 m reference shell. Encode wall, tile and trim groups in vertex alpha.
 const TrimAsset = preload("res://assets/models/buildings/bld_village_trim_v01.glb")
 const RoofAsset = preload("res://assets/models/buildings/bld_rural_roof_kit_v01.glb")
+const DOOR_PREVIEW_SCHEMA := 1
 const ROOF_IDS := ["gable","hip","half_hip"]
 # Immutable recipe mapping: neither facade IDs nor the battlefield RNG move.
 const ROOF_BY_RECIPE := [0,1,2,2,0,1,1,2,0]
@@ -14,6 +15,9 @@ static var trim_atlas: Texture2D
 var st := SurfaceTool.new()
 var block := BoxMesh.new()
 var buffers: Array
+# Only the explicit detached assembly path sets this extraction target.
+var _door_parts: Array[Dictionary] = []
+var _split_paired_preview := false
 
 func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0, paint_uv := false) -> void:
     var basis := Basis(Vector3.UP,turn)
@@ -28,7 +32,32 @@ func box(center: Vector3, size: Vector3, color: Color, turn := 0.0, tilt := 0.0,
         st.set_normal(frame*buffers[Mesh.ARRAY_NORMAL][i])
         st.add_vertex(basis*center+frame*(buffers[Mesh.ARRAY_VERTEX][i]*size))
 
-func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, roof_variants := true) -> MeshInstance3D:
+## A detached source assembly only. No published recipe, spawned node,
+## collider, material or movement is changed by asking for these parts.
+func make_paired_door_preview(recipe: int) -> Dictionary:
+    if not RuralFacade.is_valid(recipe) or RuralFacade.profile(recipe,true,false)!=RuralFacade.DOOR_PAIRED:
+        return {}
+    var shell := _make(0,false,true,recipe,true,true)
+    if not shell or _door_parts.size()!=6 or not shell.has_meta("rural_facade_id"):
+        if shell:
+            shell.free()
+        return {}
+    var out := {"schema":DOOR_PREVIEW_SCHEMA,"recipe":RuralFacade.identifier(recipe),
+        "shell":shell,"parts":_door_parts.duplicate(),
+        "aperture":RuralFacade.aperture(RuralFacade.DOOR_PAIRED,true)}
+    _door_parts.clear()
+    return out
+
+
+func make(style: int, legacy_finish := true, use_trim := false, recipe := -1,
+        roof_variants := true) -> MeshInstance3D:
+    return _make(style,legacy_finish,use_trim,recipe,roof_variants,false)
+
+
+func _make(style: int, legacy_finish: bool, use_trim: bool, recipe: int,
+        roof_variants: bool, split_paired_preview: bool) -> MeshInstance3D:
+    _door_parts.clear()
+    _split_paired_preview = split_paired_preview
     var authored := use_trim and _load_trim()
     var modular := authored and RuralFacade.is_valid(recipe)
     var design_style := RuralFacade.silhouette_style(recipe) if modular else style
@@ -40,7 +69,7 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, ro
     var key: String = RuralFacade.identifier(recipe)+"/"+ROOF_IDS[roof_type] if modular else ("entry_"+str(style) if authored else str(style))
     var home := MeshInstance3D.new()
     home.name = "Masonry"
-    if not designs.has(key):
+    if _split_paired_preview or not designs.has(key):
         buffers = block.get_mesh_arrays()
         st.begin(Mesh.PRIMITIVE_TRIANGLES)
         var wall: Color = [Color(.77,.65,.44),Color(.69,.73,.69),Color(.53,.37,.24),Color(.65,.55,.38)][design_style]
@@ -101,14 +130,20 @@ func make(style: int, legacy_finish := true, use_trim := false, recipe := -1, ro
                 box(Vector3(x,2.21,4.18),Vector3(1.35,.06,.04),trim,yaw)
                 box(Vector3(x,1.07,4.16),Vector3(1.68,.12,.34),base,yaw)
         st.index()
-        designs[key] = st.commit()
-    home.mesh = designs[key]
+        var emitted := st.commit()
+        if _split_paired_preview:
+            home.mesh = emitted
+        else:
+            designs[key] = emitted
+    if not _split_paired_preview:
+        home.mesh = designs[key]
+    _split_paired_preview = false
     if authored:
         home.set_meta("authored_village_trim",true)
     if modular:
         var id := RuralFacade.identifier(recipe)
         home.set_meta("rural_facade_id",id)
-        if InteriorPilot.allowed(id):
+        if not split_paired_preview and InteriorPilot.allowed(id):
             home.add_child(InteriorPilot.new())
         home.set_meta("rural_roof_id",ROOF_IDS[roof_type])
     if not legacy_finish:
@@ -231,14 +266,29 @@ func _recipe_door(yaw: float, x: float, cut: Rect2, profile: int, timber: Color)
     var w := cut.size.x
     var panel := Color(.53,.40,.31,.15)
     # A dark base backstops the two-leaf seam. All the wood sits in the reveal.
+    var split := _split_paired_preview and profile==RuralFacade.DOOR_PAIRED
+    var previous := st
+    if split:
+        st = SurfaceTool.new()
+        st.begin(Mesh.PRIMITIVE_TRIANGLES)
     box(Vector3(x,y,3.765),Vector3(w-.10,h-.075,.04),Color(.12,.08,.061,.12),yaw)
+    if split:
+        _save_door_part(previous,yaw,"backing",Vector3.ZERO)
     if profile==RuralFacade.DOOR_PAIRED:
         for side in [-1,1]:
+            if split:
+                st = SurfaceTool.new()
+                st.begin(Mesh.PRIMITIVE_TRIANGLES)
             var leaf: float = x+side*w*.226
             box(Vector3(leaf,y,3.827),Vector3(w*.418,h-.11,.082),timber,yaw,0.,true)
             for dy in [-.44,.43]:
                 box(Vector3(leaf,y+dy,3.88),Vector3(w*.32,.078,.027),panel,yaw,0.,true)
             box(Vector3(leaf-side*.13,y-.08,3.903),Vector3(.076,.038,.04),Color(.54,.37,.21,.12),yaw)
+            if split:
+                # The mesh remains in shell-reference coordinates, so the
+                # exact closed pose requires no vertex-space resampling.
+                var pivot := Vector3(leaf+side*w*.418*.5,y,3.827)
+                _save_door_part(previous,yaw,"leaf_left" if side<0 else "leaf_right",pivot)
     else:
         box(Vector3(x,y,3.829),Vector3(w-.122,h-.11,.079),timber,yaw,0.,true)
         for side in [-.29,-.10,.10,.29]:
@@ -246,6 +296,13 @@ func _recipe_door(yaw: float, x: float, cut: Rect2, profile: int, timber: Color)
         for dy in [-.62,.55]:
             box(Vector3(x,y+dy,3.895),Vector3(w-.20,.097,.052),panel,yaw,0.,true)
         box(Vector3(x+w*.30,y-.07,3.915),Vector3(.13,.033,.058),Color(.48,.33,.20,.12),yaw)
+
+func _save_door_part(previous: SurfaceTool, yaw: float, role: String, pivot: Vector3) -> void:
+    st.index()
+    var part := st.commit()
+    st = previous
+    _door_parts.append({"role":role,"face":"front" if is_zero_approx(yaw) else "back",
+        "pivot":Basis(Vector3.UP,yaw)*pivot,"mesh":part})
 
 func _recipe_window(yaw: float, x: float, cut: Rect2, profile: int, trim: Color) -> void:
     var y := cut.get_center().y
